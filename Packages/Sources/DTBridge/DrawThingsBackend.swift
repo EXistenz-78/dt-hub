@@ -150,6 +150,14 @@ public actor DrawThingsBackend: GenerationBackend {
     if !specs.isEmpty { await service.modelSpecs.register(specs) }
   }
 
+  /// What to register for a job: a refiner with its own files (it may have been swapped as the main model of an
+  /// earlier job), then the model with the job's.
+  static func swapRegistrations(for job: GenerationJob) -> [(model: String, swap: ModelSwap?)] {
+    let refiner = job.parameters.advanced.refinerModel
+    let own: [(model: String, swap: ModelSwap?)] = refiner.isEmpty || refiner == job.model ? [] : [(refiner, nil)]
+    return own + [(job.model, job.modelSwap)]
+  }
+
   /// The model's specification with the job's other files, or the original again for a model replaced before. Last of
   /// the registrations: it wins over them.
   private func registerModelSwap(_ swap: ModelSwap?, for model: String, on service: DrawThingsService) async {
@@ -205,7 +213,9 @@ public actor DrawThingsBackend: GenerationBackend {
           await self.registerRemoteSpec(for: job.model, loras: job.parameters.loras.map(\.file), on: service)
           await self.registerCustomLoRASpecs(
             job.parameters.loras.map(\.file), edit: Set(job.editLoRAFiles ?? []), on: service)
-          await self.registerModelSwap(job.modelSwap, for: job.model, on: service)
+          for entry in Self.swapRegistrations(for: job) {
+            await self.registerModelSwap(entry.swap, for: entry.model, on: service)
+          }
           // The actor's state, read before the events come in.
           let runsLocally = await self.runsLocally(job.model)
           let hires = job.parameters.advanced.hiresFix ? job.parameters.advanced.hiresFixStrength : nil

@@ -200,16 +200,14 @@ public struct LoRAOverrides: Equatable, Sendable {
   /// the server has none); the weight is theirs or the default, whatever the server says. LoRAs the server no longer has
   /// are ignored (their entries stay for when they come back).
   public func apply(to catalog: ModelCatalog) -> ModelCatalog {
-    ModelCatalog(
-      models: catalog.models,
+    catalog.with(
       loras: catalog.loras.map { lora in
         let entry = entries[lora.file]
         return CatalogLoRA(
           file: lora.file, name: lora.name, family: lora.family, trigger: entry?.trigger ?? lora.trigger,
           defaultWeight: entry?.weight ?? Self.defaultWeight, minWeight: entry?.minWeight, maxWeight: entry?.maxWeight,
           category: entry?.category, steps: entry?.steps, guidance: entry?.guidance, shift: entry?.shift)
-      },
-      fileCount: catalog.fileCount, upscalers: catalog.upscalers, faceRestorers: catalog.faceRestorers)
+      })
   }
 
   private mutating func store(_ entry: LoRAOverride, for file: String) {

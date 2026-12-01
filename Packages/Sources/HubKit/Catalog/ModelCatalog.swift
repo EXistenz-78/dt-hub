@@ -152,6 +152,13 @@ public struct ModelCatalog: Equatable, Sendable {
     self.faceRestorers = faceRestorers
   }
 
+  /// The same catalog with other LoRAs: everything else stays.
+  public func with(loras: [CatalogLoRA]) -> ModelCatalog {
+    ModelCatalog(
+      models: models, loras: loras, fileCount: fileCount, upscalers: upscalers, faceRestorers: faceRestorers,
+      files: files)
+  }
+
   public static let empty = ModelCatalog(models: [], loras: [], fileCount: 0)
 
   /// True when a reachable server lists no files at all: its model browsing is off.

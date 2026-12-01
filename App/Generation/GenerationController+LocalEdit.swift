@@ -82,14 +82,7 @@ extension GenerationController {
     defer { try? FileManager.default.removeItem(at: montage.url) }
     guard control.inputs.localEdit?.id == sessionID else { throw .localEditChanged }
 
-    var parameters = attempt.job.parameters
-    parameters.width = original.pixelWidth
-    parameters.height = original.pixelHeight
-    let job = GenerationJob(
-      prompt: attempt.job.prompt, negativePrompt: attempt.job.negativePrompt, model: attempt.job.model,
-      parameters: parameters, imageStrength: attempt.job.imageStrength, moodboardCount: attempt.job.moodboardCount,
-      maskSettings: attempt.job.maskSettings, videoFPS: attempt.job.videoFPS,
-      startImageResampling: attempt.job.startImageResampling)
+    let job = attempt.job.sized(width: original.pixelWidth, height: original.pixelHeight)
     guard await session.adopt(fileAt: montage.url, job: job) else { throw .unreadable(attemptName) }
     let adopted = session.results.first?.id
 

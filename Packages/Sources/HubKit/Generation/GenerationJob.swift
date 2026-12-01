@@ -49,6 +49,17 @@ public struct GenerationJob: Equatable, Codable, Sendable {
     self.startImageResampling = startImageResampling
   }
 
+  /// The same job for a picture of another size (a montage that holds what this job made).
+  public func sized(width: Int, height: Int) -> GenerationJob {
+    var parameters = parameters
+    parameters.width = width
+    parameters.height = height
+    return GenerationJob(
+      prompt: prompt, negativePrompt: negativePrompt, model: model, parameters: parameters, imageStrength: imageStrength,
+      moodboardCount: moodboardCount, maskSettings: maskSettings, videoFPS: videoFPS,
+      startImageResampling: startImageResampling, modelSwap: modelSwap)
+  }
+
   public var isVideo: Bool { videoFPS != nil }
 
   /// The clip length in seconds; nil for images.
