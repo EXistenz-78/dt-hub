@@ -41,4 +41,14 @@ struct JobComposerSeedVR2TilingTests {
     #expect(SeedVR2Limits.needsTiledDecoding(family: "seedvr2_3b", width: 2944, height: 2880))
     #expect(!SeedVR2Limits.needsTiledDecoding(family: nil, width: 8192, height: 8192))
   }
+
+  /// Past 16,777,215 pixels the server's SeedVR2 encoder writes only the top of the image (2^31 values in its first
+  /// layer): only the custom server, which encodes such images in tiles, can run them.
+  @Test func pastTheEncoderLimitOnlyTheCustomServerCanRunSeedVR2() {
+    #expect(!SeedVR2Limits.needsCustomServer(family: "seedvr2_7b", width: 4032, height: 4032))
+    #expect(!SeedVR2Limits.needsCustomServer(family: "seedvr2_7b", width: 4096, height: 4095))
+    #expect(SeedVR2Limits.needsCustomServer(family: "seedvr2_7b", width: 4096, height: 4096))
+    #expect(SeedVR2Limits.needsCustomServer(family: "seedvr2_3b", width: 5184, height: 5184))
+    #expect(!SeedVR2Limits.needsCustomServer(family: "flux2_9b", width: 8192, height: 8192))
+  }
 }

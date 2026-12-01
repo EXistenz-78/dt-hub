@@ -410,6 +410,18 @@ final class GenerationController {
     }
   }
 
+  /// SeedVR2 past 16.7 megapixels runs only on DT Hub's own server, which encodes such images in tiles: another server
+  /// writes only the top of the image and leaves the rest un-upscaled, without an error (`SeedVR2Limits`). Refused,
+  /// the RUN fails with the reason and nothing is sent.
+  private func refusesSeedVR2Size(family: String?, width: Int, height: Int) -> Bool {
+    let customServer = connection.managed.mode == .managed && connection.managed.usesBundledServer()
+    guard !customServer, SeedVR2Limits.needsCustomServer(family: family, width: width, height: height) else {
+      return false
+    }
+    session.fail(with: .generationFailed(String(format: String(localized: "seedvr2.tooLargeForServer"), width, height)))
+    return true
+  }
+
   /// True when the server, the model and the session allow a RUN.
   func canRun() -> Bool {
     !session.isRunning && !isPreparing && projectFolder != nil && connection.monitor.backend != nil
@@ -570,6 +582,7 @@ final class GenerationController {
     // A pass that tiles is checked again here, where every pass goes through (a queue entry put back, a server switched
     // after the proposal, a parked proposal chosen, a guided pass): refused, the pipeline fails and nothing is sent.
     if session.refusesSeamlessPass(pass, family: family, check: contributions?.seamlessProblem) { return nil }
+    if refusesSeedVR2Size(family: family, width: used.parameters.width, height: used.parameters.height) { return nil }
     var inputs: GenerationInputs
     var replacesStart = false
     if intermediate != nil {
@@ -731,6 +744,7 @@ final class GenerationController {
       RunAvailability.blocker(
         connection: connection.monitor.status, selectedModel: model, catalog: connection.monitor.catalog) == nil
     else { return }
+    if refusesSeedVR2Size(family: family(), width: parameters.width, height: parameters.height) { return }
     let batches = JobComposer.batches(
       prompt: prompt, negativePrompt: negativePrompt, model: model, family: family(),
       parameters: parameters, catalog: connection.monitor.catalog,

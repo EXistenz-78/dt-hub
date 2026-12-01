@@ -8229,6 +8229,23 @@
         }
       }
     },
+    "seedvr2.tooLargeForServer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SeedVR2 at %d×%d needs DT Hub's own server: past 16.7 megapixels the Draw Things server upscales only the top of the image. Use the server that comes with DT Hub (Preferences › Draw Things) or a smaller size."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SeedVR2 a %d×%d richiede il server di DT Hub: oltre 16,7 megapixel il server di Draw Things ingrandisce solo la parte alta dell’immagine. Usa il server incluso in DT Hub (Preferenze › Draw Things) o una dimensione più piccola."
+          }
+        }
+      }
+    },
     "server.error.binaryNotExecutable": {
       "extractionState": "manual",
       "localizations": {
