@@ -18,6 +18,11 @@ public struct ResultCompare: Equatable, Sendable {
     return ResultCompare(before: pair[1].id, after: pair[0].id)
   }
 
+  /// "A" or "B" for the two compared, nil for any other picture.
+  public func letter(of id: UUID) -> String? {
+    id == before ? "A" : id == after ? "B" : nil
+  }
+
   /// Where the divider goes for a pointer at `x` in a view `width` wide: a fraction from 0 to 1 (half when the view
   /// has no width).
   public static func divider(x: CGFloat, width: CGFloat) -> CGFloat {

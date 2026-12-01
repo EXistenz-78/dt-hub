@@ -38,6 +38,14 @@ struct ResultCompareTests {
     #expect(ResultCompare.of(selected: [a.id, b.id], newestFirst: [a], isRunning: false) == nil)
   }
 
+  @Test func eachOfTheTwoHasItsLetterAndNoOtherOne() {
+    let (newer, middle, older) = (result(), result(), result())
+    let pair = ResultCompare.of(selected: [newer.id, older.id], newestFirst: [newer, middle, older], isRunning: false)
+    #expect(pair?.letter(of: older.id) == "A")
+    #expect(pair?.letter(of: newer.id) == "B")
+    #expect(pair?.letter(of: middle.id) == nil)
+  }
+
   @Test func theDividerStaysInsideTheView() {
     #expect(ResultCompare.divider(x: 250, width: 1000) == 0.25)
     #expect(ResultCompare.divider(x: -40, width: 1000) == 0)

@@ -90,10 +90,15 @@ struct ResultsView: View {
     }
   }
 
+  /// Whether the selection calls for a comparison, and of which two pictures.
+  private var comparison: ResultCompare? {
+    ResultCompare.of(selected: picks.ids, newestFirst: session.results, isRunning: session.isRunning)
+  }
+
   /// The two pictures to compare, older first; nil when the selection does not call for it.
   private var comparedPictures: (before: GeneratedImage, after: GeneratedImage)? {
     guard
-      let pair = ResultCompare.of(selected: picks.ids, newestFirst: session.results, isRunning: session.isRunning),
+      let pair = comparison,
       let before = session.results.first(where: { $0.id == pair.before }),
       let after = session.results.first(where: { $0.id == pair.after })
     else { return nil }
@@ -337,6 +342,9 @@ struct ResultsView: View {
         )
         .overlay(alignment: .top) { elapsedLabel(result.elapsed) }
         .overlay(alignment: .bottomTrailing) { videoBadge(result) }
+        .overlay(alignment: .bottomLeading) {
+          if let letter = comparison?.letter(of: result.id) { CompareLetter(text: letter).padding(3) }
+        }
     }
     .buttonStyle(.plain)
     .accessibilityLabel(result.job.prompt)

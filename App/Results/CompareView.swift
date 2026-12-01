@@ -65,8 +65,8 @@ struct CompareView: View {
           }
           .onEnded { _ in pinchLast = 1 }
       )
-      .overlay(alignment: .bottomLeading) { letter("A") }
-      .overlay(alignment: .bottomTrailing) { letter("B") }
+      .overlay(alignment: .bottomLeading) { CompareLetter(text: "A").padding(10) }
+      .overlay(alignment: .bottomTrailing) { CompareLetter(text: "B").padding(10) }
       .overlay { handle(width: geo.size.width, height: geo.size.height) }
       .coordinateSpace(.named(Self.space))
     }
@@ -98,16 +98,6 @@ struct CompareView: View {
       .frame(width: size.width, height: size.height)
   }
 
-  private func letter(_ text: String) -> some View {
-    Text(verbatim: text)
-      .font(.system(size: 12, weight: .bold, design: .rounded))
-      .foregroundStyle(.white)
-      .frame(minWidth: 24, minHeight: 24)
-      .background(Circle().fill(Color.black.opacity(0.6)))
-      .padding(10)
-      .allowsHitTesting(false)
-  }
-
   /// The line and its round grip; a drag on them moves the divider, not the pictures.
   private func handle(width: CGFloat, height: CGFloat) -> some View {
     ZStack {
@@ -132,5 +122,19 @@ struct CompareView: View {
       let step: CGFloat = direction == .increment ? 0.1 : -0.1
       divider = ResultCompare.divider(x: (divider + step) * width, width: width)
     }
+  }
+}
+
+/// The "A" or "B" of a compared picture, over the large view and over its thumbnail in the strip.
+struct CompareLetter: View {
+  let text: String
+
+  var body: some View {
+    Text(verbatim: text)
+      .font(.system(size: 12, weight: .bold, design: .rounded))
+      .foregroundStyle(.white)
+      .frame(minWidth: 22, minHeight: 22)
+      .background(Circle().fill(Color.black.opacity(0.65)))
+      .allowsHitTesting(false)
   }
 }
