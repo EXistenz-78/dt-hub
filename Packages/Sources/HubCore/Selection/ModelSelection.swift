@@ -64,7 +64,7 @@ public final class ModelSelection {
     return result
   }
 
-  static let seedVR2Families: Set<String> = ["seedvr2_3b", "seedvr2_7b"]
+  nonisolated static let seedVR2Families: Set<String> = ["seedvr2_3b", "seedvr2_7b"]
 
   /// An empty name means no model, as it does for RUN (`RunAvailability`).
   private static func normalized(_ file: String?) -> String? {

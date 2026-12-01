@@ -72,4 +72,12 @@ struct EditModelTests {
     let cat = ModelCatalog(models: [], loras: [other], fileCount: 1)
     #expect(EditModel.isEdit(model: nil, loras: [LoRASelection(file: "qwen_edit.ckpt")], catalog: cat))
   }
+
+  /// SeedVR2 is an upscaler: the start image is the one it changes, as with an edit model (strength 100%).
+  @Test func seedVR2IsAnEditModel() {
+    for family in ["seedvr2_3b", "seedvr2_7b"] {
+      let seedVR2 = CatalogModel(file: "\(family).ckpt", name: "SeedVR2", family: family)
+      #expect(EditModel.isEdit(model: seedVR2, loras: [], catalog: catalog))
+    }
+  }
 }

@@ -61,6 +61,10 @@ public enum JobComposer {
     for field in AdvancedField.allCases where !field.isShown(for: model, sampler: parameters.sampler) {
       advanced.reset(field)
     }
+    // SeedVR2 past 2896×2896 crashes the server unless it decodes in tiles (`SeedVR2Limits`).
+    if SeedVR2Limits.needsTiledDecoding(family: model?.family, width: parameters.width, height: parameters.height) {
+      advanced.tiledDecoding = true
+    }
     if !advanced.refinerModel.isEmpty, catalog.model(forFile: advanced.refinerModel) == nil {
       advanced.reset(.refiner)
     }
