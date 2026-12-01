@@ -30,7 +30,8 @@ public final class GalleryModel {
   /// The selection, by file path.
   public var selection = ResultSelection<String>()
 
-  @ObservationIgnored private var outputFolder: URL
+  /// Where the projects are.
+  @ObservationIgnored public private(set) var outputFolder: URL
   @ObservationIgnored private let foldersStore: GalleryFoldersStore
   @ObservationIgnored private let favoritesStore: FavoritesStore
   @ObservationIgnored private let index: GalleryIndex

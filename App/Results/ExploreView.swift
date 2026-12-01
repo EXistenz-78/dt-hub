@@ -101,7 +101,7 @@ struct ExploreView: View {
       .buttonStyle(DSGlassCircleButtonStyle())
       .help(String(localized: "results.explore.addFolder"))
       .accessibilityLabel(String(localized: "results.explore.addFolder"))
-      foldersMenu
+      ExploreFoldersButton(model: model)
       if model.isIndexing {
         ProgressView().controlSize(.small)
         Text("results.explore.indexing").font(.caption).foregroundStyle(.secondary)
@@ -120,25 +120,6 @@ struct ExploreView: View {
     .padding(.leading, Self.gridPadding)
     .padding(.trailing, 56)
     .padding(.vertical, 10)
-  }
-
-  private var foldersMenu: some View {
-    Menu {
-      if model.extraFolders.isEmpty {
-        Text("results.explore.noFolders")
-      }
-      ForEach(model.extraFolders, id: \.self) { folder in
-        Menu(folder.lastPathComponent) {
-          Text(verbatim: folder.path)
-          Button("results.explore.removeFolder", role: .destructive) { Task { await model.removeFolder(folder) } }
-        }
-      }
-    } label: {
-      Text("results.explore.folders")
-    }
-    .menuStyle(.button)
-    .buttonStyle(DSPillButtonStyle())
-    .fixedSize()
   }
 
   private func addFolder() {

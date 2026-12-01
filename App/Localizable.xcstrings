@@ -7957,6 +7957,40 @@
         }
       }
     },
+    "results.explore.projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progetti"
+          }
+        }
+      }
+    },
+    "results.explore.showHide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide · ⌥-click: only this one"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra o nascondi · ⌥+clic: solo questa"
+          }
+        }
+      }
+    },
     "results.explore.noFolders": {
       "extractionState": "manual",
       "localizations": {
