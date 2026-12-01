@@ -7719,6 +7719,23 @@
         }
       }
     },
+    "results.compare.handle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparison divider"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursore di confronto"
+          }
+        }
+      }
+    },
     "results.dismiss": {
       "extractionState": "manual",
       "localizations": {

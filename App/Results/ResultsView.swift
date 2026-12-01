@@ -90,6 +90,16 @@ struct ResultsView: View {
     }
   }
 
+  /// The two pictures to compare, older first; nil when the selection does not call for it.
+  private var comparedPictures: (before: GeneratedImage, after: GeneratedImage)? {
+    guard
+      let pair = ResultCompare.of(selected: picks.ids, newestFirst: session.results, isRunning: session.isRunning),
+      let before = session.results.first(where: { $0.id == pair.before }),
+      let after = session.results.first(where: { $0.id == pair.after })
+    else { return nil }
+    return (before, after)
+  }
+
   private var shownImage: CGImage? {
     if session.isRunning, let preview = session.preview { return preview }
     if let restoredFull, restoredFull.id == selected?.id { return restoredFull.image }
@@ -106,7 +116,10 @@ struct ResultsView: View {
     ZStack {
       RoundedRectangle(cornerRadius: DS.minorRadius, style: .continuous)
         .fill(Color.primary.opacity(0.06))
-      if let videoURL = shownVideoURL {
+      if let pair = comparedPictures {
+        CompareView(before: pair.before, after: pair.after)
+          .id([pair.before.id, pair.after.id])
+      } else if let videoURL = shownVideoURL {
         VideoPlayerView(url: videoURL)
           .id(videoURL)
           .clipShape(RoundedRectangle(cornerRadius: DS.minorRadius, style: .continuous))
@@ -123,7 +136,7 @@ struct ResultsView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .overlay(alignment: .bottomLeading) {
-      if shownVideoURL != nil, selected?.isPartialVideo == true {
+      if comparedPictures == nil, shownVideoURL != nil, selected?.isPartialVideo == true {
         Text("results.video.partial")
           .font(.caption)
           .padding(.horizontal, 8).padding(.vertical, 3)
@@ -602,7 +615,7 @@ enum ResultsTab { case results, explore }
 
 /// The scroll wheel over the large picture: calls `onZoom(anchor, factor)` with the point under the cursor (from the
 /// centre of this view, y down) and takes the event. Only when `isActive`.
-private struct ZoomEventMonitor: NSViewRepresentable {
+struct ZoomEventMonitor: NSViewRepresentable {
   var isActive: Bool
   var onZoom: (CGPoint, CGFloat) -> Void
 
