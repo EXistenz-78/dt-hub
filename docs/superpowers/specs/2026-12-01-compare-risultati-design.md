@@ -12,7 +12,7 @@ sovrapposte e slider al centro».
 
 - Si attiva da sola quando nella striscia sono selezionate **esattamente due** immagini.
 - Le due immagini occupano la stessa area: a sinistra del cursore si vede **A**, a destra **B**. Il cursore parte al centro
-  e si trascina dalla maniglia. Etichette A e B negli angoli.
+  e si trascina dalla maniglia. Etichette A e B negli angoli, e sulle due miniature della striscia (chiesto dopo la prova).
 - **A è la più vecchia** delle due, **B la più recente** (nella striscia la più recente è prima), qualunque sia l'ordine dei clic.
 - Rotella, pizzico e trascinamento muovono le due immagini **insieme** (lo zoom di oggi, `ResultZoom`); doppio clic: vista
   intera. Il cursore resta al suo posto nella finestra mentre le immagini si ingrandiscono.
