@@ -6,5 +6,8 @@ enum SamplerNames {
     "DPM++ 2M Trailing", "DDIM Trailing", "UniPC Trailing", "UniPC AYS", "TCD Trailing",
   ]
 
+  /// The Substep samplers keep their own schedule: the server ignores a scheduler for them.
+  static func isSubstep(_ number: Int) -> Bool { number == 7 || number == 8 }
+
   static func name(_ number: Int) -> String { names.indices.contains(number) ? names[number] : "#\(number)" }
 }

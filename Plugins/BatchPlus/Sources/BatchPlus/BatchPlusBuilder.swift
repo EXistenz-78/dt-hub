@@ -13,6 +13,7 @@ struct BatchBase: Equatable {
   var cfgZeroInitSteps: Int?
   var seed: UInt32?
   var sampler: Int?
+  var scheduler: Int?
   var loras: [LoRA] = []
 
   func value(of key: BatchPlusKey) -> Double? {
@@ -28,6 +29,13 @@ struct BatchBase: Equatable {
 
 /// A series of the Parameters mode: which values grow, by how much, and for how many passes.
 struct ParameterBatch: Equatable {
+  /// A LoRA a pass adds to those of the tab.
+  struct ChosenLoRA: Equatable {
+    var file: String
+    var weight: Double
+    var trigger = ""
+  }
+
   var increments: [BatchPlusKey: Double] = [:]
   /// By LoRA file.
   var loraIncrements: [String: Double] = [:]
@@ -35,6 +43,12 @@ struct ParameterBatch: Equatable {
   var samplers: [Int] = []
   var count = 3
   var fixedSeed = true
+  /// The scheduler of each pass from the first; passes beyond the list keep the tab's.
+  var schedulers: [Int] = []
+  /// The LoRAs of each pass from the first.
+  var passLoras: [[ChosenLoRA]] = []
+
+  var hasPassLoRAs: Bool { passLoras.prefix(count).contains { !$0.isEmpty } }
 }
 
 /// The `pipeline` the plug-in sends to DT Hub (`contribute`). Pure, so it can be tested. Never a preset, never a size.
@@ -42,6 +56,8 @@ enum BatchPlusBuilder {
   static let prefix = "Batch plus"
   /// The column of the samplers in `varying` and in the preview rows (the value is the sampler's number).
   static let samplerID = "sampler"
+  /// The column of the schedulers (the value is the scheduler's number).
+  static let schedulerID = "scheduler"
 
   /// The label of each varying value, for the pipeline's name and the passes' titles.
   static func label(_ key: BatchPlusKey, italian: Bool) -> String {
@@ -59,6 +75,7 @@ enum BatchPlusBuilder {
   static func varying(_ batch: ParameterBatch, base: BatchBase) -> [String] {
     var result = BatchPlusKey.allCases.filter { batch.increments[$0] != nil }.map(\.rawValue)
     if !batch.samplers.isEmpty { result.append(samplerID) }
+    if !batch.schedulers.isEmpty { result.append(schedulerID) }
     result += base.loras.filter { batch.loraIncrements[$0.file] != nil }.map { "lora:\($0.file)" }
     return result
   }
@@ -67,6 +84,7 @@ enum BatchPlusBuilder {
 
   static func columnLabel(_ id: String, italian: Bool) -> String {
     if id == samplerID { return L.text(.sampler, italian: italian) }
+    if id == schedulerID { return L.text(.scheduler, italian: italian) }
     if id.hasPrefix("lora:") { return stem(String(id.dropFirst(5))) }
     return BatchPlusKey(rawValue: id).map { label($0, italian: italian) } ?? id
   }
@@ -77,17 +95,21 @@ enum BatchPlusBuilder {
     return (0..<max(batch.count, 0)).map { k in
       var row: [String: Double] = [:]
       for id in columns {
-        if id == samplerID {
-          // Pass k takes the k-th chosen sampler; later passes keep the tab's.
-          if k < batch.samplers.count {
-            row[id] = Double(batch.samplers[k])
-          } else if let current = base.sampler {
+        if id == samplerID || id == schedulerID {
+          // Pass k takes the k-th chosen one; later passes keep the tab's.
+          let (chosen, current) = id == samplerID ? (batch.samplers, base.sampler) : (batch.schedulers, base.scheduler)
+          if k < chosen.count {
+            row[id] = Double(chosen[k])
+          } else if let current {
             row[id] = Double(current)
           }
         } else if id.hasPrefix("lora:") {
           let file = String(id.dropFirst(5))
           let start = base.loras.first { $0.file == file }?.weight ?? 0
-          row[id] = BatchPlusMath.values(base: start, increment: batch.loraIncrements[file] ?? 0, count: k + 1)[k]
+          // The weight chosen for the pass wins over the increment.
+          row[id] =
+            loras(batch, pass: k).first { $0.file == file }?.weight
+            ?? BatchPlusMath.values(base: start, increment: batch.loraIncrements[file] ?? 0, count: k + 1)[k]
         } else if let key = BatchPlusKey(rawValue: id) {
           row[id] = BatchPlusMath.values(base: base.value(of: key) ?? 0, increment: batch.increments[key] ?? 0, count: k + 1)[k]
         }
@@ -95,6 +117,27 @@ enum BatchPlusBuilder {
       return row
     }
   }
+
+  private static func loras(_ batch: ParameterBatch, pass k: Int) -> [ParameterBatch.ChosenLoRA] {
+    batch.passLoras.indices.contains(k) ? batch.passLoras[k] : []
+  }
+
+  /// The LoRAs a pass (from 0) adds, without those that already have a column of their own.
+  static func chosenLoRAs(_ batch: ParameterBatch, notIn columns: [String] = [], pass k: Int) -> [ParameterBatch.ChosenLoRA] {
+    loras(batch, pass: k).filter { !columns.contains("lora:\($0.file)") }
+  }
+
+  /// A value of a column as it is read: the name of a sampler or scheduler, else the number.
+  static func text(_ value: Double, of id: String, italian: Bool) -> String {
+    switch id {
+    case samplerID: SamplerNames.name(Int(value))
+    case schedulerID: SchedulerNames.name(Int(value), italian: italian)
+    default: number(value)
+    }
+  }
+
+  /// A LoRA with its weight, as the titles and the preview write it.
+  static func describe(_ lora: ParameterBatch.ChosenLoRA) -> String { "\(stem(lora.file)) \(number(lora.weight))" }
 
   private static func number(_ value: Double) -> String {
     value == value.rounded() ? String(Int(value)) : String(format: "%g", value)
@@ -107,15 +150,15 @@ enum BatchPlusBuilder {
     let rows = preview(batch, from: base)
     let seedVaries = batch.increments[.seed] != nil
     var steps: [[String: Any]] = []
-    for row in rows {
+    for (k, row) in rows.enumerated() {
       var fields: [String: Any] = [:]
       var loras: [[String: Any]] = []
       var parts: [String] = []
       for id in columns {
         guard let value = row[id] else { continue }
-        parts.append("\(columnLabel(id, italian: italian)) \(id == samplerID ? SamplerNames.name(Int(value)) : number(value))")
-        if id == samplerID {
-          fields["sampler"] = Int(value)
+        parts.append("\(columnLabel(id, italian: italian)) \(text(value, of: id, italian: italian))")
+        if id == samplerID || id == schedulerID {
+          fields[id] = Int(value)
         } else if id.hasPrefix("lora:") {
           loras.append(["file": String(id.dropFirst(5)), "weight": value])
         } else if let key = BatchPlusKey(rawValue: id) {
@@ -126,6 +169,16 @@ enum BatchPlusBuilder {
           }
         }
       }
+      for lora in Self.loras(batch, pass: k) {
+        var entry: [String: Any] = ["file": lora.file, "weight": lora.weight]
+        if !lora.trigger.isEmpty { entry["trigger"] = lora.trigger }
+        if let index = loras.firstIndex(where: { $0["file"] as? String == lora.file }) {
+          loras[index] = entry
+        } else {
+          loras.append(entry)
+        }
+      }
+      parts += chosenLoRAs(batch, notIn: columns, pass: k).map(describe)
       if seedVaries {
         fields["randomSeed"] = false
       } else if batch.fixedSeed {
@@ -136,7 +189,9 @@ enum BatchPlusBuilder {
       if !loras.isEmpty { step["loras"] = loras }
       steps.append(step)
     }
-    let names = columns.map { columnLabel($0, italian: italian) }.joined(separator: ", ")
+    var labels = columns.map { columnLabel($0, italian: italian) }
+    if batch.hasPassLoRAs { labels.append("LoRA") }
+    let names = labels.joined(separator: ", ")
     return ["name": "\(prefix) · \(names)", "steps": steps]
   }
 

@@ -1,5 +1,11 @@
 import Foundation
 
+/// A LoRA chosen for one pass: it goes with those of the tab's card.
+struct PassLoRA: Equatable, Codable {
+  var file: String
+  var weight: Double
+}
+
 /// What the plug-in remembers for a project: the mode, the increments (as typed, so nothing the user wrote is lost),
 /// the number of passes, the fixed-seed box and the prompts.
 struct BatchPlusSession: Equatable, Codable {
@@ -19,6 +25,10 @@ struct BatchPlusSession: Equatable, Codable {
   /// The samplers chosen to vary, in the order chosen: pass *k* uses the *k*-th one; the passes after the last one keep
   /// the tab's sampler. At most one per pass.
   var samplers: [Int] = []
+  /// The schedulers chosen to vary, as the samplers: pass *k* uses the *k*-th one, the later ones the tab's.
+  var schedulers: [Int] = []
+  /// The LoRAs of each pass (the index is the pass minus one). Those of the passes beyond `count` are kept, not sent.
+  var passLoras: [[PassLoRA]] = []
 
   init() {}
 
@@ -32,16 +42,33 @@ struct BatchPlusSession: Equatable, Codable {
     promptText = (try? c.decodeIfPresent(String.self, forKey: .promptText)) ?? ""
     shuffle = (try? c.decodeIfPresent(Bool.self, forKey: .shuffle)) ?? false
     samplers = (try? c.decodeIfPresent([Int].self, forKey: .samplers)) ?? []
+    schedulers = (try? c.decodeIfPresent([Int].self, forKey: .schedulers)) ?? []
+    passLoras = (try? c.decodeIfPresent([[PassLoRA]].self, forKey: .passLoras)) ?? []
   }
 
-  private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, shuffle }
+  private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, shuffle, schedulers, passLoras }
 
   /// How many samplers there can be: one per pass.
   var samplerLimit: Int { min(max(count, Self.passRange.lowerBound), Self.passRange.upperBound) }
 
-  /// Never more samplers than passes.
+  /// Never more samplers, or schedulers, than passes.
   mutating func trimSamplers() {
     if samplers.count > samplerLimit { samplers = Array(samplers.prefix(samplerLimit)) }
+    if schedulers.count > samplerLimit { schedulers = Array(schedulers.prefix(samplerLimit)) }
+  }
+
+  var hasTooManySamplers: Bool { samplers.count > samplerLimit || schedulers.count > samplerLimit }
+
+  /// Adds a LoRA to a pass (counted from 1); one the pass already has stays as it is.
+  mutating func add(_ lora: PassLoRA, toPass pass: Int) {
+    guard Self.passRange.upperBound >= pass, pass >= 1 else { return }
+    while passLoras.count < pass { passLoras.append([]) }
+    if !passLoras[pass - 1].contains(where: { $0.file == lora.file }) { passLoras[pass - 1].append(lora) }
+  }
+
+  mutating func remove(file: String, fromPass pass: Int) {
+    guard passLoras.indices.contains(pass - 1) else { return }
+    passLoras[pass - 1].removeAll { $0.file == file }
   }
 
   /// A first run, or a project without a state.
@@ -53,6 +80,11 @@ struct BatchPlusSession: Equatable, Codable {
     var result = ParameterBatch(count: min(max(count, Self.passRange.lowerBound), Self.passRange.upperBound), fixedSeed: fixedSeed)
     var invalid: Set<String> = []
     result.samplers = Array(samplers.prefix(result.count))
+    result.schedulers = Array(schedulers.prefix(result.count))
+    // The trigger words, and which LoRAs the server has, are the tab's to know (`BatchPlusState.resolved`).
+    result.passLoras = passLoras.prefix(result.count).map { pass in
+      pass.map { ParameterBatch.ChosenLoRA(file: $0.file, weight: $0.weight) }
+    }
     for (id, text) in increments {
       let key = BatchPlusKey(rawValue: id)
       if id.hasPrefix("lora:") || key != nil {

@@ -12,7 +12,7 @@ final class BatchPlusState: ObservableObject {
   @Published var session: BatchPlusSession {
     didSet {
       // Only when something is in excess: writing `session` here runs this observer again.
-      if session.samplers.count > session.samplerLimit { session.trimSamplers() }
+      if session.hasTooManySamplers { session.trimSamplers() }
       persist()
     }
   }
@@ -21,6 +21,14 @@ final class BatchPlusState: ObservableObject {
   @Published var parameters: DTHubParameters?
   @Published var modelName: String?
   @Published var contextArrived = false
+  /// The family of the chosen model; nil when the app does not say.
+  @Published private(set) var family: String?
+  /// The LoRAs of the server as the app sends them; nil from an app that does not.
+  @Published private(set) var loraCatalog: [DTHubCatalogLoRA]?
+  /// Whether the app lets a pass set the scheduler.
+  @Published private(set) var schedulerSupported = false
+  /// False when the server is not DT Hub's own (it ignores the scheduler); nil when the app does not say.
+  @Published private(set) var customServer: Bool?
   @Published var active = false
   @Published var status = ""
   @Published var isSending = false
@@ -36,6 +44,10 @@ final class BatchPlusState: ObservableObject {
     modelName = context.model
     parameters = context.parameters
     contextArrived = true
+    family = context.family
+    loraCatalog = context.loraCatalog
+    schedulerSupported = context.schedulerField == true
+    customServer = context.customServer
   }
 
   /// The app opened a project: its state, or the initial one (`adoptLegacy`: the first project ever takes the state the
@@ -60,11 +72,60 @@ final class BatchPlusState: ObservableObject {
     guard let p = parameters else { return nil }
     return BatchBase(
       steps: p.steps, guidanceScale: p.guidanceScale, shift: p.shift, cfgZeroInitSteps: p.cfgZeroInitSteps, seed: p.seed, sampler: p.sampler,
-      loras: (p.loras ?? []).map { BatchBase.LoRA(file: $0.file, weight: $0.weight) })
+      scheduler: p.scheduler, loras: (p.loras ?? []).map { BatchBase.LoRA(file: $0.file, weight: $0.weight) })
   }
 
   var shiftIsAuto: Bool { parameters?.resolutionDependentShift == true }
-  var resolved: (batch: ParameterBatch, invalid: Set<String>) { session.batch(shiftIsAuto: shiftIsAuto) }
+  /// The series as it would go: without what this app, or the chosen model, cannot take.
+  var resolved: (batch: ParameterBatch, invalid: Set<String>) {
+    var (batch, invalid) = session.batch(shiftIsAuto: shiftIsAuto)
+    if !schedulerSupported { batch.schedulers = [] }
+    let known = Dictionary(availableLoRAs.map { ($0.file, $0) }, uniquingKeysWith: { first, _ in first })
+    batch.passLoras = batch.passLoras.map { pass in
+      pass.compactMap { lora in
+        known[lora.file].map { ParameterBatch.ChosenLoRA(file: lora.file, weight: lora.weight, trigger: $0.trigger) }
+      }
+    }
+    return (batch, invalid)
+  }
+
+  // MARK: LoRAs and schedulers
+
+  /// The families whose LoRAs a model family also runs. The same exception the app has
+  /// (`Packages/Sources/HubKit/Catalog/LoRAFamilies.swift`): keep the two in step.
+  private static let borrowedFamilies: [String: Set<String>] = ["ming_image": ["z_image"]]
+
+  var hasLoRACatalog: Bool { loraCatalog != nil }
+
+  /// The LoRAs a pass can take: those of the model's family, then those of unknown family, each group by name; all of
+  /// them when the model's family is unknown.
+  var availableLoRAs: [DTHubCatalogLoRA] {
+    let all = (loraCatalog ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    guard let family else { return all }
+    let runs = Self.borrowedFamilies[family, default: []].union([family])
+    return all.filter { $0.family.map(runs.contains) == true } + all.filter { $0.family == nil }
+  }
+
+  func isAvailable(_ file: String) -> Bool { availableLoRAs.contains { $0.file == file } }
+
+  /// Adds a LoRA of the list to a pass (from 1), with the weight the list gives it.
+  func addLoRA(_ file: String, toPass pass: Int) {
+    guard let lora = availableLoRAs.first(where: { $0.file == file }) else { return }
+    session.add(PassLoRA(file: file, weight: lora.weight), toPass: pass)
+  }
+
+  /// Why a chosen scheduler would be ignored: the server (every pass), or the passes (from 1) whose sampler keeps its
+  /// own schedule. The sampler's own (0) is never "ignored".
+  var ignoredSchedulerPasses: (server: Bool, substep: [Int]) {
+    let batch = resolved.batch
+    let chosen = batch.schedulers.enumerated().filter { $0.element != 0 }.map(\.offset)
+    guard !chosen.isEmpty else { return (false, []) }
+    let substep = chosen.filter { k in
+      let sampler = k < batch.samplers.count ? batch.samplers[k] : parameters?.sampler
+      return sampler.map(SamplerNames.isSubstep) == true
+    }
+    return (customServer == false, substep.map { $0 + 1 })
+  }
   /// The seed of the shuffle: the preview shows what will be sent, and a new one is drawn after each send, when the switch
   /// changes and on "shuffle again".
   @Published private(set) var shuffleSeed = UInt64.random(in: 0...UInt64.max)
@@ -86,7 +147,9 @@ final class BatchPlusState: ObservableObject {
       guard base != nil else { return L.text(contextArrived ? .needsNewApp : .noParameters, italian: italian) }
       let (batch, invalid) = resolved
       if !invalid.isEmpty { return L.text(.invalidIncrement, italian: italian) }
-      if batch.increments.isEmpty && batch.loraIncrements.isEmpty && batch.samplers.isEmpty { return L.text(.noIncrements, italian: italian) }
+      if batch.increments.isEmpty, batch.loraIncrements.isEmpty, batch.samplers.isEmpty, batch.schedulers.isEmpty,
+        !batch.hasPassLoRAs
+      { return L.text(.noIncrements, italian: italian) }
       return nil
     case .prompts:
       return promptPasses < 2 ? L.text(.promptsFew, italian: italian) : nil

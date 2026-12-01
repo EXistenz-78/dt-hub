@@ -7,7 +7,7 @@ enum L {
     case modeParameters, modePrompts, parametersTitle
     case model, size, steps, guidance, guidanceRow, sampler, shift, cfgZero, cfgZeroSteps, seed, batch, lora, advanced
     case yes, no, auto, random
-    case samplerVary
+    case samplerVary, scheduler, schedulerOwn
     case increment, passes, fixedSeed, preview, pass
     case shiftAutoNote, passesWarning, previewNote
     case needsNewApp, noParameters, noIncrements, invalidIncrement
@@ -40,12 +40,12 @@ enum L {
     .cfgZero: "CFG-Zero*", .cfgZeroSteps: "CFG-Zero* initial steps", .seed: "Seed", .batch: "Batch", .lora: "LoRA weight",
     .advanced: "Advanced",
     .yes: "yes", .no: "no", .auto: "auto", .random: "random",
-    .samplerVary: "Vary…",
+    .samplerVary: "Vary…", .scheduler: "Scheduler", .schedulerOwn: "Own",
     .increment: "Increment", .passes: "Passes", .fixedSeed: "Fixed seed", .preview: "Preview", .pass: "Pass %d",
     .shiftAutoNote: "Draw Things ignores the shift", .passesWarning: "That is a long series: %d RUNs.",
     .previewNote: "Values outside the allowed range are brought back into it by the app.",
     .needsNewApp: "Update DT Hub to use the Parameters mode.", .noParameters: "Waiting for the parameters of the tab…",
-    .noIncrements: "Fill at least one increment.", .invalidIncrement: "An increment is not valid.",
+    .noIncrements: "Choose at least an increment, a sampler, a scheduler or a LoRA.", .invalidIncrement: "An increment is not valid.",
     .promptsHint: "You can write separate prompts by enclosing each one between < and >.\nOr create one or more lists of terms inside a prompt. Write each list like this: <term1 | term2 | term3>",
     .promptsCount: "%d pass(es)", .promptsFew: "At least two passes are needed: use a list with two terms or more.", .shuffle: "Shuffle", .reshuffle: "Shuffle again",
     .send: "Send the series", .sending: "Sending…",
@@ -59,12 +59,12 @@ enum L {
     .cfgZero: "CFG-Zero*", .cfgZeroSteps: "Passi iniziali CFG-Zero*", .seed: "Seed", .batch: "Batch", .lora: "Peso LoRA",
     .advanced: "Avanzate",
     .yes: "sì", .no: "no", .auto: "auto", .random: "casuale",
-    .samplerVary: "Varia…",
+    .samplerVary: "Varia…", .scheduler: "Scheduler", .schedulerOwn: "Proprio",
     .increment: "Incremento", .passes: "Passaggi", .fixedSeed: "Seed fisso", .preview: "Anteprima", .pass: "Passaggio %d",
     .shiftAutoNote: "Draw Things ignora lo shift", .passesWarning: "È una serie lunga: %d RUN.",
     .previewNote: "I valori fuori limite vengono riportati nei limiti dall'app.",
     .needsNewApp: "Aggiorna DT Hub per usare la modalità Parametri.", .noParameters: "In attesa dei parametri della scheda…",
-    .noIncrements: "Compila almeno un incremento.", .invalidIncrement: "Un incremento non è valido.",
+    .noIncrements: "Scegli almeno un incremento, un sampler, uno scheduler o un LoRA.", .invalidIncrement: "Un incremento non è valido.",
     .promptsHint: "Puoi scrivere prompt separati racchiudendo ognuno tra < e >.\nOppure creare uno o più elenchi di termini in un prompt. Ogni elenco va scritto così <termine1 | termine2 | termine3>",
     .promptsCount: "%d passaggi", .promptsFew: "Servono almeno due passaggi: usa un elenco con due o più termini.", .shuffle: "Mescola", .reshuffle: "Rimescola",
     .send: "Invia la serie", .sending: "Invio…",
