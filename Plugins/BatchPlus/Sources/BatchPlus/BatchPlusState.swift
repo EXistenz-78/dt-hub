@@ -25,6 +25,9 @@ final class BatchPlusState: ObservableObject {
   @Published private(set) var family: String?
   /// The LoRAs of the server as the app sends them; nil from an app that does not.
   @Published private(set) var loraCatalog: [DTHubCatalogLoRA]?
+  /// The LoRAs a pass can take, and the same by file.
+  @Published private(set) var availableLoRAs: [DTHubCatalogLoRA] = []
+  private var availableByFile: [String: DTHubCatalogLoRA] = [:]
   /// Whether the app lets a pass set the scheduler.
   @Published private(set) var schedulerSupported = false
   /// False when the server is not DT Hub's own (it ignores the scheduler); nil when the app does not say.
@@ -46,6 +49,7 @@ final class BatchPlusState: ObservableObject {
     contextArrived = true
     family = context.family
     loraCatalog = context.loraCatalog
+    listLoRAs()
     schedulerSupported = context.schedulerField == true
     customServer = context.customServer
   }
@@ -80,10 +84,9 @@ final class BatchPlusState: ObservableObject {
   var resolved: (batch: ParameterBatch, invalid: Set<String>) {
     var (batch, invalid) = session.batch(shiftIsAuto: shiftIsAuto)
     if !schedulerSupported { batch.schedulers = [] }
-    let known = Dictionary(availableLoRAs.map { ($0.file, $0) }, uniquingKeysWith: { first, _ in first })
     batch.passLoras = batch.passLoras.map { pass in
       pass.compactMap { lora in
-        known[lora.file].map { ParameterBatch.ChosenLoRA(file: lora.file, weight: lora.weight, trigger: $0.trigger) }
+        availableByFile[lora.file].map { ParameterBatch.ChosenLoRA(file: lora.file, weight: lora.weight, trigger: $0.trigger) }
       }
     }
     return (batch, invalid)
@@ -97,16 +100,22 @@ final class BatchPlusState: ObservableObject {
 
   var hasLoRACatalog: Bool { loraCatalog != nil }
 
-  /// The LoRAs a pass can take: those of the model's family, then those of unknown family, each group by name; all of
-  /// them when the model's family is unknown.
-  var availableLoRAs: [DTHubCatalogLoRA] {
-    let all = (loraCatalog ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  /// The list of `availableLoRAs`, made once for each context: the tab asks for it at every redraw.
+  private func listLoRAs() {
+    availableLoRAs = Self.offered(loraCatalog ?? [], to: family)
+    availableByFile = Dictionary(availableLoRAs.map { ($0.file, $0) }, uniquingKeysWith: { first, _ in first })
+  }
+
+  /// The LoRAs of the model's family, then those of unknown family, each group by name; all of them when the model's
+  /// family is unknown.
+  private static func offered(_ catalog: [DTHubCatalogLoRA], to family: String?) -> [DTHubCatalogLoRA] {
+    let all = catalog.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     guard let family else { return all }
-    let runs = Self.borrowedFamilies[family, default: []].union([family])
+    let runs = borrowedFamilies[family, default: []].union([family])
     return all.filter { $0.family.map(runs.contains) == true } + all.filter { $0.family == nil }
   }
 
-  func isAvailable(_ file: String) -> Bool { availableLoRAs.contains { $0.file == file } }
+  func isAvailable(_ file: String) -> Bool { availableByFile[file] != nil }
 
   /// Adds a LoRA of the list to a pass (from 1), with the weight the list gives it.
   func addLoRA(_ file: String, toPass pass: Int) {
@@ -121,6 +130,19 @@ final class BatchPlusState: ObservableObject {
     let high = min(lora?.maxWeight ?? 4, 4)
     return low <= high ? low...high : -4...4
   }
+
+  /// What is being typed in a weight field: written as soon as it reads as a number (comma or point), so the series
+  /// sent is the one on screen; text that is not a number yet changes nothing.
+  func typeWeight(_ text: String, of file: String, pass: Int) {
+    let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: ",", with: ".")
+      .replacingOccurrences(of: "\u{2212}", with: "-")
+    guard let weight = Double(cleaned) else { return }
+    setWeight(weight, of: file, pass: pass)
+  }
+
+  /// A weight as its field shows it.
+  static func weightText(_ weight: Double) -> String { String(format: "%g", weight) }
 
   /// The weight of a LoRA of a pass (from 1), kept within its range.
   func setWeight(_ weight: Double, of file: String, pass: Int) {

@@ -192,6 +192,44 @@ struct PassChoicesTests {
     #expect(s.session.passLoras[0][0].weight == 0.5)
   }
 
+  /// The field writes at every key, so that "Send" takes what is on screen without a Return first.
+  @Test func whatIsTypedInTheWeightFieldIsWhatGoes() {
+    let s = ready()
+    s.addLoRA("a.ckpt", toPass: 1)
+    s.typeWeight("0,6", of: "a.ckpt", pass: 1)
+    #expect(loras(steps(s)[0]).first?["weight"] as? Double == 0.6)
+    for unfinished in ["", "-", "x", "inf"] { s.typeWeight(unfinished, of: "a.ckpt", pass: 1) }
+    #expect(s.session.passLoras[0][0].weight == 0.6)
+    s.typeWeight("\u{2212}0.5", of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == -0.5)
+    s.typeWeight("9", of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == 4)
+    #expect(BatchPlusState.weightText(0.8) == "0.8" && BatchPlusState.weightText(4) == "4")
+  }
+
+  @Test func oneBrokenChoiceDoesNotTakeTheOthersAway() throws {
+    let data = Data(
+      #"{"count":4,"passLoras":[[{"file":"a","weight":0.5}],[{"file":"b"},{"file":"c","weight":1}],"x",[{"file":"d","weight":1}]],"schedulers":[1,99,"x",4,-1]}"#.utf8)
+    let read = try JSONDecoder().decode(BatchPlusSession.self, from: data)
+    #expect(
+      read.passLoras == [
+        [PassLoRA(file: "a", weight: 0.5)], [PassLoRA(file: "c", weight: 1)], [], [PassLoRA(file: "d", weight: 1)],
+      ])
+    #expect(read.schedulers == [1, 4])
+  }
+
+  /// The tab asks for the list at every redraw: a large catalog must not be sorted each time.
+  @Test func aLargeCatalogIsNotSortedAtEveryQuestion() {
+    let s = state()
+    let catalog = (0..<2000).map { ["file": "l\($0).ckpt", "name": "LoRA \(($0 * 7919) % 2000)", "weight": 1] as [String: Any] }
+    s.apply(context: try! JSONSerialization.data(withJSONObject: ["type": "context", "tempFolder": "/t", "loraCatalog": catalog]))
+    #expect(s.availableLoRAs.count == 2000)
+    let time = ContinuousClock().measure {
+      for k in 0..<300 { #expect(s.isAvailable("l\(k).ckpt")) }
+    }
+    #expect(time < .milliseconds(200))
+  }
+
   @Test func theChoicesSurviveAStoreRoundTrip() {
     let s = ready()
     s.addLoRA("b.ckpt", toPass: 2)

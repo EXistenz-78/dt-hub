@@ -6,6 +6,12 @@ struct PassLoRA: Equatable, Codable {
   var weight: Double
 }
 
+/// An element of a saved list that may not read without costing the rest of the list.
+private struct Lenient<Value: Decodable>: Decodable {
+  let value: Value?
+  init(from decoder: any Decoder) throws { value = try? Value(from: decoder) }
+}
+
 /// What the plug-in remembers for a project: the mode, the increments (as typed, so nothing the user wrote is lost),
 /// the number of passes, the fixed-seed box and the prompts.
 struct BatchPlusSession: Equatable, Codable {
@@ -42,8 +48,12 @@ struct BatchPlusSession: Equatable, Codable {
     promptText = (try? c.decodeIfPresent(String.self, forKey: .promptText)) ?? ""
     shuffle = (try? c.decodeIfPresent(Bool.self, forKey: .shuffle)) ?? false
     samplers = (try? c.decodeIfPresent([Int].self, forKey: .samplers)) ?? []
-    schedulers = (try? c.decodeIfPresent([Int].self, forKey: .schedulers)) ?? []
-    passLoras = (try? c.decodeIfPresent([[PassLoRA]].self, forKey: .passLoras)) ?? []
+    // Entry by entry: one that cannot be read does not take the others away. A broken pass stays, empty, so the
+    // later ones keep their place.
+    let kept = (try? c.decodeIfPresent([Lenient<Int>].self, forKey: .schedulers)) ?? []
+    schedulers = kept.compactMap(\.value).filter(SchedulerNames.names.indices.contains)
+    let passes = (try? c.decodeIfPresent([Lenient<[Lenient<PassLoRA>]>].self, forKey: .passLoras)) ?? []
+    passLoras = passes.map { ($0.value ?? []).compactMap(\.value) }
   }
 
   private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, shuffle, schedulers, passLoras }

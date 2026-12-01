@@ -71,15 +71,8 @@ struct PassLoRAsSection: View {
         .truncationMode(.middle)
         .help(lora.file)
       Spacer(minLength: DS.controlGap)
-      TextField(
-        L.text(.loraWeight),
-        value: Binding(get: { lora.weight }, set: { state.setWeight($0, of: lora.file, pass: pass) }),
-        format: .number.precision(.fractionLength(0...2))
-      )
-      .textFieldStyle(.roundedBorder)
-      .multilineTextAlignment(.trailing)
-      .frame(width: 64)
-      .disabled(!available)
+      WeightField(weight: lora.weight) { state.typeWeight($0, of: lora.file, pass: pass) }
+        .disabled(!available)
       DSIconButton(L.text(.removeLoRA), systemImage: "trash", tint: DS.remove) {
         state.session.remove(file: lora.file, fromPass: pass)
       }
@@ -122,5 +115,29 @@ struct PassLoRAsSection: View {
     }
     .padding(10)
     .frame(width: 340, height: 360)
+  }
+}
+
+/// The weight of a chosen LoRA. It writes at every key; the text is put right (within the limits) on Return and when
+/// the field is left.
+private struct WeightField: View {
+  let weight: Double
+  let type: (String) -> Void
+
+  @State private var text = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    TextField(L.text(.loraWeight), text: $text)
+      .textFieldStyle(.roundedBorder)
+      .multilineTextAlignment(.trailing)
+      .frame(width: 64)
+      .focused($focused)
+      .onAppear { text = BatchPlusState.weightText(weight) }
+      .onChange(of: text) { if focused { type(text) } }
+      .onSubmit { text = BatchPlusState.weightText(weight) }
+      .onChange(of: focused) { if !focused { text = BatchPlusState.weightText(weight) } }
+      // A change from outside (an agent) shows, unless the user is typing.
+      .onChange(of: weight) { if !focused { text = BatchPlusState.weightText(weight) } }
   }
 }
