@@ -5,6 +5,7 @@ import Foundation
 enum L {
   enum Key: CaseIterable {
     case model, images, imagesOff, newChat, chats, rename, delete, renamePrompt, deleteConfirm, cancel, ok
+    case conversation, messageTitle
     case placeholder, commandButton, commandHelp, sendButton, thinking, stopWaiting
     case notActive, needsNewApp, waitingContext, noModels
     case attached, trimmed
@@ -38,7 +39,7 @@ enum L {
   private static let en: [Key: String] = [
     .model: "Model", .images: "Images", .imagesOff: "The model does not read images", .newChat: "New chat", .chats: "Chats",
     .rename: "Rename…", .delete: "Delete…", .renamePrompt: "Name of the chat", .deleteConfirm: "Delete this chat?",
-    .cancel: "Cancel", .ok: "OK",
+    .cancel: "Cancel", .ok: "OK", .conversation: "Conversation", .messageTitle: "Message",
     .placeholder: "Write to the LLM…", .commandButton: "<DO IT>", .commandHelp: "Adds the command that lets the assistant apply what it proposes", .sendButton: "Send the message",
     .thinking: "Writing…", .stopWaiting: "Stop waiting",
     .notActive: "Switch AI Assistant on from the plug-ins menu.", .needsNewApp: "Update DT Hub (0.1.6 or later).",
@@ -58,7 +59,7 @@ enum L {
   private static let it: [Key: String] = [
     .model: "Modello", .images: "Immagini", .imagesOff: "Il modello non legge immagini", .newChat: "Nuova chat", .chats: "Chat",
     .rename: "Rinomina…", .delete: "Elimina…", .renamePrompt: "Nome della chat", .deleteConfirm: "Eliminare questa chat?",
-    .cancel: "Annulla", .ok: "OK",
+    .cancel: "Annulla", .ok: "OK", .conversation: "Conversazione", .messageTitle: "Messaggio",
     .placeholder: "Scrivi all'LLM…", .commandButton: "<FALLO>", .commandHelp: "Aggiunge il comando che permette all'assistente di applicare ciò che propone", .sendButton: "Manda il messaggio",
     .thinking: "Sta scrivendo…", .stopWaiting: "Smetti di aspettare",
     .notActive: "Accendi AI Assistant dal menu dei plug-in.", .needsNewApp: "Aggiorna DT Hub (0.1.6 o successiva).",

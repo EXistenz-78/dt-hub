@@ -11,29 +11,56 @@ struct LightControlView: View {
   let onChange: () -> Void
 
   var body: some View {
-    DSCollapsibleCard(
-      L.format(.light, index + 1), systemImage: "lightbulb", isExpanded: $isExpanded,
-      trailing: {
-        if canRemove {
-          Button(action: onRemove) { Image(systemName: "minus.circle.fill") }
-            .buttonStyle(.plain)
-            .foregroundStyle(DS.remove)
-            .help(L.text(.removeLight))
-        }
+    VStack(spacing: 0) {
+      header
+      if isExpanded { rows.padding(DS.panelPadding) }
+    }
+    .clipShape(RoundedRectangle(cornerRadius: DS.panelRadius, style: .continuous))
+    .dsPanel()
+  }
+
+  /// The dark header of the cards: a click opens and closes the card.
+  private var header: some View {
+    Button {
+      withAnimation(.easeInOut(duration: 0.18)) { isExpanded.toggle() }
+    } label: {
+      DSPanelHeader(icon: "lightbulb", title: L.format(.light, index + 1))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .focusEffectDisabled()
+    .overlay(alignment: .leading) {
+      Image(systemName: "chevron.right")
+        .font(.system(size: 9, weight: .bold))
+        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+        .padding(.leading, DS.panelPadding)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    .overlay(alignment: .trailing) {
+      if canRemove {
+        Button(action: onRemove) { Image(systemName: "minus.circle.fill") }
+          .buttonStyle(.plain)
+          .foregroundStyle(DS.remove)
+          .help(L.text(.removeLight))
+          .accessibilityLabel(L.text(.removeLight))
+          .padding(.trailing, DS.panelPadding)
       }
-    ) {
-      VStack(alignment: .leading, spacing: DS.rowGap) {
-        sliderRow(L.text(.rotation), value: $light.rotationDeg, range: -180...180, format: "%.0f°")
-        sliderRow(L.text(.elevation), value: $light.elevationDeg, range: -90...90, format: "%.0f°")
-        sliderRow(L.text(.intensity), value: $light.intensity, range: 0.2...3, format: "%.2f")
-        sliderRow(L.text(.hardness), value: $light.hardness, range: 0...1, format: "%.2f")
-        HStack {
-          Text(L.text(.color)).font(.subheadline.weight(.semibold))
-          Spacer()
-          ColorPicker("", selection: $light.color, supportsOpacity: false)
-            .labelsHidden()
-            .onChange(of: light.color) { _, _ in onChange() }
-        }
+    }
+  }
+
+  private var rows: some View {
+    VStack(alignment: .leading, spacing: DS.rowGap) {
+      sliderRow(L.text(.rotation), value: $light.rotationDeg, range: -180...180, format: "%.0f°")
+      sliderRow(L.text(.elevation), value: $light.elevationDeg, range: -90...90, format: "%.0f°")
+      sliderRow(L.text(.intensity), value: $light.intensity, range: 0.2...3, format: "%.2f")
+      sliderRow(L.text(.hardness), value: $light.hardness, range: 0...1, format: "%.2f")
+      HStack {
+        Text(L.text(.color)).font(.subheadline.weight(.semibold))
+        Spacer()
+        ColorPicker("", selection: $light.color, supportsOpacity: false)
+          .labelsHidden()
+          .onChange(of: light.color) { _, _ in onChange() }
       }
     }
   }

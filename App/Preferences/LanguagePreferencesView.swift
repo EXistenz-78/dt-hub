@@ -404,7 +404,13 @@ struct LanguagePreferencesView: View {
           .accessibilityLabel(String(localized: "prefs.llm.test.removeImage"))
         }
         Spacer(minLength: DS.controlGap)
-        Button("prefs.llm.test.ask", action: ask)
+        Button(action: ask) {
+          Label {
+            Text("prefs.llm.test.ask")
+          } icon: {
+            DSLLMSymbol()
+          }
+        }
           .buttonStyle(DSPillButtonStyle(prominent: true))
           .disabled(asking || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }

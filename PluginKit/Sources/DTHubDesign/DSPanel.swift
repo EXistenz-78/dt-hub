@@ -43,7 +43,10 @@ public struct DSPanelHeader: View {
       Text(title)
         .font(.system(size: 15, weight: .semibold))
         .foregroundStyle(.primary)
+        .lineLimit(1)
+        .truncationMode(.middle)
     }
+    .padding(.horizontal, DS.panelPadding)
     .frame(maxWidth: .infinity)
     .padding(.top, 10)
     .padding(.bottom, 12)

@@ -28,21 +28,12 @@ struct PromptMasterView: View {
       VStack(alignment: .leading, spacing: DS.rowGap) {
         HStack {
           Spacer()
-          Button(action: makeScene) {
-            if state.isMakingScene {
-              HStack(spacing: DS.pillIconGap) {
-                ProgressView().controlSize(.small)
-                Text(L.text(.sceneWriting, italian: state.italian))
-              }
-            } else {
-              HStack(spacing: DS.pillIconGap) {
-                Image(systemName: "dice")
-                Text(L.text(.sceneShuffle, italian: state.italian))
-              }
-            }
+          if state.isMakingScene {
+            ProgressView().controlSize(.small)
+            Text(L.text(.sceneWriting, italian: state.italian)).font(.caption).foregroundStyle(.secondary)
           }
-          .buttonStyle(DSPillButtonStyle())
-          .disabled(state.isMakingScene || state.isWriting || !state.active)
+          DSIconButton(L.text(.sceneShuffle, italian: state.italian), action: makeScene) { DSLLMSymbol() }
+            .disabled(state.isMakingScene || state.isWriting || !state.active)
         }
         ZStack(alignment: .topLeading) {
           TextEditor(text: $state.description)
@@ -118,7 +109,7 @@ struct PromptMasterView: View {
             }
           } else {
             HStack(spacing: DS.pillIconGap) {
-              Image(systemName: "sparkles")
+              DSLLMSymbol()
               Text(L.text(.writePrompt, italian: state.italian))
             }
           }

@@ -27,6 +27,15 @@ struct InpaintingView: View {
   // MARK: Bar
 
   private var bar: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "paintbrush", title: L.text(.toolsTitle))
+      barRows.padding(DS.panelPadding)
+    }
+    .dsPanel()
+    .disabled(state.startImagePath == nil)
+  }
+
+  private var barRows: some View {
     VStack(alignment: .leading, spacing: DS.controlGap) {
       HStack(spacing: DS.controlGap) {
         ForEach(MarkTool.allCases, id: \.self) { tool in toolButton(tool) }
@@ -48,10 +57,7 @@ struct InpaintingView: View {
         Text("\(Int(state.session.width)) px").font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
       }
     }
-    .disabled(state.startImagePath == nil)
-    .padding(DS.panelPadding)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .dsPanel()
   }
 
   private func toolButton(_ tool: MarkTool) -> some View {
@@ -89,6 +95,14 @@ struct InpaintingView: View {
   // MARK: Cards
 
   private var cards: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "text.alignleft", title: L.text(.textsTitle))
+      cardList
+    }
+    .dsPanel()
+  }
+
+  private var cardList: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: DS.rowGap) {
         ForEach(state.cards, id: \.key) { card in
@@ -114,7 +128,6 @@ struct InpaintingView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .frame(maxHeight: .infinity)
-    .dsPanel()
   }
 
   // MARK: Send
@@ -124,28 +137,41 @@ struct InpaintingView: View {
       Text(L.text(.notActive)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         .padding(DS.panelPadding).dsPanel()
     } else {
-      VStack(alignment: .leading, spacing: DS.controlGap) {
-        DSGroupHeader(title: L.text(.previewTitle))
-        Text(verbatim: state.composedPrompt.isEmpty ? L.text(.previewEmpty) : state.composedPrompt)
-          .font(.caption).foregroundStyle(state.composedPrompt.isEmpty ? .secondary : .primary)
-          .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-        HStack(spacing: DS.controlGap) {
-          if let model = state.enhancer {
-            Toggle(L.format(.usePE, model.name), isOn: $state.session.usePE).toggleStyle(DSCheckboxToggleStyle())
-          }
-          Spacer(minLength: DS.controlGap)
-          Button(action: send) {
-            if state.isSending { ProgressView().controlSize(.small) } else { Text(L.text(.send)) }
-          }
-          .buttonStyle(DSPillButtonStyle(prominent: true))
-          .disabled(!state.canSend)
-        }
-        if !state.status.isEmpty {
-          Text(state.status).font(.caption).foregroundStyle(state.statusIsError ? Color.red : Color.secondary)
-        }
+      VStack(spacing: 0) {
+        DSPanelHeader(icon: "paperplane", title: L.text(.previewTitle))
+        sendRows.padding(DS.panelPadding)
       }
-      .padding(DS.panelPadding)
       .dsPanel()
+    }
+  }
+
+  private var sendRows: some View {
+    VStack(alignment: .leading, spacing: DS.controlGap) {
+      Text(verbatim: state.composedPrompt.isEmpty ? L.text(.previewEmpty) : state.composedPrompt)
+        .font(.caption).foregroundStyle(state.composedPrompt.isEmpty ? .secondary : .primary)
+        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: DS.controlGap) {
+        if let model = state.enhancer {
+          Toggle(L.format(.usePE, model.name), isOn: $state.session.usePE).toggleStyle(DSCheckboxToggleStyle())
+        }
+        Spacer(minLength: DS.controlGap)
+        Button(action: send) {
+          if state.isSending {
+            ProgressView().controlSize(.small)
+          } else {
+            HStack(spacing: DS.pillIconGap) {
+              // With the enhancer on, sending asks the language model.
+              if state.session.usePE, state.enhancer != nil { DSLLMSymbol() }
+              Text(L.text(.send))
+            }
+          }
+        }
+        .buttonStyle(DSPillButtonStyle(prominent: true))
+        .disabled(!state.canSend)
+      }
+      if !state.status.isEmpty {
+        Text(state.status).font(.caption).foregroundStyle(state.statusIsError ? Color.red : Color.secondary)
+      }
     }
   }
 }

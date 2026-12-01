@@ -151,8 +151,12 @@ final class DrawThingsConnection {
   }
 
   /// True while the managed server is stopped on purpose, to leave the memory to the language
-  /// model (spec §9): the next RUN starts it again.
+  /// model (spec §9): it starts again as soon as the model has answered, or at the next RUN.
   private(set) var releasedForLanguageModel = false
+  /// True while the server is being started again: whoever else wants it back waits for that start.
+  private var isBringingServerBack = false
+  /// Bumped at every release, so a start that was under way when the server was parked again gives up.
+  private var releases = 0
 
   /// Why RUN cannot start now; nil when it can. A server parked for the language model is no
   /// reason: RUN brings it back.
@@ -168,6 +172,7 @@ final class DrawThingsConnection {
     guard managed.mode == .managed, managedServer.isRunning, !isImageWorkActive() else { return }
     // Marked first: a RUN pressed while the server is leaving must wait for it to come back.
     releasedForLanguageModel = true
+    releases += 1
     await managedServer.stopAndWait()
   }
 
@@ -175,13 +180,22 @@ final class DrawThingsConnection {
   /// image model loads again, which takes time). It gives up when the server cannot start
   /// (the banner says why) or when the wait is cancelled (Stop).
   func ensureServerForRun() async {
+    while isBringingServerBack {
+      if Task.isCancelled { return }
+      try? await Task.sleep(for: .milliseconds(100))
+    }
     guard releasedForLanguageModel else { return }
-    defer { releasedForLanguageModel = false }
+    isBringingServerBack = true
+    let release = releases
+    defer {
+      isBringingServerBack = false
+      if release == releases { releasedForLanguageModel = false }
+    }
     // The mode was changed while the server was parked: there is nothing to bring back.
     guard managed.mode == .managed else { return }
     await managedServer.start(managed)
     for _ in 0..<300 {
-      if Task.isCancelled { return }
+      if Task.isCancelled || release != releases { return }
       switch managedServer.state {
       case .failedToStart, .exitedUnexpectedly: return
       case .stopped, .running: break

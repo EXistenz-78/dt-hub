@@ -9,7 +9,7 @@ struct GenerationParametersTests {
       width: 10, height: 9999, steps: 500, guidanceScale: -1, shift: 99, batchSize: 0, batchCount: 1000)
     let clamped = wild.clamped()
     #expect(clamped.width == 64)
-    #expect(clamped.height == 2048)
+    #expect(clamped.height == 8192)
     #expect(clamped.steps == 150)
     #expect(clamped.guidanceScale == 0)
     #expect(clamped.shift == 20)

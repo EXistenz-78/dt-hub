@@ -18,7 +18,8 @@ public struct GenerationParameters: Equatable, Codable, Sendable {
   /// Used as is when `randomSeed` is off; otherwise a new one is drawn at each RUN.
   public var seed: UInt32
   public var randomSeed: Bool
-  /// HiRes (beta): sides up to 8192 without the Tiled Diffusion. The Tiled Diffusion allows them too (see `isHighRes`).
+  /// The old HiRes (beta) switch: sides up to 8192 are now always allowed. Kept so that saved files, plug-ins and
+  /// agents that carry it are still read; nothing depends on it.
   public var highRes: Bool
   /// Images per batch, and batches per RUN.
   public var batchSize: Int
@@ -37,7 +38,7 @@ public struct GenerationParameters: Equatable, Codable, Sendable {
     width: Int = 1024, height: Int = 1024, steps: Int = 8, guidanceScale: Double = 1,
     cfgZeroStar: Bool = false, cfgZeroInitSteps: Int = 0,
     sampler: Sampler = .uniPCTrailing, scheduler: Scheduler = .samplerDefault, shift: Double = 3, resolutionDependentShift: Bool = true,
-    seed: UInt32 = 0, randomSeed: Bool = true, highRes: Bool = false, batchSize: Int = 1, batchCount: Int = 1,
+    seed: UInt32 = 0, randomSeed: Bool = true, highRes: Bool = true, batchSize: Int = 1, batchCount: Int = 1,
     loras: [LoRASelection] = [], advanced: AdvancedParameters = .default,
     video: VideoParameters = .default, extra: [String: JSONValue] = [:]
   ) {
@@ -121,7 +122,7 @@ public struct GenerationParameters: Equatable, Codable, Sendable {
 
   /// Allowed ranges, used by the cards and by `clamped()`.
   public static let sizeRange = 64...2048
-  /// The sizes allowed with HiRes (beta) or the Tiled Diffusion on (up to 8192).
+  /// The sizes allowed for the picture (up to 8192).
   public static let tiledSizeRange = 64...8192
   public static let stepsRange = 1...150
   public static let guidanceRange = 0.0...50.0
@@ -129,25 +130,12 @@ public struct GenerationParameters: Equatable, Codable, Sendable {
   public static let batchSizeRange = 1...4
   public static let batchCountRange = 1...100
 
-  /// HiRes is on: by hand (`highRes`), or because the Tiled Diffusion is, which turns it on by itself.
-  public var isHighRes: Bool { highRes || advanced.tiledDiffusion }
+  /// The largest side allowed.
+  public var sizeLimit: Int { Self.tiledSizeRange.upperBound }
 
-  /// The largest side allowed now: 8192 with HiRes on (by hand or by the Tiled Diffusion), 2048 without.
-  public var sizeLimit: Int {
-    isHighRes ? Self.tiledSizeRange.upperBound : Self.sizeRange.upperBound
-  }
-
-  /// Turns the Tiled Diffusion on or off. Turning it off with a side above 2048 and HiRes not on by hand
-  /// brings the size back within it (`fitSizeToLimit`).
+  /// Turns the Tiled Diffusion on or off.
   public mutating func setTiledDiffusion(_ on: Bool) {
     advanced.tiledDiffusion = on
-    fitSizeToLimit()
-  }
-
-  /// Turns HiRes (beta) on or off by hand. Turning it off with a side above 2048 (and the Tiled Diffusion off)
-  /// brings the size back within it.
-  public mutating func setHighRes(_ on: Bool) {
-    highRes = on
     fitSizeToLimit()
   }
 

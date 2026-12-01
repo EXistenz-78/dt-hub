@@ -59,7 +59,7 @@ struct I4ElementsCard: View {
               }
             } else {
               HStack(spacing: DS.pillIconGap) {
-                Image(systemName: "sparkles")
+                DSLLMSymbol()
                 Text(L.text(.writeWithLLM, italian: state.italian))
               }
             }

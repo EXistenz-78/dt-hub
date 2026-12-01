@@ -13,7 +13,8 @@ struct DPViewActions {
   static var none: DPViewActions { DPViewActions() }
 }
 
-/// The tab, in the look of the app: the picture and the choices on the left, the maps in a panel on the right.
+/// The tab, in the look of the app: the picture and the choices in a panel on the left, the maps, one above the other, in a
+/// panel on the right.
 struct DPView: View {
   @ObservedObject var state: DPState
   let actions: DPViewActions
@@ -31,10 +32,16 @@ struct DPView: View {
   // MARK: Left: the picture, the choice, the model
 
   private var controls: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "photo", title: state.text(.image))
+      controlRows.padding(DS.panelPadding)
+    }
+    .dsPanel()
+  }
+
+  private var controlRows: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
-      DSGroupHeader(title: state.text(.image), prominent: true)
       dropZone
-      Button(state.text(.open)) { chooseFile() }.buttonStyle(DSPillButtonStyle())
       DSGroupHeader(title: state.text(.mode))
       HStack(spacing: DS.groupGap) {
         Toggle(state.text(.depth), isOn: $state.wantsDepth)
@@ -83,6 +90,13 @@ struct DPView: View {
       }
     }
     .frame(height: 230)
+    // A click chooses a file: what the «Open…» button did.
+    .contentShape(Rectangle())
+    .onTapGesture { chooseFile() }
+    .help(state.text(.open))
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { chooseFile() }
     .onDrop(of: [.image, .fileURL, .url], isTargeted: $dropTargeted, perform: drop)
   }
 
@@ -133,7 +147,7 @@ struct DPView: View {
           Text(state.text(.mapsPlaceholder)).font(.callout).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          HStack(alignment: .top, spacing: DS.rowGap) {
+          VStack(spacing: DS.rowGap) {
             if let depth = state.depthImage { thumbnail(depth, title: state.text(.depth)) }
             if let pose = state.poseImage { thumbnail(pose, title: state.text(.pose)) }
           }
@@ -142,7 +156,7 @@ struct DPView: View {
         HStack(spacing: DS.controlGap) {
           Button(action: actions.send) {
             HStack(spacing: DS.pillIconGap) {
-              Image(systemName: "square.and.arrow.up")
+              Image(systemName: "square.and.arrow.down.on.square")
               Text(state.text(.sendToMoodboard))
             }
           }

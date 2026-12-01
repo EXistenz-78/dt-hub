@@ -39,7 +39,7 @@ struct AspectRatioTests {
 
   @Test func theLockedSideStaysInRange() {
     var parameters = GenerationParameters(width: 1024, height: 512)
-    parameters.setWidth(2048, keepingRatio: 0.25)
-    #expect(parameters.height == 2048)
+    parameters.setWidth(4096, keepingRatio: 0.25)
+    #expect(parameters.height == 8192)
   }
 }

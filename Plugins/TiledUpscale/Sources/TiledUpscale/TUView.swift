@@ -21,7 +21,17 @@ struct TUView: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: DS.groupGap) {
-      ScrollView { controls.padding(.trailing, 4) }.frame(width: 330)
+      ScrollView {
+        VStack(spacing: 0) {
+          DSPanelHeader(icon: "photo", title: state.text(.image))
+          controls.padding(DS.panelPadding)
+        }
+        .dsPanel()
+        // Room for the panel's shadow inside the scroll view.
+        .padding(.horizontal, 2).padding(.bottom, 8)
+      }
+      .scrollIndicators(.hidden)
+      .frame(width: 330)
       summaryPanel.frame(maxWidth: .infinity)
     }
     .padding(DS.groupGap)
@@ -32,7 +42,6 @@ struct TUView: View {
 
   private var controls: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
-      DSGroupHeader(title: state.text(.image), prominent: true)
       dropZone
       Button(state.text(.open)) { chooseFile() }.buttonStyle(DSPillButtonStyle())
       DSGroupHeader(title: state.text(.enlargement))

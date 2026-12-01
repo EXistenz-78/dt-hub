@@ -39,9 +39,11 @@ struct DTHubApp: App {
     let loraStore = LoRAOverridesStore(fileURL: LoRAOverridesStore.defaultFileURL)
     connection.monitor.loraOverrides = loraStore.load()
     connection.monitor.saveLoRAOverrides = { loraStore.save($0) }
-    // The language model frees the managed server's memory when the settings ask for it.
+    // The language model frees the managed server's memory when the settings ask for it, and gives it back once it
+    // has answered.
     let languageModel = LanguageModelManager(
       service: MLXLanguageModelService(), releaseImageModel: { await connection.releaseImageModel() },
+      restoreImageModel: { Task { await connection.ensureServerForRun() } },
       isImageModelBusy: { connection.isImageWorkActive() })
     // Control starts on an empty place of its own: the real state is read from the project that opens, and the state of
     // before projects stays where it is until the first project adopts it.

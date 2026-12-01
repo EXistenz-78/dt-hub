@@ -30,9 +30,8 @@ struct SPTabView: View {
       VStack(alignment: .leading, spacing: DS.rowGap) {
         HStack(spacing: DS.controlGap) {
           Text(L.text(.repeatTitle)).font(.callout).foregroundStyle(.secondary)
-          ForEach(SPMode.allCases, id: \.self) { mode in
-            modeButton(mode)
-          }
+          directionButton(.upDown, "arrow.up.and.down.square.fill", on: state.mode.judgesUpDown)
+          directionButton(.leftRight, "arrow.left.and.right.square.fill", on: state.mode.judgesLeftRight)
           Spacer(minLength: DS.groupGap)
           Button(L.text(.prepare)) { Task { await state.prepare() } }
             .buttonStyle(DSPillButtonStyle(prominent: true))
@@ -80,10 +79,12 @@ struct SPTabView: View {
 
         HStack(spacing: 6) {
           Text(L.text(.view)).font(.callout).foregroundStyle(.secondary)
-          ForEach(SPView.allCases, id: \.self) { view in
-            Button(L.view(view)) { state.view = view }
-              .buttonStyle(DSPillButtonStyle(prominent: state.view == view))
+          Picker(L.text(.view), selection: $state.view) {
+            ForEach(SPView.allCases, id: \.self) { Text(L.view($0)).tag($0) }
           }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .fixedSize()
         }
         seamRow
       }
@@ -92,19 +93,13 @@ struct SPTabView: View {
     .dsPanel()
   }
 
-  /// Both is a word; the two single directions are only their arrows (the name is the tooltip).
-  @ViewBuilder private func modeButton(_ mode: SPMode) -> some View {
-    let button = Button { Task { await state.setMode(mode) } } label: {
-      switch mode {
-      case .both: Text(L.mode(mode))
-      case .leftRight: Image(systemName: "arrow.left.arrow.right.square.fill")
-      case .upDown: Image(systemName: "arrow.up.arrow.down.square.fill")
-      }
-    }
-    button
-      .buttonStyle(DSPillButtonStyle(prominent: state.mode == mode))
-      .help(L.mode(mode))
-      .accessibilityLabel(L.mode(mode))
+  /// One direction of the tiling, only its arrows (the name is the tooltip): lit when it is on.
+  private func directionButton(_ direction: SPMode, _ symbol: String, on: Bool) -> some View {
+    Button { Task { await state.toggle(direction) } } label: { Image(systemName: symbol) }
+      .buttonStyle(DSPillButtonStyle(prominent: on))
+      .help(L.mode(direction))
+      .accessibilityLabel(L.mode(direction))
+      .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   private var seamRow: some View {

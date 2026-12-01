@@ -154,7 +154,7 @@ struct ConfigurationCodecTests {
   }
 
   @Test(arguments: [
-    (#"{"steps": 500}"#, "steps"), (#"{"width": 4096}"#, "width"), (#"{"guidanceScale": 80}"#, "guidanceScale"),
+    (#"{"steps": 500}"#, "steps"), (#"{"width": 9000}"#, "width"), (#"{"guidanceScale": 80}"#, "guidanceScale"),
     (#"{"loras": [{"file": "a", "weight": 5}]}"#, "weight"), (#"{"upscalerScaleFactor": 3}"#, "upscalerScaleFactor"),
     (#"{"batchSize": 9}"#, "batchSize"),
   ])

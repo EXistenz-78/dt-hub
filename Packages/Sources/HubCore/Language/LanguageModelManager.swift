@@ -35,7 +35,10 @@ public final class LanguageModelManager {
   @ObservationIgnored private let store: LanguageModelSettingsStore
   @ObservationIgnored private let memory: MemoryProbe
   @ObservationIgnored private let releaseImageModel: @MainActor () async -> Void
+  @ObservationIgnored private let restoreImageModel: @MainActor () -> Void
   @ObservationIgnored private let isImageModelBusy: @MainActor () -> Bool
+  /// The requests under way: the image model comes back when the last one is answered.
+  @ObservationIgnored private var asking = 0
   @ObservationIgnored private let minute: Duration
   @ObservationIgnored private var loaded: LanguageModelDescriptor?
   @ObservationIgnored private var idleTask: Task<Void, Never>?
@@ -49,6 +52,8 @@ public final class LanguageModelManager {
   /// - Parameters:
   ///   - releaseImageModel: stops the image model's server to make room; used before the
   ///     language model loads, when the settings ask for it.
+  ///   - restoreImageModel: brings that server back, as soon as the language model has answered (or failed to);
+  ///     it does nothing when the server was not stopped.
   ///   - isImageModelBusy: true while an image is being made (or about to be): the image
   ///     model is not released then, whatever the settings say.
   ///   - minute: how long a minute of idle time lasts (shortened in tests).
@@ -56,6 +61,7 @@ public final class LanguageModelManager {
     service: any LanguageModelService, store: LanguageModelSettingsStore = LanguageModelSettingsStore(),
     memory: MemoryProbe = .live, minute: Duration = .seconds(60),
     releaseImageModel: @escaping @MainActor () async -> Void = {},
+    restoreImageModel: @escaping @MainActor () -> Void = {},
     isImageModelBusy: @escaping @MainActor () -> Bool = { false },
     serverService: any ServerLanguageModelService = OpenAICompatibleService()
   ) {
@@ -65,6 +71,7 @@ public final class LanguageModelManager {
     self.memory = memory
     self.minute = minute
     self.releaseImageModel = releaseImageModel
+    self.restoreImageModel = restoreImageModel
     self.isImageModelBusy = isImageModelBusy
     settings = store.load()
   }
@@ -213,6 +220,11 @@ public final class LanguageModelManager {
     if !images.isEmpty, !model.supportsImages {
       scheduleIdleUnload()
       throw .imagesNotSupported
+    }
+    asking += 1
+    defer {
+      asking -= 1
+      if asking == 0 { restoreImageModel() }
     }
     try await ensureLoaded(model)
     do {

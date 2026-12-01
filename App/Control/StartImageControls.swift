@@ -51,7 +51,11 @@ struct StartImageControls<Trailing: View>: View {
       Button {
         Task { await generation.promptFromImage() }
       } label: {
-        Label("control.image.describe", systemImage: "text.viewfinder")
+        Label {
+          Text("control.image.describe")
+        } icon: {
+          DSLLMSymbol()
+        }
       }
       .buttonStyle(DSPillButtonStyle())
       .help(String(localized: "control.image.describe.help"))

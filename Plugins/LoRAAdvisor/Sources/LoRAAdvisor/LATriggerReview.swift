@@ -13,8 +13,13 @@ struct LATriggerReview: View {
     let count = state.triggerProposals.count
     if count > 0 {
       Button { shown = true } label: {
-        Text(verbatim: L.text(.triggersToCheck, count, italian: state.italian))
+        HStack(spacing: DS.pillIconGap) {
+          Image(systemName: "text.badge.checkmark")
+          Text(verbatim: "\(count)").monospacedDigit()
+        }
       }
+      .help(L.text(.triggersToCheck, count, italian: state.italian))
+      .accessibilityLabel(L.text(.triggersToCheck, count, italian: state.italian))
       .buttonStyle(DSPillButtonStyle())
       .controlSize(.small)
       .popover(isPresented: $shown, arrowEdge: .bottom) { LATriggerReviewList(state: state) }

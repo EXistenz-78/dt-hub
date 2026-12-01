@@ -12,17 +12,19 @@ struct LAPreviewCard: View {
   var body: some View {
     // No LoRA open, no card: the advice card takes the column.
     if let lora = state.openLoRA {
-      VStack(alignment: .leading, spacing: DS.rowGap) {
-        DSGroupHeader(title: lora.name, prominent: true)
-        VStack(spacing: 6) {
-          LAThumbnailView(url: state.thumbnailURL(for: lora.file), side: Self.side)
-          thumbnailMenu(for: lora.file)
+      VStack(spacing: 0) {
+        DSPanelHeader(icon: "photo", title: lora.name)
+        VStack(alignment: .leading, spacing: DS.rowGap) {
+          VStack(spacing: 6) {
+            LAThumbnailView(url: state.thumbnailURL(for: lora.file), side: Self.side)
+            thumbnailMenu(for: lora.file)
+          }
+          .frame(maxWidth: .infinity)
+          LAWeightFields(state: state, lora: lora)
+          LASettingsFields(state: state, lora: lora)
         }
-        .frame(maxWidth: .infinity)
-        LAWeightFields(state: state, lora: lora)
-        LASettingsFields(state: state, lora: lora)
+        .padding(DS.panelPadding)
       }
-      .padding(DS.panelPadding)
       .frame(width: LAView.sideWidth, alignment: .topLeading)
       .dsPanel()
     }

@@ -56,7 +56,11 @@ struct PromptCard: View {
       Button {
         Task { await controller.enhancePrompt() }
       } label: {
-        Label("prompt.enhance", systemImage: "wand.and.stars")
+        Label {
+          Text("prompt.enhance")
+        } icon: {
+          DSLLMSymbol()
+        }
       }
       .buttonStyle(DSPillButtonStyle())
       .help(String(localized: "prompt.enhance.help"))

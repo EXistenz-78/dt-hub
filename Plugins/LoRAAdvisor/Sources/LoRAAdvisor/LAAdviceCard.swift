@@ -8,8 +8,17 @@ struct LAAdviceCard: View {
   @ObservedObject var state: LAState
 
   var body: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "lightbulb", title: state.text(.adviceTitle))
+      rows.padding(DS.panelPadding)
+    }
+    .frame(width: LAView.sideWidth, alignment: .topLeading)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .dsPanel()
+  }
+
+  private var rows: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
-      DSGroupHeader(title: state.text(.adviceTitle), prominent: true)
       TextEditor(text: Binding(get: { state.request }, set: { state.editRequest($0) }))
         .font(.body)
         .scrollContentBackground(.hidden)
@@ -37,7 +46,14 @@ struct LAAdviceCard: View {
         Button {
           Task { await state.advise() }
         } label: {
-          if state.isAdvising { ProgressView().controlSize(.small) } else { Text(verbatim: state.text(.advise)) }
+          if state.isAdvising {
+            ProgressView().controlSize(.small)
+          } else {
+            HStack(spacing: DS.pillIconGap) {
+              DSLLMSymbol()
+              Text(verbatim: state.text(.advise))
+            }
+          }
         }
         .buttonStyle(DSPillButtonStyle(prominent: true))
         .disabled(blocker != nil || state.isBusy || !state.active)
@@ -69,10 +85,7 @@ struct LAAdviceCard: View {
         Text(verbatim: status).font(.caption).foregroundStyle(.secondary)
       }
     }
-    .padding(DS.panelPadding)
-    .frame(width: LAView.sideWidth, alignment: .topLeading)
-    .frame(maxHeight: .infinity, alignment: .top)
-    .dsPanel()
+    .frame(maxWidth: .infinity, alignment: .topLeading)
   }
 
   /// Why "Advise" cannot work now.
@@ -106,9 +119,18 @@ struct LAAdviceCard: View {
         .multilineTextAlignment(.trailing)
         .frame(width: 60)
         Spacer(minLength: 0)
-        Button(state.text(onTab ? .updateWeight : .add)) { Task { await state.add(lora, weight: suggestion.weight) } }
-          .buttonStyle(DSPillButtonStyle())
-          .disabled(!state.active)
+        if onTab {
+          Button(state.text(.updateWeight)) { Task { await state.add(lora, weight: suggestion.weight) } }
+            .buttonStyle(DSPillButtonStyle())
+            .disabled(!state.active)
+        } else {
+          DSButtonPill {
+            DSIconButton(state.text(.add), systemImage: "plus.square.on.square") {
+              Task { await state.add(lora, weight: suggestion.weight) }
+            }
+            .disabled(!state.active)
+          }
+        }
       }
     }
     .padding(8)

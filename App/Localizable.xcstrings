@@ -1072,23 +1072,6 @@
         }
       }
     },
-    "card.dimensions.highRes.help": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sides up to 8192 px even without Tiled Diffusion. Tiled Diffusion turns it on by itself. Very large sizes may exceed the memory of your Mac or the server."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lati fino a 8192 px anche senza Tiled Diffusion. Tiled Diffusion lo attiva da solo. Dimensioni molto grandi possono superare la memoria del Mac o del server."
-          }
-        }
-      }
-    },
     "card.dimensions.lockRatio": {
       "extractionState": "manual",
       "localizations": {
@@ -2177,6 +2160,91 @@
         }
       }
     },
+    "control.color.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi"
+          }
+        }
+      }
+    },
+    "control.color.canvas": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canvas of one colour"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canvas a tinta unita"
+          }
+        }
+      }
+    },
+    "control.color.moodboard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a square of one colour"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi un quadrato a tinta unita"
+          }
+        }
+      }
+    },
+    "control.color.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colour"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colore"
+          }
+        }
+      }
+    },
+    "control.color.pick": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colour"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colore"
+          }
+        }
+      }
+    },
     "control.dismiss": {
       "extractionState": "manual",
       "localizations": {
@@ -2955,6 +3023,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ripeti"
+          }
+        }
+      }
+    },
+    "control.source.color": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "solid colour"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tinta unita"
           }
         }
       }
@@ -5685,13 +5770,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The image model loads again at the next Run, which can take a while."
+            "value": "The image model loads again as soon as the language model has answered, which can take a while."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il modello immagine si ricarica al prossimo Run, e può richiedere del tempo."
+            "value": "Il modello immagine si ricarica appena l'LLM ha risposto, e può richiedere del tempo."
           }
         }
       }

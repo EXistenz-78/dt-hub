@@ -73,7 +73,7 @@ struct PFMoodboardCard: View {
         Image(systemName: image.visible ? "eye" : "eye.slash").frame(width: 24, height: 24)
       }
       .buttonStyle(.plain).help(state.text(.toggleVisible))
-      Button { state.remove(image.id) } label: { Image(systemName: "trash").frame(width: 24, height: 24) }
+      Button { state.remove(image.id) } label: { Image(systemName: "trash").foregroundStyle(DS.remove).frame(width: 24, height: 24) }
         .buttonStyle(.plain).help(state.text(.delete))
     }
     .padding(6)

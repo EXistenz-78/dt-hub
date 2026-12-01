@@ -71,6 +71,31 @@ struct SPStateTests {
     #expect(state.mode == .leftRight)
   }
 
+  /// The two directions are switched on and off one by one; both on is the mode «both».
+  @Test func theTwoDirectionsSwitchIndependently() async {
+    let state = make(Wire())
+    await ready(state)
+    #expect(state.mode == .both && state.mode.judgesUpDown && state.mode.judgesLeftRight)
+    await state.toggle(.upDown)
+    #expect(state.mode == .leftRight)
+    await state.toggle(.upDown)
+    #expect(state.mode == .both)
+    await state.toggle(.leftRight)
+    #expect(state.mode == .upDown)
+  }
+
+  @Test func theOnlyDirectionLeftCannotBeSwitchedOff() async {
+    let wire = Wire()
+    let state = make(wire)
+    await ready(state)
+    await state.setMode(.upDown)
+    await state.prepare()
+    let sent = wire.sent.count
+    await state.toggle(.upDown)
+    #expect(state.mode == .upDown)
+    #expect(wire.sent.count == sent)
+  }
+
   @Test func stopWithdrawsAndClearsThePreparedFlag() async {
     let wire = Wire()
     let state = make(wire)

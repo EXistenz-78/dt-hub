@@ -44,7 +44,7 @@ struct F3ElementsCard: View {
                 ProgressView().controlSize(.small)
                 Text(L.text(.writing, italian: state.italian))
               } else {
-                Image(systemName: "sparkles")
+                DSLLMSymbol()
                 Text(L.text(.writeWithLLM, italian: state.italian))
               }
             }

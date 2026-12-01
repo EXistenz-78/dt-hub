@@ -4,7 +4,7 @@ import Foundation
 /// `.strings` files: the table is here.
 enum L {
   enum Key: CaseIterable {
-    case modeParameters, modePrompts
+    case modeParameters, modePrompts, parametersTitle
     case model, size, steps, guidance, guidanceRow, sampler, shift, cfgZero, cfgZeroSteps, seed, batch, lora, advanced
     case yes, no, auto, random
     case samplerVary
@@ -35,7 +35,7 @@ enum L {
   }
 
   private static let en: [Key: String] = [
-    .modeParameters: "Parameters", .modePrompts: "Prompts",
+    .parametersTitle: "Parameters", .modeParameters: "Parameters", .modePrompts: "Prompts",
     .model: "Model", .size: "Size", .steps: "Steps", .guidance: "Guidance", .guidanceRow: "Guidance (CFG)", .sampler: "Sampler", .shift: "Shift",
     .cfgZero: "CFG-Zero*", .cfgZeroSteps: "CFG-Zero* initial steps", .seed: "Seed", .batch: "Batch", .lora: "LoRA weight",
     .advanced: "Advanced",
@@ -54,7 +54,7 @@ enum L {
   ]
 
   private static let it: [Key: String] = [
-    .modeParameters: "Parametri", .modePrompts: "Prompt",
+    .parametersTitle: "Parametri", .modeParameters: "Parametri", .modePrompts: "Prompt",
     .model: "Modello", .size: "Dimensioni", .steps: "Passi", .guidance: "Guidance", .guidanceRow: "Guidance (CFG)", .sampler: "Sampler", .shift: "Shift",
     .cfgZero: "CFG-Zero*", .cfgZeroSteps: "Passi iniziali CFG-Zero*", .seed: "Seed", .batch: "Batch", .lora: "Peso LoRA",
     .advanced: "Avanzate",

@@ -8,9 +8,17 @@ import UniformTypeIdentifiers
 struct LAListCard: View {
   @ObservedObject var state: LAState
   var body: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "square.stack.3d.up", title: state.text(.listTitle))
+      rows.padding(DS.panelPadding)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .dsPanel()
+  }
+
+  private var rows: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
       HStack(spacing: DS.controlGap) {
-        DSGroupHeader(title: state.text(.listTitle), prominent: true)
         Spacer(minLength: 0)
         Toggle(isOn: $state.onlyIncomplete) { Image(systemName: "photo.badge.exclamationmark") }
           .toggleStyle(.button)
@@ -37,9 +45,7 @@ struct LAListCard: View {
         list
       }
     }
-    .padding(DS.panelPadding)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .dsPanel()
   }
 
   private func text(of blocker: LAState.Blocker) -> String {
@@ -63,24 +69,38 @@ struct LAListCard: View {
         Button(state.text(.stop)) { state.jobs.stop() }
           .buttonStyle(DSPillButtonStyle())
       } else {
-        Button(L.text(.findPages, toSearch)) {
+        Button {
           state.flushNotes()
           Task { await state.jobs.searchAll(state.catalog) }
+        } label: {
+          countLabel("safari", toSearch)
         }
         .buttonStyle(DSPillButtonStyle())
         .disabled(toSearch == 0 || state.isBusy)
-        Button(L.text(.summariseAll, toSummarise)) {
+        .help(L.text(.findPages, toSearch))
+        .accessibilityLabel(L.text(.findPages, toSearch))
+        Button {
           state.flushNotes()
           Task { await state.jobs.summariseAll(state.catalog) }
+        } label: {
+          countLabel("text.line.2.summary", toSummarise)
         }
         .buttonStyle(DSPillButtonStyle())
         .disabled(toSummarise == 0 || state.isBusy || !state.hasLanguageModel)
-        .help(state.hasLanguageModel ? "" : state.text(.needsLLM))
+        .help(state.hasLanguageModel ? L.text(.summariseAll, toSummarise) : state.text(.needsLLM))
+        .accessibilityLabel(L.text(.summariseAll, toSummarise))
         Text(verbatim: state.text(.jobsNote)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer(minLength: 0)
       // In this row and not a row of its own: one more child of the column made SwiftUI's size negotiation explode.
       LATriggerReview(state: state)
+    }
+  }
+
+  private func countLabel(_ symbol: String, _ count: Int) -> some View {
+    HStack(spacing: DS.pillIconGap) {
+      Image(systemName: symbol)
+      Text(verbatim: "\(count)").monospacedDigit()
     }
   }
 
@@ -248,21 +268,26 @@ struct LARow: View {
   /// "Add", or "already in the list" for a LoRA that is on the Generation tab.
   @ViewBuilder private var addControl: some View {
     HStack(spacing: DS.controlGap) {
-      if state.isOnTab(file) {
-        LATag(text: state.text(.onTab))
-      } else {
-        Button(state.text(.add)) { Task { await state.add(lora) } }
-          .buttonStyle(DSPillButtonStyle())
-          .controlSize(.small)
-          .disabled(!state.canAdd(lora) || !state.active)
-          .help(state.canAdd(lora) ? "" : state.text(.otherFamily))
-      }
-      if !state.isOnTab(file) || state.hasOtherLoRAsOnTab(than: file) {
-        Button(state.text(.replace)) { Task { await state.replace(with: lora) } }
-          .buttonStyle(DSPillButtonStyle())
-          .controlSize(.small)
-          .disabled(!state.canAdd(lora) || !state.active)
-          .help(state.canAdd(lora) ? state.text(.replaceHelp) : state.text(.otherFamily))
+      let onTab = state.isOnTab(file)
+      let canReplace = !onTab || state.hasOtherLoRAsOnTab(than: file)
+      if onTab { LATag(text: state.text(.onTab)) }
+      if !onTab || canReplace {
+        DSButtonPill {
+          if !onTab {
+            DSIconButton(
+              state.text(.add), systemImage: "plus.square.on.square",
+              help: state.canAdd(lora) ? nil : state.text(.otherFamily)
+            ) { Task { await state.add(lora) } }
+              .disabled(!state.canAdd(lora) || !state.active)
+          }
+          if canReplace {
+            DSIconButton(
+              state.text(.replace), systemImage: "arrow.uturn.right.square",
+              help: state.canAdd(lora) ? state.text(.replaceHelp) : state.text(.otherFamily)
+            ) { Task { await state.replace(with: lora) } }
+              .disabled(!state.canAdd(lora) || !state.active)
+          }
+        }
       }
     }
   }
@@ -284,21 +309,21 @@ struct LARow: View {
         Button(state.text(.cancel)) { state.cancelImport() }
           .buttonStyle(DSPillButtonStyle())
       } else {
-        Button(state.text(.importPage)) {
+        DSIconButton(state.text(.importPage), systemImage: "square.and.arrow.down.fill") {
           if state.needsConfirmationToImport(file) { confirming = true } else { state.startImport(for: file, link: link, notes: .keepUsers) }
         }
-        .buttonStyle(DSPillButtonStyle())
         .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || state.isBusy)
+      }
+      if state.jobs.isRaw(file) {
+        DSIconButton(
+          state.text(.summarise), systemImage: "text.line.2.summary",
+          help: state.hasLanguageModel ? nil : state.text(.needsLLM)
+        ) { Task { await state.summarise(lora) } }
+          .disabled(state.isBusy || !state.hasLanguageModel)
       }
     }
     if !entry.candidates.isEmpty { candidates }
     HStack(spacing: DS.controlGap) {
-      if state.jobs.isRaw(file) {
-        Button(state.text(.summarise)) { Task { await state.summarise(lora) } }
-          .buttonStyle(DSPillButtonStyle())
-          .disabled(state.isBusy || !state.hasLanguageModel)
-          .help(state.hasLanguageModel ? "" : state.text(.needsLLM))
-      }
       if entry.foundBySearch {
         Button(state.text(.notThisOne)) { state.notThisOne(file) }
         .buttonStyle(DSPillButtonStyle())

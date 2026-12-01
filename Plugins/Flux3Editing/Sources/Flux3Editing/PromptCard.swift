@@ -79,14 +79,14 @@ struct PromptCard: View {
             ProgressView().controlSize(.small)
             Text(L.text(.improving, italian: state.italian))
           } else {
-            Image(systemName: "sparkles")
+            DSLLMSymbol()
             Text(L.text(.improvePrompt, italian: state.italian))
           }
         }
       }
       .buttonStyle(DSPillButtonStyle()).disabled(!state.canWrite)
       Spacer(minLength: 0)
-      Button { confirmClear = true } label: { Image(systemName: "trash") }
+      Button { confirmClear = true } label: { Image(systemName: "trash").foregroundStyle(DS.remove) }
         .buttonStyle(DSPillButtonStyle()).disabled(!state.canClear || state.isWriting || state.isSending)
         .help(L.text(.clearHelp, italian: state.italian))
         .accessibilityLabel(L.text(.clearHelp, italian: state.italian))

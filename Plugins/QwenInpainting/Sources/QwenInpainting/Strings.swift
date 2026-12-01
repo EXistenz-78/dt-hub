@@ -9,7 +9,7 @@ enum L {
     case clearAll, clearConfirm, undo, redo, width, cancel
     case noImage, notActive, previewTitle, previewEmpty, usePE
     case send, sending, enhancing, sent, sentConflicts, notAnswered, peFallback, peNoReason
-    case cardPlaceholder
+    case cardPlaceholder, toolsTitle, textsTitle
   }
 
   static var systemIsItalian: Bool {
@@ -41,7 +41,7 @@ enum L {
     .send: "Send", .sending: "Sending…", .enhancing: "Enhancer working…", .sent: "Sent.",
     .sentConflicts: "Sent. %d conflict(s) waiting in the app.", .notAnswered: "No answer from the app.",
     .peFallback: "Enhancer not available: the direct prompt was sent (%@)", .peNoReason: "no answer",
-    .cardPlaceholder: "What to change here",
+    .cardPlaceholder: "What to change here", .toolsTitle: "Tools", .textsTitle: "Texts",
   ]
 
   private static let it: [Key: String] = [
@@ -56,6 +56,6 @@ enum L {
     .send: "Invia", .sending: "Invio…", .enhancing: "PE in corso…", .sent: "Inviato.",
     .sentConflicts: "Inviato. %d conflitti in attesa nell'app.", .notAnswered: "Nessuna risposta dall'app.",
     .peFallback: "PE non disponibile: inviato il prompt diretto (%@)", .peNoReason: "nessuna risposta",
-    .cardPlaceholder: "Cosa cambiare qui",
+    .cardPlaceholder: "Cosa cambiare qui", .toolsTitle: "Strumenti", .textsTitle: "Testi",
   ]
 }

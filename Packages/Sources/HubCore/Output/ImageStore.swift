@@ -131,7 +131,7 @@ public struct PNGImageStore: ImageStore {
     {
       return job
     }
-    return drawThingsJob(in: url)
+    return drawThingsJob(in: url) ?? description(in: url).flatMap(DrawThingsDescription.job)
   }
 
   /// The job of a picture Draw Things wrote itself (no `dthub` part): read from the keys of its "UserComment" (`c`,

@@ -237,12 +237,12 @@ struct JobMapperTests {
   }
 
   @Test func clampsOutOfRangeValuesBeforeSending() {
-    let parameters = GenerationParameters(width: 1000, height: 5000, steps: 0, batchSize: 9)
+    let parameters = GenerationParameters(width: 1000, height: 9000, steps: 0, batchSize: 9)
     let configuration = JobMapper.request(
       for: GenerationJob(prompt: "", model: "m.ckpt", parameters: parameters)
     ).configuration
     #expect(configuration.width == 1024)
-    #expect(configuration.height == 2048)
+    #expect(configuration.height == 8192)
     #expect(configuration.steps == 1)
     #expect(configuration.batchSize == 4)
   }

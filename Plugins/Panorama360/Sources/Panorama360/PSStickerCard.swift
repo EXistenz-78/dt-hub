@@ -68,7 +68,7 @@ struct PSStickerCard: View {
   }
 
   private func iconButton(_ symbol: String, help: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) { Image(systemName: symbol) }
+    Button(action: action) { Image(systemName: symbol).foregroundStyle(symbol == "trash" ? DS.remove : Color.primary) }
       .buttonStyle(DSGlassCircleButtonStyle()).help(help).disabled(!enabled)
   }
 

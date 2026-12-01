@@ -54,7 +54,8 @@ struct CharacterSheetView: View {
               ProgressView().controlSize(.small)
             } else {
               HStack(spacing: DS.pillIconGap) {
-                Image(systemName: "sparkles")
+                // With the static prompt no language model is asked.
+                if state.useStatic { Image(systemName: "sparkles") } else { DSLLMSymbol() }
                 Text(L.text(.prepare))
               }
             }

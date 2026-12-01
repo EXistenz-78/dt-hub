@@ -41,15 +41,18 @@ struct MingLayersCard: View {
     .dsPanel()
   }
 
-  private func iconPill(_ help: String, _ icon: String, disabled: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) { Image(systemName: icon) }
+  private func iconPill(
+    _ help: String, _ icon: String, tint: Color = .primary, disabled: Bool, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) { Image(systemName: icon).foregroundStyle(tint) }
       .buttonStyle(DSPillButtonStyle())
       .disabled(disabled)
       .help(help)
       .accessibilityLabel(help)
   }
 
-  private func pill(_ title: String, _ icon: String, prominent: Bool = false, disabled: Bool, busy: Bool = false, busyTitle: String = "",
+  /// `icon` nil: the button calls the language model and carries its symbol.
+  private func pill(_ title: String, _ icon: String?, prominent: Bool = false, disabled: Bool, busy: Bool = false, busyTitle: String = "",
                     action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: DS.pillIconGap) {
@@ -57,7 +60,7 @@ struct MingLayersCard: View {
           ProgressView().controlSize(.small)
           Text(busyTitle)
         } else {
-          Image(systemName: icon)
+          if let icon { Image(systemName: icon) } else { DSLLMSymbol() }
           Text(title)
         }
       }
@@ -71,11 +74,11 @@ struct MingLayersCard: View {
       iconPill(L.text(.importFromGeneration, italian: state.italian), "square.and.arrow.down",
         disabled: state.isWriting || state.isSending || (state.generationPrompt ?? "").isEmpty, action: importPrompt)
       iconPill(L.text(.undo, italian: state.italian), "arrow.uturn.backward", disabled: !state.canUndo) { state.undo() }
-      iconPill(L.text(.clearAll, italian: state.italian), "trash", disabled: state.isWriting || state.document.layers.isEmpty) {
+      iconPill(L.text(.clearAll, italian: state.italian), "trash", tint: DS.remove, disabled: state.isWriting || state.document.layers.isEmpty) {
         state.clearAll()
       }
       Spacer(minLength: 0)
-      pill(L.text(.writeWithLLM, italian: state.italian), "sparkles", disabled: !state.canWrite, busy: state.isWriting,
+      pill(L.text(.writeWithLLM, italian: state.italian), nil, disabled: !state.canWrite, busy: state.isWriting,
         busyTitle: L.text(.writing, italian: state.italian), action: write)
       pill(L.text(.send, italian: state.italian), "paperplane", prominent: true, disabled: !state.canSend, busy: state.isSending,
         busyTitle: L.text(.sending, italian: state.italian), action: send)

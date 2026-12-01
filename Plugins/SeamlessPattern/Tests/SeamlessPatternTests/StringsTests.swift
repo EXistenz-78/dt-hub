@@ -12,8 +12,8 @@ struct StringsTests {
   }
 
   @Test func theTabSpeaksItalianOrEnglish() {
-    #expect(L.text(.prepare, italian: true) == "Prepara Run · Seamless")
-    #expect(L.text(.prepare, italian: false) == "Prepare Run · Seamless")
+    #expect(L.text(.prepare, italian: true) == "Prepara Run")
+    #expect(L.text(.prepare, italian: false) == "Prepare Run")
     #expect(L.mode(.both, italian: true) == "Entrambi")
   }
 

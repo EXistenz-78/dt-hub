@@ -35,27 +35,9 @@ struct BatchPlusView: View {
 
   @ViewBuilder private var parametersPanel: some View {
     if let p = state.parameters {
-      ScrollView {
-        VStack(alignment: .leading, spacing: DS.rowGap) {
-          readOnly(L.text(.model), state.modelName ?? "—")
-          readOnly(L.text(.size), size(p))
-          incrementRow(.steps, L.text(.steps), p.steps.map(String.init))
-          incrementRow(.guidanceScale, L.text(.guidanceRow), p.guidanceScale.map(format))
-          readOnly(L.text(.cfgZero), p.cfgZeroStar.map { $0 ? L.text(.yes) : L.text(.no) } ?? "—")
-          incrementRow(.cfgZeroInitSteps, L.text(.cfgZeroSteps), p.cfgZeroInitSteps.map(String.init))
-          samplerRow(p)
-          shiftRow(p)
-          incrementRow(.seed, L.text(.seed), p.seed.map { String($0) }, suffix: p.randomSeed == true ? L.text(.random) : nil)
-          readOnly(L.text(.batch), "\(p.batchSize ?? 1) × \(p.batchCount ?? 1)")
-          ForEach(p.loras ?? [], id: \.file) { lora in
-            incrementField(
-              id: "lora:\(lora.file)", label: "\(L.text(.lora)) · \((lora.file as NSString).deletingPathExtension)",
-              current: format(lora.weight), integer: false)
-          }
-          advanced(p)
-        }
-        .padding(DS.panelPadding)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+      VStack(spacing: 0) {
+        DSPanelHeader(icon: "slider.horizontal.3", title: L.text(.parametersTitle))
+        parameterRows(p)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .dsPanel()
@@ -66,6 +48,32 @@ struct BatchPlusView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .dsPanel()
     }
+  }
+
+  private func parameterRows(_ p: DTHubParameters) -> some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: DS.rowGap) {
+        readOnly(L.text(.model), state.modelName ?? "—")
+        readOnly(L.text(.size), size(p))
+        incrementRow(.steps, L.text(.steps), p.steps.map(String.init))
+        incrementRow(.guidanceScale, L.text(.guidanceRow), p.guidanceScale.map(format))
+        readOnly(L.text(.cfgZero), p.cfgZeroStar.map { $0 ? L.text(.yes) : L.text(.no) } ?? "—")
+        incrementRow(.cfgZeroInitSteps, L.text(.cfgZeroSteps), p.cfgZeroInitSteps.map(String.init))
+        samplerRow(p)
+        shiftRow(p)
+        incrementRow(.seed, L.text(.seed), p.seed.map { String($0) }, suffix: p.randomSeed == true ? L.text(.random) : nil)
+        readOnly(L.text(.batch), "\(p.batchSize ?? 1) × \(p.batchCount ?? 1)")
+        ForEach(p.loras ?? [], id: \.file) { lora in
+          incrementField(
+            id: "lora:\(lora.file)", label: "\(L.text(.lora)) · \((lora.file as NSString).deletingPathExtension)",
+            current: format(lora.weight), integer: false)
+        }
+        advanced(p)
+      }
+      .padding(DS.panelPadding)
+      .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   private func size(_ p: DTHubParameters) -> String {
@@ -154,6 +162,15 @@ struct BatchPlusView: View {
   // MARK: Prompts
 
   private var promptsPanel: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "text.alignleft", title: L.text(.modePrompts))
+      promptRows.padding(DS.panelPadding)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .dsPanel()
+  }
+
+  private var promptRows: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
       TextEditor(text: $state.session.promptText)
         .font(.body)
@@ -164,16 +181,24 @@ struct BatchPlusView: View {
       Text(L.text(.promptsHint)).font(.caption).foregroundStyle(.secondary)
       Text(L.format(.promptsCount, state.promptPasses)).font(.caption).foregroundStyle(.secondary)
     }
-    .padding(DS.panelPadding)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .dsPanel()
   }
 
   // MARK: Preview and send
 
   private var sendPanel: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "eye", title: L.text(.preview))
+      sendRows.padding(DS.panelPadding)
+    }
+    // The card is always as wide as its column, whatever the preview holds.
+    .frame(width: Self.sideWidth, alignment: .topLeading)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .dsPanel()
+  }
+
+  private var sendRows: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
-      DSGroupHeader(title: L.text(.preview), prominent: true)
       if state.session.mode == .parameters {
         Stepper(
           value: $state.session.count, in: BatchPlusSession.passRange
@@ -224,11 +249,7 @@ struct BatchPlusView: View {
       }
       Spacer(minLength: 0)
     }
-    .padding(DS.panelPadding)
-    // The card is always as wide as its column, whatever the preview holds.
-    .frame(width: Self.sideWidth, alignment: .topLeading)
-    .frame(maxHeight: .infinity, alignment: .top)
-    .dsPanel()
+    .frame(maxWidth: .infinity, alignment: .topLeading)
   }
 
   @ViewBuilder private var previewList: some View {

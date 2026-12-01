@@ -33,6 +33,14 @@ struct AIAssistantView: View {
   // MARK: Bar
 
   private var bar: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "cpu", title: L.text(.model))
+      barRow.padding(DS.panelPadding)
+    }
+    .dsPanel()
+  }
+
+  private var barRow: some View {
     HStack(spacing: DS.controlGap) {
       Menu {
         ForEach(state.models, id: \.name) { model in
@@ -85,9 +93,7 @@ struct AIAssistantView: View {
       .menuStyle(.button)
       .frame(maxWidth: 220)
     }
-    .padding(DS.panelPadding)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .dsPanel()
   }
 
   private static func date(_ date: Date) -> String {
@@ -97,6 +103,14 @@ struct AIAssistantView: View {
   // MARK: Messages
 
   private var messages: some View {
+    VStack(spacing: 0) {
+      DSPanelHeader(icon: "bubble.left.and.bubble.right", title: L.text(.conversation))
+      messageList
+    }
+    .dsPanel()
+  }
+
+  private var messageList: some View {
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: DS.rowGap) {
@@ -113,7 +127,6 @@ struct AIAssistantView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .dsPanel()
   }
 
   @ViewBuilder private func row(_ message: ChatMessage) -> some View {
@@ -170,27 +183,33 @@ struct AIAssistantView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .dsPanel()
     } else {
-      VStack(alignment: .leading, spacing: DS.controlGap) {
-        if state.isWaiting {
-          HStack(spacing: DS.controlGap) {
-            ProgressView().controlSize(.small)
-            Text(L.text(.thinking)).foregroundStyle(.secondary)
-            Button(L.text(.stopWaiting)) { state.cancelWait() }.buttonStyle(DSPillButtonStyle())
-          }
-        }
-        HStack(alignment: .bottom, spacing: DS.controlGap) {
-          field
-          Button(action: send) {
-            Image(systemName: "paperplane")
-          }
-          .buttonStyle(DSGlassCircleButtonStyle())
-          .help(L.text(.sendButton))
-          .accessibilityLabel(L.text(.sendButton))
-          .disabled(state.isWaiting || state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      VStack(spacing: 0) {
+        DSPanelHeader(icon: "square.and.pencil", title: L.text(.messageTitle))
+        composerRows.padding(DS.panelPadding)
+      }
+      .dsPanel()
+    }
+  }
+
+  private var composerRows: some View {
+    VStack(alignment: .leading, spacing: DS.controlGap) {
+      if state.isWaiting {
+        HStack(spacing: DS.controlGap) {
+          ProgressView().controlSize(.small)
+          Text(L.text(.thinking)).foregroundStyle(.secondary)
+          Button(L.text(.stopWaiting)) { state.cancelWait() }.buttonStyle(DSPillButtonStyle())
         }
       }
-      .padding(DS.panelPadding)
-      .dsPanel()
+      HStack(alignment: .bottom, spacing: DS.controlGap) {
+        field
+        Button(action: send) {
+          DSLLMSymbol()
+        }
+        .buttonStyle(DSGlassCircleButtonStyle())
+        .help(L.text(.sendButton))
+        .accessibilityLabel(L.text(.sendButton))
+        .disabled(state.isWaiting || state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
     }
   }
 

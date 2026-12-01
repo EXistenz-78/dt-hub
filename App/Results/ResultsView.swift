@@ -70,6 +70,15 @@ struct ResultsView: View {
     .background {
       if tab == .results { ArrowKeyMonitor { delta in picks.step(delta, order: session.results.map(\.id)) } }
     }
+    // The space bar over the strip, as in Explore: a large preview, only with one picture selected.
+    .background {
+      if tab == .results {
+        QuickLookMonitor(
+          url: selectedResults.count == 1
+            ? selectedResults.first?.fileURL.map { QuickLookMonitor.previewURL(for: $0) } : nil,
+          isEnabled: stripActive)
+      }
+    }
     // A new picture, or a RUN, goes back to the fitted view.
     .onChange(of: selected?.id) { zoom.reset() }
     .onChange(of: session.isRunning) { zoom.reset() }
@@ -472,18 +481,21 @@ struct ResultsView: View {
   }
 
   @ViewBuilder private func exploreButtons(_ picked: [GalleryEntry]) -> some View {
-    if picked.count == 1, let entry = picked.first {
-      Button("results.useAsImage") { exploreUse(entry) }
-        .buttonStyle(DSPillButtonStyle())
-    }
-    Button("results.addToMoodboard") { exploreMoodboard(picked) }
-      .buttonStyle(DSPillButtonStyle())
-    // Only for the picture that is chosen now: while the next one loads, `exploreImage` is still the old one.
-    if picked.count == 1, let exploreImage,
-      exploreImage.fileURL?.standardizedFileURL.path == controller.gallery.selection.primary
-    {
-      Button("results.resume") { controller.resume(exploreImage) }
-        .buttonStyle(DSPillButtonStyle())
+    DSButtonPill {
+      if picked.count == 1, let entry = picked.first {
+        DSIconButton(String(localized: "results.useAsImage"), systemImage: "square.and.arrow.down") { exploreUse(entry) }
+      }
+      DSIconButton(String(localized: "results.addToMoodboard"), systemImage: "square.and.arrow.down.on.square") {
+        exploreMoodboard(picked)
+      }
+      // Only for the picture that is chosen now: while the next one loads, `exploreImage` is still the old one.
+      if picked.count == 1, let exploreImage,
+        exploreImage.fileURL?.standardizedFileURL.path == controller.gallery.selection.primary
+      {
+        DSIconButton(String(localized: "results.resume"), systemImage: "text.line.3.summary") {
+          controller.resume(exploreImage)
+        }
+      }
     }
     Button { NSWorkspace.shared.activateFileViewerSelecting(picked.map(\.url)) } label: {
       Image(systemName: "folder.fill")
@@ -492,7 +504,7 @@ struct ResultsView: View {
     .help(String(localized: "results.showInFinder"))
     .accessibilityLabel(String(localized: "results.showInFinder"))
     Button { exploreTrash(picked) } label: {
-      Image(systemName: "trash.fill")
+      Image(systemName: "trash.fill").foregroundStyle(DS.remove)
     }
     .buttonStyle(DSPillButtonStyle())
     .help(String(localized: "results.trash.help"))
@@ -552,15 +564,20 @@ struct ResultsView: View {
   }
 
   @ViewBuilder private func resultButtons(for result: GeneratedImage, chosen: [GeneratedImage]) -> some View {
-    if chosen.count <= 1 {
-      Button("results.useAsImage") { useAsImage(result) }
-        .buttonStyle(DSPillButtonStyle())
-    }
-    Button("results.addToMoodboard") { addToMoodboard(chosen) }
-      .buttonStyle(DSPillButtonStyle())
-    if chosen.count <= 1 {
-      Button("results.resume") { controller.resume(result) }
-        .buttonStyle(DSPillButtonStyle())
+    DSButtonPill {
+      if chosen.count <= 1 {
+        DSIconButton(String(localized: "results.useAsImage"), systemImage: "square.and.arrow.down") {
+          useAsImage(result)
+        }
+      }
+      DSIconButton(String(localized: "results.addToMoodboard"), systemImage: "square.and.arrow.down.on.square") {
+        addToMoodboard(chosen)
+      }
+      if chosen.count <= 1 {
+        DSIconButton(String(localized: "results.resume"), systemImage: "text.line.3.summary") {
+          controller.resume(result)
+        }
+      }
     }
     let urls = chosen.compactMap(\.exportURL)
     if !urls.isEmpty {
@@ -572,7 +589,7 @@ struct ResultsView: View {
       .accessibilityLabel(String(localized: "results.showInFinder"))
     }
     Button { trash(chosen.map(\.id)) } label: {
-      Image(systemName: "trash.fill")
+      Image(systemName: "trash.fill").foregroundStyle(DS.remove)
     }
     .buttonStyle(DSPillButtonStyle())
     .help(String(localized: "results.trash.help"))

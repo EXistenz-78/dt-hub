@@ -109,6 +109,15 @@ final class SPState: ObservableObject {
     if isPrepared { await prepare() }
   }
 
+  /// Switches one direction of the tiling on or off; both on is `.both`. The only one that is on stays on: a seamless
+  /// run repeats in at least one direction.
+  func toggle(_ direction: SPMode) async {
+    let upDown = direction == .upDown ? !mode.judgesUpDown : mode.judgesUpDown
+    let leftRight = direction == .leftRight ? !mode.judgesLeftRight : mode.judgesLeftRight
+    guard upDown || leftRight else { return }
+    await setMode(upDown && leftRight ? .both : upDown ? .upDown : .leftRight)
+  }
+
   /// The app's context: the family, whether the server is the custom one, the newest result. A pipeline that cannot work any
   /// more (the server is not the custom one, or the family is not tiled) is taken back.
   func applyContext(family: String?, customServer: Bool?, lastResultPath: String?) async {

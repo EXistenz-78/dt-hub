@@ -31,13 +31,13 @@ struct PresetPromptTests {
     #expect(load.parameters.steps == 6)
   }
 
-  @Test func aPresetWithoutTheTiledDiffusionBringsABigCanvasBackWithinTheLimit() {
+  @Test func aPresetWithoutTheTiledDiffusionLeavesABigCanvasAsItIs() {
     var tab = GenerationFields()
     tab.parameters.advanced.tiledDiffusion = true
     tab.parameters.width = 4096
     tab.parameters.height = 2048
     let load = PresetLoad.of(Preset(name: "plain"), current: tab, catalog: catalog)
-    #expect(load.parameters.width == 2048 && load.parameters.height == 1024)
+    #expect(load.parameters.width == 4096 && load.parameters.height == 2048)
     var tiled = Preset(name: "tiled")
     tiled.parameters.advanced.tiledDiffusion = true
     #expect(PresetLoad.of(tiled, current: tab, catalog: catalog).parameters.width == 4096)

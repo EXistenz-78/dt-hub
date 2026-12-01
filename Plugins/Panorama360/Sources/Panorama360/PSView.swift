@@ -82,7 +82,7 @@ struct PSView: View {
         .buttonStyle(DSGlassCircleButtonStyle()).help(state.text(.add)).disabled(viewOnly).padding(10)
     }
     .overlay(alignment: .bottomTrailing) {
-      Button { confirmingClear = true } label: { Image(systemName: "trash") }
+      Button { confirmingClear = true } label: { Image(systemName: "trash").foregroundStyle(DS.remove) }
         .buttonStyle(DSGlassCircleButtonStyle()).help(state.text(.clearAll)).disabled(state.doc.stickers.isEmpty || viewOnly).padding(10)
     }
     .overlay(alignment: .topTrailing) {

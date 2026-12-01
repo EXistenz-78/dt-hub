@@ -18,6 +18,7 @@ enum ControlText {
     case .file: String(localized: "control.source.file")
     case .result: String(localized: "control.source.result")
     case .pasteboard: String(localized: "control.source.pasteboard")
+    case .color: String(localized: "control.source.color")
     case .plugin(let id):
       String(format: String(localized: "control.source.plugin"), plugins?.entries.first { $0.id == id }?.name ?? id)
     }

@@ -57,7 +57,7 @@ struct ContributionContractTests {
     let on = FieldOverlay(json: ["highRes": .bool(true)]).applied(to: GenerationFields())
     #expect(on.parameters.highRes && on.parameters.sizeLimit == GenerationParameters.tiledSizeRange.upperBound)
     #expect(FieldOverlay(json: ["highRes": .int(1)]).isEmpty, "a value of the wrong kind is left out")
-    #expect(GenerationFields().value(of: .highRes) == .bool(false))
+    #expect(GenerationFields().value(of: .highRes) == .bool(true))
     #expect(ContributionField(rawValue: "highRes") == .highRes)
   }
 
@@ -68,7 +68,7 @@ struct ContributionContractTests {
     let presets = try #require(PluginPresets(message: message)).presets
     #expect(presets.map(\.name) == ["PAN · Test", "PAN · Plain"])
     #expect(presets[0].parameters.highRes && presets[0].parameters.steps == 16)
-    #expect(!presets[1].parameters.highRes)
+    #expect(presets[1].parameters.highRes, "a preset that says nothing takes the default")
   }
 
   @Test func aContributionIsReadWithItsParts() throws {

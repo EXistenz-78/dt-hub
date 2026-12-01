@@ -48,7 +48,7 @@ enum L {
 
   private static let en: [Key: String] = [
     .title: "Seamless Pattern", .repeatTitle: "Repeat", .both: "Both", .leftRight: "Left-right", .upDown: "Up-down",
-    .prepare: "Prepare Run · Seamless", .stop: "Stop seamless",
+    .prepare: "Prepare Run", .stop: "Stop",
     .prepared: "Ready: press Run (it says “Run · Seamless”).",
     .lastResult: "Last result", .noImage: "No picture yet. Run, or drop an image here.",
     .view: "View", .seam: "Seam", .tile: "Tile", .offset: "Offset",
@@ -58,7 +58,7 @@ enum L {
   private static let it: [Key: String] = [
     .title: "Seamless Pattern", .repeatTitle: "Ripeti", .both: "Entrambi", .leftRight: "Sinistra-destra",
     .upDown: "Su-giù",
-    .prepare: "Prepara Run · Seamless", .stop: "Ferma seamless",
+    .prepare: "Prepara Run", .stop: "Stop",
     .prepared: "Pronto: premi Run (dice «Run · Seamless»).",
     .lastResult: "Ultimo risultato", .noImage: "Ancora nessuna immagine. Premi Run, o trascina qui un'immagine.",
     .view: "Vista", .seam: "Giunzione", .tile: "Tile", .offset: "Sfalsata",

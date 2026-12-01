@@ -10,6 +10,8 @@ public struct ReferenceImage: Identifiable, Equatable, Codable, Sendable {
     /// An image of the Results window.
     case result
     case pasteboard
+    /// A square or a canvas of one colour, made with the colour picker.
+    case color
     /// Given by a plug-in (from M8).
     case plugin(id: String)
   }

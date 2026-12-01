@@ -55,7 +55,7 @@ struct VideoSettingsCard: View {
   }
 
   /// The format menu and, with a format active, what it does. A format whose generated size is above the size
-  /// limit is disabled (HiRes is never turned on by itself).
+  /// limit is disabled.
   @ViewBuilder private var formatRows: some View {
     let parameters = controller.parameters
     let active = parameters.activeVideoFormat

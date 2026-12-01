@@ -45,25 +45,23 @@ struct DimensionsCard: View {
           Button {
             controller.swapDimensions()
           } label: {
-            Image(systemName: "arrow.left.arrow.right")
+            Image(systemName: "rectangle.portrait.rotate")
           }
           .buttonStyle(DSGlassCircleButtonStyle())
           .help(String(localized: "card.dimensions.swap"))
           .accessibilityLabel(String(localized: "card.dimensions.swap"))
-          VStack(alignment: .leading, spacing: 6) {
-            Toggle(isOn: $controller.lockRatio) {
-              Text("card.dimensions.lockRatio")
-            }
-            .toggleStyle(DSCheckboxToggleStyle())
-            Toggle(
-              isOn: Binding(
-                get: { controller.parameters.isHighRes }, set: { controller.setHighRes($0) })
-            ) { Text("card.dimensions.highRes") }
-              .toggleStyle(DSCheckboxToggleStyle())
-              .disabled(controller.parameters.advanced.tiledDiffusion)
-              .help(String(localized: "card.dimensions.highRes.help"))
+          Button {
+            controller.lockRatio.toggle()
+          } label: {
+            Image(systemName: "lock.rectangle")
+              .foregroundStyle(controller.lockRatio ? Color.black.opacity(0.88) : Color.primary)
+              .frame(width: DS.glassButtonSize, height: DS.glassButtonSize)
+              .background(Circle().fill(controller.lockRatio ? DS.accent : Color.clear))
           }
-          .padding(.leading, 4)
+          .buttonStyle(DSGlassCircleButtonStyle())
+          .help(String(localized: "card.dimensions.lockRatio"))
+          .accessibilityLabel(String(localized: "card.dimensions.lockRatio"))
+          .accessibilityAddTraits(controller.lockRatio ? .isSelected : [])
           Spacer(minLength: 0)
         }
       }

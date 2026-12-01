@@ -43,13 +43,14 @@ struct LanguageModelManagerServerTests {
   func make(
     mlx: FakeLanguageModelService = FakeLanguageModelService(), server: FakeServerService, root: URL? = nil,
     backend: LanguageModelBackend = .lmStudio, serverURL: String = address, available: Int64 = 1_000_000,
-    idle: Int = 10, freeAtRun: Bool = false, freeImage: Bool = false, release: @escaping @MainActor () async -> Void = {}
+    idle: Int = 10, freeAtRun: Bool = false, freeImage: Bool = false, release: @escaping @MainActor () async -> Void = {},
+    restore: @escaping @MainActor () -> Void = {}
   ) throws -> LanguageModelManager {
     let defaults = UserDefaults(suiteName: "LanguageModelManagerServerTests-\(UUID())")!
     let store = LanguageModelSettingsStore(defaults: defaults, physicalMemory: 64 * 1_073_741_824)
     let manager = LanguageModelManager(
       service: mlx, store: store, memory: MemoryProbe { available }, minute: .milliseconds(40),
-      releaseImageModel: release, isImageModelBusy: { false }, serverService: server)
+      releaseImageModel: release, restoreImageModel: restore, isImageModelBusy: { false }, serverService: server)
     manager.settings = LanguageModelSettings(
       folder: (try root ?? helper.folder()).path, selectedModel: "", freeAtRun: freeAtRun,
       freeImageModelForLanguageModel: freeImage, idleMinutes: idle, backend: backend, serverURL: serverURL)
@@ -57,6 +58,31 @@ struct LanguageModelManagerServerTests {
   }
 
   let both = LanguageModelAssignment(family: .allOthers, use: .both)
+
+  @Test func theImageModelComesBackAsSoonAsTheAnswerIsThere() async throws {
+    let server = FakeServerService()
+    await server.offer(["a"])
+    let restored = ReleaseCount()
+    let manager = try make(server: server, freeImage: true, restore: { restored.count += 1 })
+    await manager.refreshServerModels()
+    manager.settings.assignments["a"] = both
+    _ = try await manager.respond(to: "write")
+    #expect(restored.count == 1)
+    _ = try await manager.respond(to: "write again")
+    #expect(restored.count == 2)
+  }
+
+  @Test func theImageModelComesBackAlsoWhenTheModelCannotLoad() async throws {
+    let restored = ReleaseCount()
+    let released = ReleaseCount()
+    let manager = try make(
+      server: FakeServerService(), backend: .folder, available: 0, freeImage: true,
+      release: { released.count += 1 }, restore: { restored.count += 1 })
+    manager.settings.assignments["vision-model"] = both
+    await #expect(throws: LanguageModelError.self) { try await manager.respond(to: "no room") }
+    #expect(released.count == 1)
+    #expect(restored.count == 1)
+  }
 
   @Test func serverBackendListsTheServerModelsAfterARefresh() async throws {
     let server = FakeServerService()

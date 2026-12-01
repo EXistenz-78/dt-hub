@@ -25,7 +25,12 @@ struct PSPromptCard: View {
       VStack(alignment: .leading, spacing: DS.rowGap) {
         description
         HStack(spacing: DS.controlGap) {
-          Button { actions.improve() } label: { Text(state.isImproving ? state.text(.improving) : state.text(.improve)) }
+          Button { actions.improve() } label: {
+            HStack(spacing: DS.pillIconGap) {
+              DSLLMSymbol()
+              Text(state.isImproving ? state.text(.improving) : state.text(.improve))
+            }
+          }
             .buttonStyle(DSPillButtonStyle()).disabled(state.isImproving)
           Button { state.undoImprove() } label: { Image(systemName: "arrow.uturn.backward") }
             .buttonStyle(DSGlassCircleButtonStyle()).help(state.text(.undo)).disabled(state.previousDescription == nil)

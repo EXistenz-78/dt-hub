@@ -107,15 +107,10 @@ struct ExploreView: View {
         Text("results.explore.indexing").font(.caption).foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)
-      Button {
-        model.onlyFavorites.toggle()
-      } label: {
-        Image(systemName: model.onlyFavorites ? "star.fill" : "star")
-          .foregroundStyle(model.onlyFavorites ? Color.yellow : Color.primary)
-      }
-      .buttonStyle(DSGlassCircleButtonStyle())
-      .help(String(localized: "results.explore.favorites"))
-      .accessibilityLabel(String(localized: "results.explore.favorites"))
+      DSIconButton(
+        String(localized: "results.explore.favorites"), systemImage: model.onlyFavorites ? "star.fill" : "star",
+        tint: model.onlyFavorites ? Color.yellow : Color.primary
+      ) { model.onlyFavorites.toggle() }
       TextField("results.explore.search", text: $draft)
         .textFieldStyle(.roundedBorder)
         .focused($searchFocused)

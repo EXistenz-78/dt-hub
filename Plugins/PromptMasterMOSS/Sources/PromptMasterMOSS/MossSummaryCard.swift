@@ -35,31 +35,19 @@ struct MossSummaryCard: View {
     .dsPanel()
   }
 
+  /// The Photo/Art switch and the Shuffle.
   private var controls: some View {
     HStack(spacing: DS.controlGap) {
-      HStack(spacing: 4) {
-        modeButton(.photo, L.text(.photo, italian: state.italian), "camera")
-        modeButton(.art, L.text(.art, italian: state.italian), "paintpalette")
+      Picker("", selection: Binding(get: { state.document.mode }, set: { state.setMode($0) })) {
+        Text(L.text(.photo, italian: state.italian)).tag(StyleMode.photo)
+        Text(L.text(.art, italian: state.italian)).tag(StyleMode.art)
       }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .fixedSize()
       Spacer(minLength: 0)
-      Button { state.shuffle() } label: {
-        HStack(spacing: DS.pillIconGap) {
-          Image(systemName: "dice")
-          Text(L.text(.shuffle, italian: state.italian))
-        }
-      }
-      .buttonStyle(DSPillButtonStyle())
+      DSIconButton(L.text(.shuffle, italian: state.italian), systemImage: "dice") { state.shuffle() }
     }
-  }
-
-  private func modeButton(_ mode: StyleMode, _ title: String, _ icon: String) -> some View {
-    Button { state.setMode(mode) } label: {
-      HStack(spacing: DS.pillIconGap) {
-        Image(systemName: icon)
-        Text(title)
-      }
-    }
-    .buttonStyle(DSPillButtonStyle(prominent: state.document.mode == mode))
   }
 
   /// Le voci di medium e genere (dal database) e i tag liberi: finiscono in `meta`.
