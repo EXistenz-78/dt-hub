@@ -84,11 +84,37 @@ final class BatchPlusState: ObservableObject {
   var resolved: (batch: ParameterBatch, invalid: Set<String>) {
     var (batch, invalid) = session.batch(shiftIsAuto: shiftIsAuto)
     if !schedulerSupported { batch.schedulers = [] }
-    batch.passLoras = batch.passLoras.map { pass in
-      pass.compactMap { lora in
-        availableByFile[lora.file].map { ParameterBatch.ChosenLoRA(file: lora.file, weight: lora.weight, trigger: $0.trigger) }
+    func chosen(_ file: String, _ weight: Double) -> ParameterBatch.ChosenLoRA? {
+      availableByFile[file].map { ParameterBatch.ChosenLoRA(file: file, weight: weight, trigger: $0.trigger) }
+    }
+    let own = batch.passLoras.map { pass in pass.compactMap { chosen($0.file, $0.weight) } }
+    var loraVaries = own.contains { !$0.isEmpty }
+    // The LoRAs of every pass, with the weight of each one; the choice of a pass wins over them.
+    var passes = Array(repeating: [ParameterBatch.ChosenLoRA](), count: batch.count)
+    for lora in session.allLoras where isAvailable(lora.file) {
+      var increment = 0.0
+      switch IncrementParse.parse(lora.increment, integer: false) {
+      case .failure: invalid.insert("all:\(lora.file)")
+      case .success(let value): increment = value ?? 0
+      }
+      if increment != 0 { loraVaries = true }
+      let range = weightRange(of: lora.file)
+      let weights = BatchPlusMath.values(base: lora.weight, increment: increment, count: batch.count)
+      for (k, weight) in weights.enumerated() {
+        if let entry = chosen(lora.file, min(max(weight, range.lowerBound), range.upperBound)) { passes[k].append(entry) }
       }
     }
+    for (k, pass) in own.enumerated() where k < passes.count {
+      for lora in pass {
+        if let index = passes[k].firstIndex(where: { $0.file == lora.file }) {
+          passes[k][index] = lora
+        } else {
+          passes[k].append(lora)
+        }
+      }
+    }
+    batch.passLoras = passes
+    batch.loraVaries = loraVaries
     return (batch, invalid)
   }
 
@@ -131,14 +157,39 @@ final class BatchPlusState: ObservableObject {
     return low <= high ? low...high : -4...4
   }
 
+  /// Adds a LoRA of the list to every pass, with the weight the list gives it.
+  func addLoRAToAll(_ file: String) {
+    guard let lora = availableByFile[file] else { return }
+    session.addToAll(AllPassLoRA(file: file, weight: lora.weight))
+  }
+
+  /// The first pass's weight of a LoRA of every pass, typed (as `typeWeight`).
+  func typeAllWeight(_ text: String, of file: String) {
+    guard let weight = Self.readWeight(text), let index = session.allLoras.firstIndex(where: { $0.file == file }) else {
+      return
+    }
+    let range = weightRange(of: file)
+    session.allLoras[index].weight = min(max(weight, range.lowerBound), range.upperBound)
+  }
+
+  /// The increment of a LoRA of every pass, as typed.
+  func setIncrement(_ text: String, ofAll file: String) {
+    guard let index = session.allLoras.firstIndex(where: { $0.file == file }) else { return }
+    session.allLoras[index].increment = text
+  }
+
   /// What is being typed in a weight field: written as soon as it reads as a number (comma or point), so the series
   /// sent is the one on screen; text that is not a number yet changes nothing.
   func typeWeight(_ text: String, of file: String, pass: Int) {
+    guard let weight = Self.readWeight(text) else { return }
+    setWeight(weight, of: file, pass: pass)
+  }
+
+  private static func readWeight(_ text: String) -> Double? {
     let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: ",", with: ".")
       .replacingOccurrences(of: "\u{2212}", with: "-")
-    guard let weight = Double(cleaned) else { return }
-    setWeight(weight, of: file, pass: pass)
+    return Double(cleaned).flatMap { $0.isFinite ? $0 : nil }
   }
 
   /// A weight as its field shows it.
@@ -187,7 +238,7 @@ final class BatchPlusState: ObservableObject {
       let (batch, invalid) = resolved
       if !invalid.isEmpty { return L.text(.invalidIncrement, italian: italian) }
       if batch.increments.isEmpty, batch.loraIncrements.isEmpty, batch.samplers.isEmpty, batch.schedulers.isEmpty,
-        !batch.hasPassLoRAs
+        !batch.loraVaries
       { return L.text(.noIncrements, italian: italian) }
       return nil
     case .prompts:

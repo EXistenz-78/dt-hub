@@ -230,6 +230,72 @@ struct PassChoicesTests {
     #expect(time < .milliseconds(200))
   }
 
+  // MARK: All the passes
+
+  func weights(_ s: BatchPlusState, _ file: String) -> [Double?] {
+    steps(s).map { loras($0).first { $0["file"] as? String == file }?["weight"] as? Double }
+  }
+
+  @Test func aLoRAForAllThePassesGoesToEachWithItsTrigger() {
+    let s = ready()
+    s.addLoRAToAll("a.ckpt")
+    s.addLoRAToAll("a.ckpt")
+    s.addLoRAToAll("b.ckpt")
+    s.session.increments["steps"] = "1"
+    #expect(s.session.allLoras.map(\.file) == ["a.ckpt", "b.ckpt"])
+    #expect(weights(s, "a.ckpt") == [0.8, 0.8, 0.8] && weights(s, "b.ckpt") == [0.5, 0.5, 0.5])
+    #expect(steps(s).allSatisfy { loras($0).first?["trigger"] as? String == "alpha style" })
+    s.session.removeFromAll(file: "a.ckpt")
+    #expect(weights(s, "a.ckpt") == [nil, nil, nil])
+  }
+
+  @Test func itsIncrementMakesTheWeightGrowWithinTheLimits() {
+    let s = ready()
+    s.addLoRAToAll("a.ckpt")
+    s.setIncrement("0,2", ofAll: "a.ckpt")
+    #expect(s.blocker(italian: false) == nil, "an increment alone is a reason to send")
+    #expect(weights(s, "a.ckpt") == [0.8, 1.0, 1.2])
+    #expect(steps(s).map { $0["title"] as? String } == ["a 0.8", "a 1", "a 1.2"])
+    #expect(s.pipeline(italian: false)?["name"] as? String == "Batch plus · LoRA")
+    s.typeAllWeight("3.9", of: "a.ckpt")
+    #expect(weights(s, "a.ckpt") == [3.9, 4, 4])
+    s.setIncrement("-0.5", ofAll: "a.ckpt")
+    #expect(weights(s, "a.ckpt") == [3.9, 3.4, 2.9])
+  }
+
+  @Test func withoutAnIncrementItAloneDoesNotMakeASeriesAndAWrongOneStopsIt() {
+    let s = ready()
+    s.addLoRAToAll("a.ckpt")
+    #expect(s.blocker(italian: false) == L.text(.noIncrements, italian: false))
+    s.setIncrement("0", ofAll: "a.ckpt")
+    #expect(s.blocker(italian: false) == L.text(.noIncrements, italian: false))
+    s.setIncrement("abc", ofAll: "a.ckpt")
+    #expect(s.blocker(italian: false) == L.text(.invalidIncrement, italian: false))
+    #expect(s.resolved.invalid == ["all:a.ckpt"])
+  }
+
+  @Test func theChoiceOfAPassWinsOverTheOneForAll() {
+    let s = ready()
+    s.addLoRAToAll("x.ckpt")
+    s.setIncrement("0.1", ofAll: "x.ckpt")
+    s.session.increments["lora:x.ckpt"] = "1"
+    s.session.add(PassLoRA(file: "x.ckpt", weight: 0.2), toPass: 2)
+    #expect(weights(s, "x.ckpt") == [1, 0.2, 1.2], "the tab's increment gives way to the choice for all")
+    #expect(steps(s).allSatisfy { loras($0).count == 1 })
+    #expect(steps(s).map { $0["title"] as? String } == ["x 1", "x 0.2", "x 1.2"])
+  }
+
+  @Test func theLoRAsForAllFollowTheModelAndAreSaved() throws {
+    let s = ready()
+    s.addLoRAToAll("a.ckpt")
+    s.setIncrement("0.1", ofAll: "a.ckpt")
+    s.apply(context: context(family: "z_image"))
+    #expect(s.blocker(italian: false) == L.text(.noIncrements, italian: false))
+    #expect(state().session.allLoras == [AllPassLoRA(file: "a.ckpt", weight: 0.8, increment: "0.1")])
+    let broken = Data(#"{"allLoras":[{"file":"a"},{"file":"b","weight":1}]}"#.utf8)
+    #expect(try JSONDecoder().decode(BatchPlusSession.self, from: broken).allLoras == [AllPassLoRA(file: "b", weight: 1)])
+  }
+
   @Test func theChoicesSurviveAStoreRoundTrip() {
     let s = ready()
     s.addLoRA("b.ckpt", toPass: 2)

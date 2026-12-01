@@ -9,21 +9,28 @@ struct PassLoRAsSection: View {
 
   /// Nil until the user opens or closes it: then it is open with few passes, or with something chosen.
   @State private var opened: Bool?
-  /// The pass (from 1) whose list is open.
+  /// The row whose list is open: a pass (from 1), or `everyPass`.
   @State private var adding: Int?
   @State private var search = ""
 
   private static let passesOpenAtFirst = 6
+  private static let everyPass = 0
 
   private var isOpen: Binding<Bool> {
     Binding(
-      get: { opened ?? (state.session.count <= Self.passesOpenAtFirst || state.session.passLoras.contains { !$0.isEmpty }) },
+      get: {
+        opened
+          ?? (state.session.count <= Self.passesOpenAtFirst || !state.session.allLoras.isEmpty
+            || state.session.passLoras.contains { !$0.isEmpty })
+      },
       set: { opened = $0 })
   }
 
   var body: some View {
     DisclosureGroup(isExpanded: isOpen) {
       VStack(alignment: .leading, spacing: DS.controlGap) {
+        allRows
+        Divider()
         ForEach(1...state.session.samplerLimit, id: \.self) { pass in
           passRows(pass)
         }
@@ -42,50 +49,85 @@ struct PassLoRAsSection: View {
     state.loraCatalog?.first { $0.file == file }?.name ?? (file as NSString).deletingPathExtension
   }
 
-  private func passRows(_ pass: Int) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: DS.controlGap) {
-        Text(L.format(.pass, pass)).font(.callout)
-        Spacer(minLength: DS.controlGap)
-        DSIconButton(L.text(.addLoRA), systemImage: "plus") {
-          search = ""
-          adding = pass
-        }
-        .popover(
-          isPresented: Binding(get: { adding == pass }, set: { if !$0, adding == pass { adding = nil } }),
-          arrowEdge: .bottom
-        ) { picker(pass) }
+  /// A row's name and the button that opens the list for it.
+  private func header(_ title: String, _ row: Int) -> some View {
+    HStack(spacing: DS.controlGap) {
+      Text(title).font(.callout)
+      Spacer(minLength: DS.controlGap)
+      DSIconButton(L.text(.addLoRA), systemImage: "plus") {
+        search = ""
+        adding = row
       }
-      ForEach(chosen(pass), id: \.file) { lora in
-        chosenRow(lora, pass: pass)
+      .popover(
+        isPresented: Binding(get: { adding == row }, set: { if !$0, adding == row { adding = nil } }),
+        arrowEdge: .bottom
+      ) { picker(row) }
+    }
+  }
+
+  /// The LoRAs of every pass: each with the weight of the first one and how much it grows.
+  private var allRows: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      header(L.text(.allPasses), Self.everyPass)
+      ForEach(state.session.allLoras, id: \.file) { lora in
+        loraRow(
+          lora.file, weight: lora.weight, type: { state.typeAllWeight($0, of: lora.file) },
+          remove: { state.session.removeFromAll(file: lora.file) }
+        ) {
+          TextField(
+            L.text(.increment),
+            text: Binding(get: { lora.increment }, set: { state.setIncrement($0, ofAll: lora.file) })
+          )
+          .textFieldStyle(.roundedBorder)
+          .multilineTextAlignment(.trailing)
+          .frame(width: 88)
+          .disabled(!state.isAvailable(lora.file))
+          .overlay(
+            RoundedRectangle(cornerRadius: 5)
+              .stroke(state.resolved.invalid.contains("all:\(lora.file)") ? Color.red : Color.clear, lineWidth: 1.5))
+        }
       }
     }
   }
 
-  private func chosenRow(_ lora: PassLoRA, pass: Int) -> some View {
-    let available = state.isAvailable(lora.file)
+  private func passRows(_ pass: Int) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      header(L.format(.pass, pass), pass)
+      ForEach(chosen(pass), id: \.file) { lora in
+        loraRow(
+          lora.file, weight: lora.weight, type: { state.typeWeight($0, of: lora.file, pass: pass) },
+          remove: { state.session.remove(file: lora.file, fromPass: pass) }
+        ) { EmptyView() }
+      }
+    }
+  }
+
+  private func loraRow<Extra: View>(
+    _ file: String, weight: Double, type: @escaping (String) -> Void, remove: @escaping () -> Void,
+    @ViewBuilder extra: () -> Extra
+  ) -> some View {
+    let available = state.isAvailable(file)
     return HStack(spacing: DS.controlGap) {
-      Text(verbatim: name(lora.file) + (available ? "" : " (\(L.text(.loraUnavailable)))"))
+      Text(verbatim: name(file) + (available ? "" : " (\(L.text(.loraUnavailable)))"))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
-        .help(lora.file)
+        .help(file)
       Spacer(minLength: DS.controlGap)
-      WeightField(weight: lora.weight) { state.typeWeight($0, of: lora.file, pass: pass) }
+      WeightField(weight: weight, type: type)
         .disabled(!available)
-      DSIconButton(L.text(.removeLoRA), systemImage: "trash", tint: DS.remove) {
-        state.session.remove(file: lora.file, fromPass: pass)
-      }
+      extra()
+      DSIconButton(L.text(.removeLoRA), systemImage: "trash", tint: DS.remove, action: remove)
     }
     .padding(.leading, DS.panelPadding)
   }
 
-  private func picker(_ pass: Int) -> some View {
+  private func picker(_ row: Int) -> some View {
     let wanted = search.trimmingCharacters(in: .whitespaces)
     let listed = state.availableLoRAs.filter {
       wanted.isEmpty || $0.name.localizedStandardContains(wanted) || ($0.category ?? "").localizedStandardContains(wanted)
     }
-    let taken = Set(chosen(pass).map(\.file))
+    let taken = Set(row == Self.everyPass ? state.session.allLoras.map(\.file) : chosen(row).map(\.file))
     return VStack(alignment: .leading, spacing: DS.controlGap) {
       TextField(L.text(.searchLoRA), text: $search).textFieldStyle(.roundedBorder)
       ScrollView {
@@ -95,7 +137,11 @@ struct PassLoRAsSection: View {
           }
           ForEach(listed, id: \.file) { lora in
             Button {
-              state.addLoRA(lora.file, toPass: pass)
+              if row == Self.everyPass {
+                state.addLoRAToAll(lora.file)
+              } else {
+                state.addLoRA(lora.file, toPass: row)
+              }
             } label: {
               HStack(spacing: 8) {
                 Image(systemName: taken.contains(lora.file) ? "checkmark" : "plus").frame(width: 14)

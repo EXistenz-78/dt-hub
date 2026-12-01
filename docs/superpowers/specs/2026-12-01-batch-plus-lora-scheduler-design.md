@@ -25,6 +25,18 @@ Tutto sta nella modalità **Parametri**; la modalità Prompt non cambia.
 - Un LoRA salvato che non è più nell'elenco (cambio di modello o file sparito) resta visibile, segnato, e non viene
   inviato.
 
+### LoRA per tutti i passaggi (aggiunto dopo la prova)
+
+Richiesta: «prima di "Passaggio 1" aggiungi "Tutti i passaggi" così si può aggiungere uno o più Lora uguali per tutti i
+passaggi, e solo in questo caso anche il campo per gli incrementi di forza».
+
+- La riga «Tutti i passaggi» ha lo stesso «+»; ogni LoRA ha il peso del primo passaggio, il campo incremento e il
+  cestino. Il passaggio *k* usa *peso + (k − 1) × incremento*, tenuto nei limiti del LoRA.
+- La scelta di un singolo passaggio vince su quella per tutti; quella per tutti vince sul peso (e sull'incremento) dello
+  stesso LoRA sulla scheda.
+- Un LoRA per tutti senza incremento, da solo, non basta a inviare la serie (le immagini sarebbero uguali).
+- MCP: `all_loras` (testo JSON `[{"file","weight","increment"}]`, sostituisce l'elenco; `[]` lo toglie), `get_status.allPassLoras`.
+
 ### Scheduler
 
 - Riga «Scheduler» sotto il sampler, con lo scheduler della scheda e un menù come quello dei sampler: si spuntano

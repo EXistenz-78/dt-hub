@@ -48,6 +48,9 @@ struct ParameterBatch: Equatable {
   /// The LoRAs of each pass from the first.
   var passLoras: [[ChosenLoRA]] = []
 
+  /// Whether the LoRAs make one pass differ from another: a choice of a pass, or a weight that grows.
+  var loraVaries = false
+
   var hasPassLoRAs: Bool { passLoras.prefix(count).contains { !$0.isEmpty } }
 }
 

@@ -6,6 +6,30 @@ struct PassLoRA: Equatable, Codable {
   var weight: Double
 }
 
+/// A LoRA every pass takes; its weight can grow from one pass to the next.
+struct AllPassLoRA: Equatable, Codable {
+  var file: String
+  /// The weight of the first pass.
+  var weight: Double
+  /// As typed, like the other increments; empty or zero: the weight does not vary.
+  var increment: String
+
+  init(file: String, weight: Double, increment: String = "") {
+    self.file = file
+    self.weight = weight
+    self.increment = increment
+  }
+
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    file = try c.decode(String.self, forKey: .file)
+    weight = try c.decode(Double.self, forKey: .weight)
+    increment = (try? c.decodeIfPresent(String.self, forKey: .increment)) ?? ""
+  }
+
+  private enum CodingKeys: String, CodingKey { case file, weight, increment }
+}
+
 /// An element of a saved list that may not read without costing the rest of the list.
 private struct Lenient<Value: Decodable>: Decodable {
   let value: Value?
@@ -35,6 +59,8 @@ struct BatchPlusSession: Equatable, Codable {
   var schedulers: [Int] = []
   /// The LoRAs of each pass (the index is the pass minus one). Those of the passes beyond `count` are kept, not sent.
   var passLoras: [[PassLoRA]] = []
+  /// The LoRAs of every pass.
+  var allLoras: [AllPassLoRA] = []
 
   init() {}
 
@@ -54,9 +80,11 @@ struct BatchPlusSession: Equatable, Codable {
     schedulers = kept.compactMap(\.value).filter(SchedulerNames.names.indices.contains)
     let passes = (try? c.decodeIfPresent([Lenient<[Lenient<PassLoRA>]>].self, forKey: .passLoras)) ?? []
     passLoras = passes.map { ($0.value ?? []).compactMap(\.value) }
+    let all = (try? c.decodeIfPresent([Lenient<AllPassLoRA>].self, forKey: .allLoras)) ?? []
+    allLoras = all.compactMap(\.value)
   }
 
-  private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, shuffle, schedulers, passLoras }
+  private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, shuffle, schedulers, passLoras, allLoras }
 
   /// How many samplers there can be: one per pass.
   var samplerLimit: Int { min(max(count, Self.passRange.lowerBound), Self.passRange.upperBound) }
@@ -75,6 +103,13 @@ struct BatchPlusSession: Equatable, Codable {
     while passLoras.count < pass { passLoras.append([]) }
     if !passLoras[pass - 1].contains(where: { $0.file == lora.file }) { passLoras[pass - 1].append(lora) }
   }
+
+  /// Adds a LoRA to every pass; one already there stays as it is.
+  mutating func addToAll(_ lora: AllPassLoRA) {
+    if !allLoras.contains(where: { $0.file == lora.file }) { allLoras.append(lora) }
+  }
+
+  mutating func removeFromAll(file: String) { allLoras.removeAll { $0.file == file } }
 
   mutating func remove(file: String, fromPass pass: Int) {
     guard passLoras.indices.contains(pass - 1) else { return }

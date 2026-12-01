@@ -227,6 +227,29 @@ struct BPToolsTests {
     #expect(state.session.schedulers.isEmpty && state.session.passLoras.isEmpty)
   }
 
+  @Test func setBatchTakesTheLoRAsForAllThePasses() async {
+    state.apply(context: Self.choicesContext)
+    let set = await call("set_batch", ["passes": 3, "all_loras": #"[{"file":"a.ckpt","weight":0.4,"increment":0.2}]"#])
+    #expect(!set.isError, Comment(rawValue: set.text))
+    #expect(state.session.allLoras == [AllPassLoRA(file: "a.ckpt", weight: 0.4, increment: "0.2")])
+    #expect(((set.json["preview"] as? [[String: Any]])?.last?["loras"] as? [[String: Any]])?.first?["weight"] as? Double == 0.8)
+    #expect((set.json["allPassLoras"] as? [[String: Any]])?.first?["file"] as? String == "a.ckpt")
+    let before = state.session
+    for wrong in [
+      "x", #"[{"file":"nope.ckpt"}]"#, #"[{"file":"a.ckpt","weight":2}]"#, #"[{"file":"a.ckpt","increment":"x"}]"#,
+      #"[{"file":"a.ckpt"},{"file":"a.ckpt"}]"#,
+    ] {
+      #expect(await call("set_batch", ["all_loras": wrong, "steps_increment": 2]).isError, Comment(rawValue: wrong))
+    }
+    #expect(state.session == before)
+    _ = await call("set_batch", ["all_loras": "[]"])
+    #expect(state.session.allLoras.isEmpty)
+    _ = await call("set_batch", ["all_loras": #"[{"file":"b.ckpt"}]"#])
+    #expect(state.session.allLoras == [AllPassLoRA(file: "b.ckpt", weight: 0.5)])
+    _ = await call("set_batch", ["reset": true])
+    #expect(state.session.allLoras.isEmpty)
+  }
+
   @Test func theStatusListsWhatCanBeChosen() async {
     state.apply(context: Self.choicesContext)
     _ = await call("set_batch", ["schedulers": "4", "pass_loras": #"[{"pass":3,"file":"a.ckpt"}]"#])

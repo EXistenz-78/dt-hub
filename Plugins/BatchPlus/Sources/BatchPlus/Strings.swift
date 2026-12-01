@@ -9,7 +9,7 @@ enum L {
     case yes, no, auto, random
     case samplerVary, scheduler, schedulerOwn
     case passLoRAs, addLoRA, removeLoRA, searchLoRA, noLoRA, loraUnavailable, loraWeight
-    case schedulerIgnoredServer, schedulerIgnoredSubstep
+    case schedulerIgnoredServer, schedulerIgnoredSubstep, allPasses
     case increment, passes, fixedSeed, preview, pass
     case shiftAutoNote, passesWarning, previewNote
     case needsNewApp, noParameters, noIncrements, invalidIncrement
@@ -43,7 +43,7 @@ enum L {
     .advanced: "Advanced",
     .yes: "yes", .no: "no", .auto: "auto", .random: "random",
     .samplerVary: "Vary…", .scheduler: "Scheduler", .schedulerOwn: "Own",
-    .passLoRAs: "LoRAs of each pass", .addLoRA: "Add a LoRA", .removeLoRA: "Remove", .searchLoRA: "Search…",
+    .passLoRAs: "LoRAs of each pass", .allPasses: "All passes", .addLoRA: "Add a LoRA", .removeLoRA: "Remove", .searchLoRA: "Search…",
     .noLoRA: "No LoRA for this model", .loraUnavailable: "not available", .loraWeight: "Weight",
     .schedulerIgnoredServer: "This server ignores the scheduler: it needs DT Hub's own.",
     .schedulerIgnoredSubstep: "Substep samplers ignore the scheduler (pass %@).",
@@ -66,7 +66,7 @@ enum L {
     .advanced: "Avanzate",
     .yes: "sì", .no: "no", .auto: "auto", .random: "casuale",
     .samplerVary: "Varia…", .scheduler: "Scheduler", .schedulerOwn: "Proprio",
-    .passLoRAs: "LoRA per passaggio", .addLoRA: "Aggiungi un LoRA", .removeLoRA: "Togli", .searchLoRA: "Cerca…",
+    .passLoRAs: "LoRA per passaggio", .allPasses: "Tutti i passaggi", .addLoRA: "Aggiungi un LoRA", .removeLoRA: "Togli", .searchLoRA: "Cerca…",
     .noLoRA: "Nessun LoRA per questo modello", .loraUnavailable: "non disponibile", .loraWeight: "Peso",
     .schedulerIgnoredServer: "Questo server ignora lo scheduler: serve quello di DT Hub.",
     .schedulerIgnoredSubstep: "I sampler Substep ignorano lo scheduler (passaggio %@).",
