@@ -51,6 +51,9 @@ struct ControlTabView: View {
               openWindow(id: CanvasWindow.id)
             })
         }
+        SolidColorRow(generation: generation) { message = $0 }
+          .padding(.leading, DS.panelPadding)
+          .frame(maxWidth: .infinity, alignment: .leading)
         MoodboardCard(generation: generation) { message = $0 }
       }
       .padding(.bottom, DS.groupGap)

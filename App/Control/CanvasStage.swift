@@ -75,19 +75,14 @@ struct CanvasStage: View {
       String(localized: "control.stage.title"), systemImage: "rectangle.dashed",
       isExpanded: isInOwnWindow ? .constant(true) : generation.cards.binding("control.stage")
     ) {
-      HStack(spacing: DS.controlGap) {
-        SolidColorButton(
-          title: String(localized: "control.color.canvas"), width: canvasWidth, height: canvasHeight,
-          add: useColor)
-        if let detach {
-          Button(action: detach) {
-            Image(systemName: "arrow.up.forward.square").font(.system(size: 13, weight: .semibold))
-          }
-          .buttonStyle(.plain)
-          .foregroundStyle(.secondary)
-          .help(String(localized: "control.stage.detach.help"))
-          .accessibilityLabel(String(localized: "control.stage.detach.help"))
+      if let detach {
+        Button(action: detach) {
+          Image(systemName: "arrow.up.forward.square").font(.system(size: 13, weight: .semibold))
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(String(localized: "control.stage.detach.help"))
+        .accessibilityLabel(String(localized: "control.stage.detach.help"))
       }
     } content: {
       VStack(spacing: DS.rowGap) {
@@ -113,17 +108,6 @@ struct CanvasStage: View {
         }
       }
       .modifier(ImageDrop(isTargeted: $isDropTargeted, control: control, report: report))
-    }
-  }
-
-  /// A picture of one colour, as large as the canvas, becomes the start image.
-  private func useColor(_ picture: CGImage) {
-    Task {
-      do throws(ControlError) {
-        try await control.setImage(picture, name: String(localized: "control.color.name"), source: .color)
-      } catch {
-        report(.error(ControlText.error(error)))
-      }
     }
   }
 

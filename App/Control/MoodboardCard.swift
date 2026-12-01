@@ -49,10 +49,6 @@ struct MoodboardCard: View {
       String(localized: "control.moodboard.title"), systemImage: "square.grid.2x2",
       isExpanded: generation.cards.binding("control.moodboard")
     ) {
-      SolidColorButton(
-        title: String(localized: "control.color.moodboard"), width: Self.colorSide, height: Self.colorSide,
-        add: addColor)
-    } content: {
       VStack(alignment: .leading, spacing: DS.rowGap) {
         if !usable {
           Label(String(localized: "control.moodboard.unsupported"), systemImage: "info.circle")
@@ -94,19 +90,6 @@ struct MoodboardCard: View {
         Task { if let message = await ControlImport.takeMoodboard(urls: urls, into: control) { report(.error(message)) } }
         return true
       } isTargeted: { isTargeted = $0 }
-    }
-  }
-
-  /// The side of the square of one colour added to the Moodboard.
-  private static let colorSide = 128
-
-  private func addColor(_ picture: CGImage) {
-    Task {
-      do throws(ControlError) {
-        try await control.addMoodboardImage(picture, name: String(localized: "control.color.name"), source: .color)
-      } catch {
-        report(.error(ControlText.error(error)))
-      }
     }
   }
 

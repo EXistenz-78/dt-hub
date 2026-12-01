@@ -2160,36 +2160,19 @@
         }
       }
     },
-    "control.color.add": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi"
-          }
-        }
-      }
-    },
     "control.color.canvas": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canvas of one colour"
+            "value": "Add the colour to the canvas"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canvas a tinta unita"
+            "value": "Aggiungi il colore al canvas"
           }
         }
       }
@@ -2200,13 +2183,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a square of one colour"
+            "value": "Add the colour to the Moodboard"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aggiungi un quadrato a tinta unita"
+            "value": "Aggiungi il colore alla Moodboard"
           }
         }
       }

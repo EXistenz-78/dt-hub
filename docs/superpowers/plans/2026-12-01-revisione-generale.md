@@ -27,7 +27,8 @@ App:
 - Simbolo LLM su Migliora prompt e Prova delle preferenze.
 - Generazione: Hi Res sempre attivo, checkbox via; scambia = `rectangle.portrait.rotate`; blocco proporzioni = pulsante
   tondo `lock.rectangle`.
-- Control: color picker su card Canvas (immagine alla risoluzione del canvas) e Moodboard (128×128).
+- Control: tra le card Canvas e Moodboard, un color picker con due pulsanti: `arrow.up.square.fill` (immagine alla
+  risoluzione del canvas) e `arrow.down.square.fill` (128×128 alla Moodboard).
 - Risultati: cestino arancione; Usa come immagine / Aggiungi a Moodboard / Riprendi parametri = tre simboli in una pill;
   spazio = Quick Look nella striscia; Solo preferite senza bubble.
 - Metadati: leggere la «Description» di Draw Things quando manca la «UserComment».
