@@ -67,6 +67,8 @@ struct ResultInfoSidebar: View {
     case .sentPrompt: Text("results.info.field.sentPrompt")
     case .negativePrompt: Text("results.info.field.negativePrompt")
     case .model: Text("results.info.field.model")
+    case .textEncoder: Text("models.row.textEncoder")
+    case .vae: Text("models.row.vae")
     case .size: Text("results.info.field.size")
     case .seed: Text("results.info.field.seed")
     case .steps: Text("results.info.field.steps")

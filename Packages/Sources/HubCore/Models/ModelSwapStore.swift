@@ -7,6 +7,21 @@ public enum ModelPart: String, Codable, CaseIterable, Sendable {
   case textEncoder, vae
 }
 
+extension ModelSwap {
+  /// A choice kept from before (a queue entry) as it can run now: only the files the server still has.
+  public func limited(to files: Set<String>) -> (swap: ModelSwap?, missing: [ModelPart: String]) {
+    var swap = ModelSwap()
+    var missing: [ModelPart: String] = [:]
+    if let file = textEncoder {
+      if files.contains(file) { swap.textEncoder = file } else { missing[.textEncoder] = file }
+    }
+    if let file = autoencoder {
+      if files.contains(file) { swap.autoencoder = file } else { missing[.vae] = file }
+    }
+    return (swap.isEmpty ? nil : swap, missing)
+  }
+}
+
 /// The other text encoders and VAEs the user gave each model, and the ones chosen (`model-files.json`). The choice is
 /// by model file and holds for every project. Nothing checks that a file fits the model: the user chooses.
 @MainActor @Observable

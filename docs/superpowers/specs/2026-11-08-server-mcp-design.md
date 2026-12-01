@@ -48,7 +48,7 @@ Gli strumenti hanno annotazioni MCP (`readOnlyHint`, `destructiveHint`). Elenco 
 
 | Strumento | Cosa dà |
 | --- | --- |
-| `get_app_state` | Scheda Generazione: modello e famiglia, prompt, negativo, parametri, LoRA attivi con pesi, Moodboard, start image e forza, job in corso, budget residuo, modalità |
+| `get_app_state` | Scheda Generazione: modello e famiglia, prompt, negativo, parametri, LoRA attivi con pesi, Moodboard, start image e forza, job in corso, budget residuo, modalità; `modelFiles` (`textEncoder`, `vae`) solo se l'utente ha scelto altri file per il modello (scheda Modelli; nessuno strumento li cambia) |
 | `list_models` | Modelli installati, con famiglia e tipo (testo→immagine, edit, video…) |
 | `list_loras` | Catalogo LoRA con compatibilità per famiglia |
 | `list_presets`, `list_pipelines` | Preset e pipeline utente salvati |

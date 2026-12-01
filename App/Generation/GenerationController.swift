@@ -639,7 +639,7 @@ final class GenerationController {
       // Only when the start image is the Control tab's, framed to the canvas (not a previous pass's output).
       startImageResampling: intermediate == nil && !replacesStart
         ? startImageResampling(hasStartImage: inputs.image != nil, parameters: used.parameters, model: passModel) : nil,
-      modelSwap: modelSwap(for: model).swap)
+      modelSwap: swapForRun(model))
     let before = session.results.first?.id
     session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor, intermediate: intermediate)
     await session.waitUntilFinished()
@@ -741,6 +741,25 @@ final class GenerationController {
     session.cancel()
   }
 
+  /// The files a queue entry keeps for its model, while it runs: they count instead of the choice of the moment.
+  @ObservationIgnored var queuedSwap: (model: String, swap: ModelSwap)?
+  /// Shows a line to the user (the app wires it to the banner of the notices).
+  @ObservationIgnored var warn: (String) -> Void = { _ in }
+
+  /// The files a job of `file` runs with; a chosen one the server does not have is told to the user.
+  private func swapForRun(_ file: String) -> ModelSwap? {
+    let resolved: (swap: ModelSwap?, missing: [ModelPart: String])
+    if let queuedSwap, queuedSwap.model == file {
+      resolved = queuedSwap.swap.limited(to: Set(connection.monitor.catalog.files))
+    } else {
+      resolved = modelSwap(for: file)
+    }
+    for missing in resolved.missing.values.sorted() {
+      warn(String(format: String(localized: "models.missing"), missing))
+    }
+    return resolved.swap
+  }
+
   /// The other files the user chose for a model, as far as the server has them.
   func modelSwap(for file: String) -> (swap: ModelSwap?, missing: [ModelPart: String]) {
     let catalog = connection.monitor.catalog
@@ -769,7 +788,7 @@ final class GenerationController {
       maskSettings: inputs.mask == nil ? nil : control.inputs.maskSettings,
       startImageResampling: startImageResampling(
         hasStartImage: inputs.image != nil, parameters: parameters, model: selectedModel()),
-      modelSwap: modelSwap(for: model).swap)
+      modelSwap: swapForRun(model))
     if parameters.randomSeed, let first = batches.first { parameters.seed = first.parameters.seed }
     session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor)
   }

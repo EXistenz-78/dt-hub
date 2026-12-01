@@ -268,6 +268,15 @@ struct ResultsView: View {
         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DS.remove)
         VStack(alignment: .leading, spacing: 2) {
           Text(GenerationErrorText.headline(error))
+          if let swap = session.swapInUse {
+            Text(
+              verbatim: String(
+                format: String(localized: "generation.error.modelFiles"),
+                [swap.textEncoder, swap.autoencoder].compactMap { $0 }.joined(separator: ", "))
+            )
+            .font(.caption)
+            .foregroundStyle(DS.remove)
+          }
           if let detail = GenerationErrorText.detail(error) {
             Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(3)
           }

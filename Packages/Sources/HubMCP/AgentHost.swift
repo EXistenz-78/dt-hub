@@ -207,6 +207,8 @@ public struct AgentState: Equatable, Sendable, Codable {
   public var computeUnits: AgentCUReading?
   /// The memory of the Mac right now, always present (a language model inside DT Hub weighs on it with DT+ too).
   public var memory: AgentMemoryReading?
+  /// Other files than the chosen model's own, picked by the user in DT Hub ("textEncoder", "vae"); nil with none.
+  public var modelFiles: [String: String]?
   public init() {}
 }
 

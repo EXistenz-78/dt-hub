@@ -70,6 +70,12 @@ final class AppAgentHost: AgentHost {
     state.modelFile = model?.file
     state.modelName = model?.name
     state.family = currentFamily
+    if let file = model?.file, let swap = generation.modelSwap(for: file).swap {
+      var files: [String: String] = [:]
+      files["textEncoder"] = swap.textEncoder
+      files["vae"] = swap.autoencoder
+      state.modelFiles = files
+    }
     state.prompt = generation.prompt
     state.negativePrompt = generation.negativePrompt
     let p = generation.parameters

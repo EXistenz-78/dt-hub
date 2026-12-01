@@ -6,7 +6,7 @@ import HubKit
 public struct ResultInfo: Equatable, Sendable {
   public enum Field: Equatable, Sendable {
     case prompt, sentPrompt, negativePrompt
-    case model, size, seed, steps, guidance, sampler, shift, cfgZero
+    case model, textEncoder, vae, size, seed, steps, guidance, sampler, shift, cfgZero
     case lora
     case imageStrength, resampling, moodboard, mask
     case advanced(key: String), extra(key: String)
@@ -50,6 +50,8 @@ public struct ResultInfo: Equatable, Sendable {
 
     var model: [Row] = []
     if !job.model.isEmpty { model.append(Row(field: .model, value: job.model)) }
+    if let file = job.modelSwap?.textEncoder { model.append(Row(field: .textEncoder, value: file)) }
+    if let file = job.modelSwap?.autoencoder { model.append(Row(field: .vae, value: file)) }
     model.append(Row(field: .size, value: "\(p.width) × \(p.height)"))
     model.append(Row(field: .seed, value: String(p.seed)))
     model.append(Row(field: .steps, value: integer(p.steps)))

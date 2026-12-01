@@ -3809,6 +3809,23 @@
         }
       }
     },
+    "generation.error.modelFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other model files in use: %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File alternativi in uso: %@"
+          }
+        }
+      }
+    },
     "generation.error.noImages": {
       "extractionState": "manual",
       "localizations": {

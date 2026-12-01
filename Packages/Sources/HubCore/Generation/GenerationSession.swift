@@ -132,6 +132,7 @@ public final class GenerationSession {
     monitor: ConnectionMonitor, intermediate: URL? = nil
   ) {
     guard !isRunning, let first = batches.first else { return }
+    swapInUse = batches.first?.modelSwap
     phase = .running(step: nil, totalSteps: first.parameters.steps)
     lastRunWasStopped = false
     intermediateResult = nil
@@ -208,9 +209,13 @@ public final class GenerationSession {
     await task?.value
   }
 
+  /// The other model files of the RUN started last: a failure may come from them.
+  public private(set) var swapInUse: ModelSwap?
+
   /// Shows a failure for a RUN that could not start (its inputs could not be prepared).
   public func fail(with error: BackendError) {
     guard !isRunning else { return }
+    swapInUse = nil
     phase = .failed(error)
   }
 

@@ -103,6 +103,9 @@ struct DTHubApp: App {
       request: { await plugins.request($0, to: $1, timeout: $2) }, sessionFolder: { plugins.sessionFolder() },
       removeSessionFolder: { plugins.removeSessionFolder($0) })
     plugins.presetStore = generation.presets
+    generation.warn = { [weak plugins] text in
+      plugins?.showNotice(text, from: String(localized: "tab.models"), isError: true)
+    }
     plugins.askLanguageModel = { prompt, images, options, name, history in
       try await languageModel.respond(
         to: prompt, images: images, options: options, modelNamed: name, history: history)

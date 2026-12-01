@@ -488,6 +488,14 @@ public final class PluginRegistry: PluginHosting {
     italian ? "Il plug-in \(name) non separa lo stato per progetto." : "The plug-in \(name) does not keep its state per project."
   }
 
+  /// A line of the app itself, shown where the plug-ins' notices are.
+  public func showNotice(_ text: String, from name: String, isError: Bool) {
+    let item = PluginNoticeItem(pluginID: "app", pluginName: name, text: text, isError: isError)
+    latestNotice = item
+    notices.insert(item, at: 0)
+    if notices.count > 20 { notices.removeLast(notices.count - 20) }
+  }
+
   public func dismissNotice() { latestNotice = nil }
 
   /// The newest notice a plug-in sent.

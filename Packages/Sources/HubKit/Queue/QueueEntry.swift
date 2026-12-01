@@ -33,11 +33,15 @@ public struct QueueEntry: Codable, Equatable, Identifiable, Sendable {
   /// The file names are relative to the entry's folder.
   public var control: ControlInputs
   public var pipeline: QueuedPipeline?
+  /// The other text encoder and VAE chosen for the model when the entry was added (empty: the originals); nil for an
+  /// entry saved before, which runs with the choice of the moment.
+  public var modelSwap: ModelSwap?
 
   public init(
     id: UUID = UUID(), createdAt: Date = Date(), status: QueueStatus = .pending, preset: Preset, lockRatio: Bool = false,
-    control: ControlInputs = ControlInputs(), pipeline: QueuedPipeline? = nil
+    control: ControlInputs = ControlInputs(), pipeline: QueuedPipeline? = nil, modelSwap: ModelSwap? = nil
   ) {
+    self.modelSwap = modelSwap
     self.id = id
     self.createdAt = createdAt
     self.status = status
@@ -47,7 +51,7 @@ public struct QueueEntry: Codable, Equatable, Identifiable, Sendable {
     self.pipeline = pipeline
   }
 
-  private enum CodingKeys: String, CodingKey { case id, createdAt, status, preset, lockRatio, control, pipeline }
+  private enum CodingKeys: String, CodingKey { case id, createdAt, status, preset, lockRatio, control, pipeline, modelSwap }
 
   /// Lenient, like the other saved formats.
   public init(from decoder: any Decoder) throws {
@@ -59,5 +63,6 @@ public struct QueueEntry: Codable, Equatable, Identifiable, Sendable {
     lockRatio = try container.decodeIfPresent(Bool.self, forKey: .lockRatio) ?? false
     control = (try? container.decodeIfPresent(ControlInputs.self, forKey: .control)) ?? ControlInputs()
     pipeline = try? container.decodeIfPresent(QueuedPipeline.self, forKey: .pipeline)
+    modelSwap = try? container.decodeIfPresent(ModelSwap.self, forKey: .modelSwap)
   }
 }

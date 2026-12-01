@@ -56,7 +56,7 @@ sempre accesa), «Prepara Run», «Stop», Vista come switch.
 | B | Esplora: selezionare o nascondere le cartelle extra | **fatto** il 1 dicembre |
 | C | Batch Plus: menu LoRA per passaggio | **fatto** il 1 dicembre |
 | D | Batch Plus: menu scheduler | **fatto** il 1 dicembre |
-| E | Tab modelli (VAE / text encoder senza custom.json) | per ultima, con brainstorming e piano dedicati |
+| E | Tab modelli (VAE / text encoder senza custom.json) | scheda **fatta** il 1 dicembre; resta la conversione dei VAE in Model Converter |
 
 ## Verifica
 

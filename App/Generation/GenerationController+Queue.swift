@@ -24,6 +24,7 @@ extension GenerationController {
     let preset = Preset(
       name: "", model: model, prompt: prompt, negativePrompt: negativePrompt, parameters: parameters)
     let locked = lockRatio
+    let chosenFiles = modelSwap(for: model).swap ?? ModelSwap()
     do {
       var queued: QueuedPipeline?
       let inputs = try control.captureForQueue(into: folder)
@@ -47,7 +48,9 @@ extension GenerationController {
           queued = .plugin(pluginID: pluginID, name: held.pipeline.name, steps: steps)
         }
       }
-      return (QueueEntry(id: id, preset: preset, lockRatio: locked, control: inputs, pipeline: queued), nil)
+      return (
+        QueueEntry(
+          id: id, preset: preset, lockRatio: locked, control: inputs, pipeline: queued, modelSwap: chosenFiles), nil)
     } catch let stop as QueueCaptureStop {
       try? FileManager.default.removeItem(at: folder)
       return (nil, stop.text)
@@ -136,7 +139,18 @@ final class AppQueueHost: QueueHost {
   }
 
   func canRun() -> Bool { generation.canRun() }
-  func restore(_ entry: QueueEntry) async -> String? { await generation.restoreQueueEntry(entry, store: store) }
-  func runAndWait() async -> QueueRunOutcome { await generation.runQueueEntryAndWait() }
+  /// The files of the entry restored last, for its run.
+  private var files: (model: String, swap: ModelSwap)?
+
+  func restore(_ entry: QueueEntry) async -> String? {
+    files = entry.modelSwap.map { (entry.preset.model, $0) }
+    return await generation.restoreQueueEntry(entry, store: store)
+  }
+
+  func runAndWait() async -> QueueRunOutcome {
+    generation.queuedSwap = files
+    defer { generation.queuedSwap = nil }
+    return await generation.runQueueEntryAndWait()
+  }
   func stop() { generation.stop() }
 }

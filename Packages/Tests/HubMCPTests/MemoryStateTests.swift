@@ -23,6 +23,18 @@ struct MemoryStateTests {
     #expect(!text.contains("\"memory\""))
   }
 
+  @Test func getAppStateNamesTheOtherModelFilesOnlyWhenThereAreSome() async {
+    let h = Harness()
+    func state() async -> String {
+      let result = await h.registry.call("get_app_state", arguments: [:])
+      guard case .text(let text)? = result.outputs.first else { return "" }
+      return text
+    }
+    #expect(!(await state()).contains("\"modelFiles\""))
+    h.host.stateValue.modelFiles = ["vae": "other_vae.ckpt"]
+    #expect((await state()).contains("other_vae.ckpt"))
+  }
+
   @Test func theInstructionsMentionMemoryAndStayShort() {
     #expect(AgentInstructions.short.contains("memory"))
     #expect(AgentInstructions.short.count < 1600)
