@@ -92,19 +92,20 @@ public final class GalleryModel {
   /// one to the deepest extra folder that holds it.
   private var shownEntries: [GalleryEntry] {
     guard hidesSomething else { return entries }
-    // A folder is matched both as written and with its links followed: the scan may report either.
-    func prefixes(_ url: URL) -> Set<String> {
-      [url.standardizedFileURL.path + "/", url.resolvingSymlinksInPath().path + "/"]
-    }
-    let projects = prefixes(outputFolder)
+    let projects = Self.prefixes(outputFolder)
     let folders = extraFolders
-      .flatMap { folder in prefixes(folder).map { (prefix: $0, shown: isVisible(.folder(folder))) } }
+      .flatMap { folder in Self.prefixes(folder).map { (prefix: $0, shown: isVisible(.folder(folder))) } }
       .sorted { $0.prefix.count > $1.prefix.count }
     let showsProjects = isVisible(.projects)
     return entries.filter { entry in
       if projects.contains(where: entry.path.hasPrefix) { return showsProjects }
       return folders.first { entry.path.hasPrefix($0.prefix) }?.shown ?? true
     }
+  }
+
+  /// The starts of the paths under a folder, both as written and with its links followed: the scan may report either.
+  private static func prefixes(_ folder: URL) -> Set<String> {
+    [folder.standardizedFileURL.path + "/", folder.resolvingSymlinksInPath().path + "/"]
   }
 
   public func setOutputFolder(_ url: URL) { outputFolder = url }
@@ -137,6 +138,13 @@ public final class GalleryModel {
     extraFolders.removeAll { $0 == url }
     foldersStore.save(extraFolders)
     forgetHidden(url)
+    // Its pictures leave at once: while the scan runs they would belong to no source, and show even if hidden.
+    let kept = ([outputFolder] + extraFolders).flatMap(Self.prefixes)
+    let gone = Self.prefixes(url)
+    entries.removeAll { entry in
+      gone.contains(where: entry.path.hasPrefix) && !kept.contains(where: entry.path.hasPrefix)
+    }
+    clampSelection()
     await refresh()
   }
 

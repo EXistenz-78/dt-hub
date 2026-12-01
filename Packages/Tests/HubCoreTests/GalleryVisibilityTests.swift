@@ -174,6 +174,41 @@ struct GalleryVisibilityTests {
     #expect(shown(model) == ["foto"] && !model.hidesSomething)
   }
 
+  /// The scan after a removal takes time: the pictures of the folder leave at once, they do not come back into sight.
+  @Test func removingAFolderTakesItsPicturesOutBeforeTheScanEnds() async throws {
+    let env = makeEnv()
+    defer { try? FileManager.default.removeItem(at: env.root) }
+    let outer = env.root.appendingPathComponent("outer", isDirectory: true)
+    let nested = outer.appendingPathComponent("nested", isDirectory: true)
+    let gone = env.root.appendingPathComponent("gone", isDirectory: true)
+    let entries = [outer.appendingPathComponent("a.png"), nested.appendingPathComponent("b.png"), gone.appendingPathComponent("c.png")]
+      .map { GalleryEntry(path: $0.standardizedFileURL.path, date: .now, project: "P", searchText: "") }
+    env.folders.save([outer, nested, gone])
+    let gate = DispatchSemaphore(value: 0)
+    let model = GalleryModel(
+      outputFolder: env.output, folders: env.folders, favorites: env.favorites, index: env.index,
+      scan: { _, extras in
+        if extras.count < 3 { gate.wait() }
+        return entries
+      })
+    await model.refresh()
+    model.toggle(.folder(try #require(model.extraFolders.last)))
+    #expect(model.visible.count == 2)
+    let removal = Task { await model.removeFolder(try #require(model.extraFolders.last)) }
+    while !model.isIndexing { await Task.yield() }
+    #expect(model.visible.map(\.path) == entries.prefix(2).map(\.path), "the hidden pictures do not show while scanning")
+    gate.signal()
+    gate.signal()
+    _ = try await removal.value
+
+    // A folder inside another one: its pictures stay, the outer folder owns them now.
+    let second = Task { await model.removeFolder(try #require(model.extraFolders.last)) }
+    while !model.isIndexing { await Task.yield() }
+    #expect(model.entries.contains { $0.path == entries[1].path })
+    gate.signal()
+    _ = try await second.value
+  }
+
   @Test func aHiddenEntryForAnUnknownFolderDoesNothing() async throws {
     let env = makeEnv()
     defer { try? FileManager.default.removeItem(at: env.root) }
