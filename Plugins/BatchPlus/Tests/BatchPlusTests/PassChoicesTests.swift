@@ -168,6 +168,30 @@ struct PassChoicesTests {
     #expect(!s.ignoredSchedulerPasses.server && s.ignoredSchedulerPasses.substep.isEmpty, "the sampler's own is never ignored")
   }
 
+  @Test func aWeightStaysWithinTheLimits() {
+    let s = ready()
+    s.addLoRA("a.ckpt", toPass: 1)
+    s.setWeight(9, of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == 4)
+    s.setWeight(-0.25, of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == -0.25)
+    s.setWeight(.nan, of: "a.ckpt", pass: 1)
+    s.setWeight(1, of: "a.ckpt", pass: 9)
+    #expect(s.session.passLoras == [[PassLoRA(file: "a.ckpt", weight: -0.25)]])
+  }
+
+  @Test func theUsersLimitsHold() {
+    let s = state()
+    s.apply(
+      context: Data(
+        #"{"type":"context","tempFolder":"/t","schedulerField":true,"loraCatalog":[{"file":"a.ckpt","name":"A","weight":1,"minWeight":0.5,"maxWeight":1.2}]}"#.utf8))
+    s.addLoRA("a.ckpt", toPass: 1)
+    s.setWeight(3, of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == 1.2)
+    s.setWeight(0, of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == 0.5)
+  }
+
   @Test func theChoicesSurviveAStoreRoundTrip() {
     let s = ready()
     s.addLoRA("b.ckpt", toPass: 2)

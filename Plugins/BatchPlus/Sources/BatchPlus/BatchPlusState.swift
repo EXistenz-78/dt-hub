@@ -114,6 +114,23 @@ final class BatchPlusState: ObservableObject {
     session.add(PassLoRA(file: file, weight: lora.weight), toPass: pass)
   }
 
+  /// The weights a LoRA can have: the user's limits where there are some, else the app's.
+  func weightRange(of file: String) -> ClosedRange<Double> {
+    let lora = loraCatalog?.first { $0.file == file }
+    let low = max(lora?.minWeight ?? -4, -4)
+    let high = min(lora?.maxWeight ?? 4, 4)
+    return low <= high ? low...high : -4...4
+  }
+
+  /// The weight of a LoRA of a pass (from 1), kept within its range.
+  func setWeight(_ weight: Double, of file: String, pass: Int) {
+    guard weight.isFinite, session.passLoras.indices.contains(pass - 1),
+      let index = session.passLoras[pass - 1].firstIndex(where: { $0.file == file })
+    else { return }
+    let range = weightRange(of: file)
+    session.passLoras[pass - 1][index].weight = min(max(weight, range.lowerBound), range.upperBound)
+  }
+
   /// Why a chosen scheduler would be ignored: the server (every pass), or the passes (from 1) whose sampler keeps its
   /// own schedule. The sampler's own (0) is never "ignored".
   var ignoredSchedulerPasses: (server: Bool, substep: [Int]) {

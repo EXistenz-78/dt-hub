@@ -60,6 +60,7 @@ struct BatchPlusView: View {
         readOnly(L.text(.cfgZero), p.cfgZeroStar.map { $0 ? L.text(.yes) : L.text(.no) } ?? "—")
         incrementRow(.cfgZeroInitSteps, L.text(.cfgZeroSteps), p.cfgZeroInitSteps.map(String.init))
         samplerRow(p)
+        if state.schedulerSupported { schedulerRow(p) }
         shiftRow(p)
         incrementRow(.seed, L.text(.seed), p.seed.map { String($0) }, suffix: p.randomSeed == true ? L.text(.random) : nil)
         readOnly(L.text(.batch), "\(p.batchSize ?? 1) × \(p.batchCount ?? 1)")
@@ -68,6 +69,7 @@ struct BatchPlusView: View {
             id: "lora:\(lora.file)", label: "\(L.text(.lora)) · \((lora.file as NSString).deletingPathExtension)",
             current: format(lora.weight), integer: false)
         }
+        if state.hasLoRACatalog { PassLoRAsSection(state: state) }
         advanced(p)
       }
       .padding(DS.panelPadding)
@@ -102,7 +104,28 @@ struct BatchPlusView: View {
       Text(L.text(.sampler)).foregroundStyle(.secondary)
       Spacer(minLength: DS.controlGap)
       Text(verbatim: p.sampler.map(SamplerNames.name) ?? "—").font(.system(.body, design: .monospaced))
-      SamplerPicker(session: $state.session)
+      OrderPicker(selection: $state.session.samplers, limit: state.session.samplerLimit, names: SamplerNames.names)
+    }
+  }
+
+  /// The scheduler of the tab and the list of the eight, as for the sampler; below, why a choice would be ignored.
+  private func schedulerRow(_ p: DTHubParameters) -> some View {
+    let ignored = state.ignoredSchedulerPasses
+    return VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: DS.controlGap) {
+        Text(L.text(.scheduler)).foregroundStyle(.secondary)
+        Spacer(minLength: DS.controlGap)
+        Text(verbatim: p.scheduler.map { SchedulerNames.name($0) } ?? "—").font(.system(.body, design: .monospaced))
+        OrderPicker(
+          selection: $state.session.schedulers, limit: state.session.samplerLimit,
+          names: SchedulerNames.names.indices.map { SchedulerNames.name($0) })
+      }
+      if ignored.server {
+        Text(L.text(.schedulerIgnoredServer)).font(.caption).foregroundStyle(DS.remove)
+      } else if !ignored.substep.isEmpty {
+        Text(L.format(.schedulerIgnoredSubstep, ignored.substep.map(String.init).joined(separator: ", ")))
+          .font(.caption).foregroundStyle(DS.remove)
+      }
     }
   }
 
@@ -261,13 +284,12 @@ struct BatchPlusView: View {
         let rows = BatchPlusBuilder.preview(batch, from: base)
         VStack(alignment: .leading, spacing: 2) {
           ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-            Text(
-              verbatim: "\(index + 1)  "
-                + columns.map { "\(BatchPlusBuilder.columnLabel($0, italian: italian)) \(display($0, row[$0]))" }
-                .joined(separator: " · ")
-            )
-            .font(.system(.caption, design: .monospaced))
-            .lineLimit(1)
+            let parts =
+              columns.map { "\(BatchPlusBuilder.columnLabel($0, italian: italian)) \(display($0, row[$0]))" }
+              + BatchPlusBuilder.chosenLoRAs(batch, notIn: columns, pass: index).map(BatchPlusBuilder.describe)
+            Text(verbatim: "\(index + 1)  " + parts.joined(separator: " · "))
+              .font(.system(.caption, design: .monospaced))
+              .lineLimit(2)
           }
           Text(L.text(.previewNote)).font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
         }
@@ -281,27 +303,27 @@ struct BatchPlusView: View {
     }
   }
 
-  private func shortNumber(_ value: Double) -> String { String(format: "%g", value) }
-
   private func display(_ id: String, _ value: Double?) -> String {
-    guard let value else { return "—" }
-    return id == BatchPlusBuilder.samplerID ? SamplerNames.name(Int(value)) : shortNumber(value)
+    value.map { BatchPlusBuilder.text($0, of: id, italian: italian) } ?? "—"
   }
 }
 
-/// The button of the sampler row and the list it opens (a popover, so it does not close after each tick).
-private struct SamplerPicker: View {
-  @Binding var session: BatchPlusSession
+/// The button of the sampler and scheduler rows and the list it opens (a popover, so it does not close after each
+/// tick): ticked in the order they are to be used, at most one per pass.
+private struct OrderPicker: View {
+  @Binding var selection: [Int]
+  let limit: Int
+  let names: [String]
   @State private var isOpen = false
 
-  private var chosen: [Int] { Array(session.samplers.prefix(session.count)) }
+  private var chosen: [Int] { Array(selection.prefix(limit)) }
 
   var body: some View {
     Button {
       isOpen.toggle()
     } label: {
       HStack(spacing: 4) {
-        Text(chosen.isEmpty ? L.text(.samplerVary) : "\(chosen.count)/\(session.count)")
+        Text(chosen.isEmpty ? L.text(.samplerVary) : "\(chosen.count)/\(limit)")
         Image(systemName: "chevron.down").font(.caption2)
       }
       .frame(width: 72)
@@ -310,28 +332,28 @@ private struct SamplerPicker: View {
     .popover(isPresented: $isOpen, arrowEdge: .bottom) {
       ScrollView {
         VStack(alignment: .leading, spacing: 2) {
-          ForEach(SamplerNames.names.indices, id: \.self) { number in row(number) }
+          ForEach(names.indices, id: \.self) { number in row(number) }
         }
         .padding(8)
       }
-      .frame(width: 250, height: 380)
+      .frame(width: 250, height: min(380, CGFloat(names.count) * 24 + 20))
     }
   }
 
   private func row(_ number: Int) -> some View {
     let position = chosen.firstIndex(of: number)
-    let full = chosen.count >= session.count
+    let full = chosen.count >= limit
     return Button {
       if position != nil {
-        session.samplers.removeAll { $0 == number }
+        selection.removeAll { $0 == number }
       } else {
-        session.samplers.append(number)
+        selection.append(number)
       }
     } label: {
       HStack(spacing: 8) {
         Image(systemName: position != nil ? "checkmark.square.fill" : "square")
           .foregroundStyle(position != nil ? DS.accent : Color.secondary)
-        Text(verbatim: SamplerNames.name(number))
+        Text(verbatim: names[number])
         Spacer()
         if let position { Text("\(position + 1)").font(.caption).foregroundStyle(.secondary) }
       }

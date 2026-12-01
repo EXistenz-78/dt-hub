@@ -8,6 +8,8 @@ enum L {
     case model, size, steps, guidance, guidanceRow, sampler, shift, cfgZero, cfgZeroSteps, seed, batch, lora, advanced
     case yes, no, auto, random
     case samplerVary, scheduler, schedulerOwn
+    case passLoRAs, addLoRA, removeLoRA, searchLoRA, noLoRA, loraUnavailable, loraWeight
+    case schedulerIgnoredServer, schedulerIgnoredSubstep
     case increment, passes, fixedSeed, preview, pass
     case shiftAutoNote, passesWarning, previewNote
     case needsNewApp, noParameters, noIncrements, invalidIncrement
@@ -41,6 +43,10 @@ enum L {
     .advanced: "Advanced",
     .yes: "yes", .no: "no", .auto: "auto", .random: "random",
     .samplerVary: "Vary…", .scheduler: "Scheduler", .schedulerOwn: "Own",
+    .passLoRAs: "LoRAs of each pass", .addLoRA: "Add a LoRA", .removeLoRA: "Remove", .searchLoRA: "Search…",
+    .noLoRA: "No LoRA for this model", .loraUnavailable: "not available", .loraWeight: "Weight",
+    .schedulerIgnoredServer: "This server ignores the scheduler: it needs DT Hub's own.",
+    .schedulerIgnoredSubstep: "Substep samplers ignore the scheduler (pass %@).",
     .increment: "Increment", .passes: "Passes", .fixedSeed: "Fixed seed", .preview: "Preview", .pass: "Pass %d",
     .shiftAutoNote: "Draw Things ignores the shift", .passesWarning: "That is a long series: %d RUNs.",
     .previewNote: "Values outside the allowed range are brought back into it by the app.",
@@ -60,6 +66,10 @@ enum L {
     .advanced: "Avanzate",
     .yes: "sì", .no: "no", .auto: "auto", .random: "casuale",
     .samplerVary: "Varia…", .scheduler: "Scheduler", .schedulerOwn: "Proprio",
+    .passLoRAs: "LoRA per passaggio", .addLoRA: "Aggiungi un LoRA", .removeLoRA: "Togli", .searchLoRA: "Cerca…",
+    .noLoRA: "Nessun LoRA per questo modello", .loraUnavailable: "non disponibile", .loraWeight: "Peso",
+    .schedulerIgnoredServer: "Questo server ignora lo scheduler: serve quello di DT Hub.",
+    .schedulerIgnoredSubstep: "I sampler Substep ignorano lo scheduler (passaggio %@).",
     .increment: "Incremento", .passes: "Passaggi", .fixedSeed: "Seed fisso", .preview: "Anteprima", .pass: "Passaggio %d",
     .shiftAutoNote: "Draw Things ignora lo shift", .passesWarning: "È una serie lunga: %d RUN.",
     .previewNote: "I valori fuori limite vengono riportati nei limiti dall'app.",
