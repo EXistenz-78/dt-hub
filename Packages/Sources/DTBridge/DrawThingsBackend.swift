@@ -18,6 +18,8 @@ public actor DrawThingsBackend: GenerationBackend {
   private let officialModels: LiveModelList?
   /// The files the server has (from the last echo): their specification is the server's, not one of the lists'.
   private var installedFiles: Set<String> = []
+  /// The specifications a swap replaced in the current client.
+  private var originals = ModelSpecOriginals()
   /// DT+ is on: the models of Draw Things' lists that are not on the server are listed too, for the cloud.
   private let includeRemoteModels: Bool
   private let uncuratedModels: LiveModelList?
@@ -105,9 +107,9 @@ public actor DrawThingsBackend: GenerationBackend {
     }
     var specs: [String: ModelSpecInfo] = [:]
     for file in reply.files {
-      if let spec = await service.modelSpecs.spec(for: file) {
-        specs[file] = CatalogBuilder.specInfo(json: spec.json, file: file)
-      }
+      var json = originals.spec(for: file)
+      if json == nil { json = await service.modelSpecs.spec(for: file)?.json }
+      if let json { specs[file] = CatalogBuilder.specInfo(json: json, file: file) }
     }
     var loraMetadata = reply.override.loras
     if let customModels {
@@ -146,6 +148,16 @@ public actor DrawThingsBackend: GenerationBackend {
     }
     let specs = CustomModelFiles.loraSpecs(for: undescribed, besides: folderFile, edit: edit).values.compactMap { ModelSpec(json: $0) }
     if !specs.isEmpty { await service.modelSpecs.register(specs) }
+  }
+
+  /// The model's specification with the job's other files, or the original again for a model replaced before. Last of
+  /// the registrations: it wins over them.
+  private func registerModelSwap(_ swap: ModelSwap?, for model: String, on service: DrawThingsService) async {
+    let current = await service.modelSpecs.spec(for: model)?.json
+    guard let json = originals.toRegister(model, current: current, swap: swap), let spec = ModelSpec(json: json) else {
+      return
+    }
+    await service.modelSpecs.register([spec])
   }
 
   /// A model the server's folder does not have (DT+): its specification goes with the request, so the cloud knows it.
@@ -193,6 +205,7 @@ public actor DrawThingsBackend: GenerationBackend {
           await self.registerRemoteSpec(for: job.model, loras: job.parameters.loras.map(\.file), on: service)
           await self.registerCustomLoRASpecs(
             job.parameters.loras.map(\.file), edit: Set(job.editLoRAFiles ?? []), on: service)
+          await self.registerModelSwap(job.modelSwap, for: job.model, on: service)
           // The actor's state, read before the events come in.
           let runsLocally = await self.runsLocally(job.model)
           let hires = job.parameters.advanced.hiresFix ? job.parameters.advanced.hiresFixStrength : nil
@@ -236,6 +249,7 @@ public actor DrawThingsBackend: GenerationBackend {
     if let service { return service }
     let created = DrawThingsService(endpoint: endpoint, options: options)
     service = created
+    originals = ModelSpecOriginals()
     onNewClient()
     return created
   }

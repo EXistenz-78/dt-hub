@@ -10,7 +10,8 @@ public enum JobComposer {
     prompt: String, negativePrompt: String, model: String, family: String?,
     parameters: GenerationParameters, catalog: ModelCatalog, imageStrength: Double? = nil,
     moodboardCount: Int = 0, maskSettings: MaskSettings? = nil, seamlessTile: SeamlessTile? = nil,
-    startImageResampling: Resampling? = nil, randomSeed draw: () -> UInt32 = { UInt32.random(in: .min ... .max) }
+    startImageResampling: Resampling? = nil, modelSwap: ModelSwap? = nil,
+    randomSeed draw: () -> UInt32 = { UInt32.random(in: .min ... .max) }
   ) -> [GenerationJob] {
     let traits = FamilyTraits.of(family)
     var sent = parameters
@@ -44,7 +45,7 @@ public enum JobComposer {
         prompt: prompt, negativePrompt: negative, model: model, parameters: $0, imageStrength: imageStrength,
         moodboardCount: moodboardCount, maskSettings: maskSettings, videoFPS: videoInfo?.framesPerSecond,
         editLoRAFiles: editLoRAs.isEmpty ? nil : editLoRAs, seamlessTile: seamlessTile,
-        startImageResampling: startImageResampling)
+        startImageResampling: startImageResampling, modelSwap: modelSwap.flatMap { $0.isEmpty ? nil : $0 })
     }
   }
 

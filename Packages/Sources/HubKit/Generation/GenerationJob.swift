@@ -26,12 +26,16 @@ public struct GenerationJob: Equatable, Codable, Sendable {
   /// start image or used it at its own size. Only to tell the user: recalling a result does not set it.
   public var startImageResampling: Resampling?
 
+  /// Another text encoder or VAE than the model's own; nil for the originals. The key is left out of the saved job then.
+  public var modelSwap: ModelSwap?
+
   public init(
     prompt: String, negativePrompt: String = "", model: String, parameters: GenerationParameters,
     imageStrength: Double? = nil, moodboardCount: Int = 0, maskSettings: MaskSettings? = nil,
     videoFPS: Double? = nil, editLoRAFiles: [String]? = nil, seamlessTile: SeamlessTile? = nil,
-    startImageResampling: Resampling? = nil
+    startImageResampling: Resampling? = nil, modelSwap: ModelSwap? = nil
   ) {
+    self.modelSwap = modelSwap
     self.prompt = prompt
     self.negativePrompt = negativePrompt
     self.model = model
@@ -70,6 +74,7 @@ public struct GenerationJob: Equatable, Codable, Sendable {
     maskSettings = try? container.decodeIfPresent(MaskSettings.self, forKey: .maskSettings)
     videoFPS = try? container.decodeIfPresent(Double.self, forKey: .videoFPS)
     seamlessTile = try? container.decodeIfPresent(SeamlessTile.self, forKey: .seamlessTile)
+    modelSwap = try? container.decodeIfPresent(ModelSwap.self, forKey: .modelSwap)
     // A name a later version adds is left out, not an error.
     startImageResampling = (try? container.decodeIfPresent(String.self, forKey: .startImageResampling))?
       .flatMap(Resampling.init(rawValue:))

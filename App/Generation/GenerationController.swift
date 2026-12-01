@@ -98,6 +98,8 @@ final class GenerationController {
 
   @ObservationIgnored private let outputSettings = OutputSettingsStore()
   @ObservationIgnored private let sessionStore: SessionStore
+  /// The other text encoders and VAEs the user gave the models (the Models tab).
+  @ObservationIgnored let modelSwaps: ModelSwapStore
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
   @ObservationIgnored var preparation: Task<Void, Never>?
 
@@ -106,8 +108,10 @@ final class GenerationController {
   init(
     connection: DrawThingsConnection, languageModel: LanguageModelManager, control: ControlStore,
     restoringProject: String? = nil,
-    sessionStore: SessionStore = SessionStore(fileURL: SessionStore.defaultFileURL)
+    sessionStore: SessionStore = SessionStore(fileURL: SessionStore.defaultFileURL),
+    modelSwaps: ModelSwapStore = ModelSwapStore()
   ) {
+    self.modelSwaps = modelSwaps
     self.connection = connection
     self.languageModel = languageModel
     self.control = control
@@ -632,7 +636,8 @@ final class GenerationController {
       seamlessTile: pass.seamless,
       // Only when the start image is the Control tab's, framed to the canvas (not a previous pass's output).
       startImageResampling: intermediate == nil && !replacesStart
-        ? startImageResampling(hasStartImage: inputs.image != nil, parameters: used.parameters, model: passModel) : nil)
+        ? startImageResampling(hasStartImage: inputs.image != nil, parameters: used.parameters, model: passModel) : nil,
+      modelSwap: modelSwap(for: model).swap)
     let before = session.results.first?.id
     session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor, intermediate: intermediate)
     await session.waitUntilFinished()
@@ -734,6 +739,13 @@ final class GenerationController {
     session.cancel()
   }
 
+  /// The other files the user chose for a model, as far as the server has them.
+  func modelSwap(for file: String) -> (swap: ModelSwap?, missing: [ModelPart: String]) {
+    let catalog = connection.monitor.catalog
+    guard let model = catalog.model(forFile: file) else { return (nil, [:]) }
+    return modelSwaps.resolve(model: model, files: Set(catalog.files))
+  }
+
   /// The generation itself, once the memory is ready. The job is composed now, not at the
   /// click: a parked server has no catalog until it is back.
   private func start(inputs: GenerationInputs) {
@@ -754,7 +766,8 @@ final class GenerationController {
       moodboardCount: inputs.hints.count,
       maskSettings: inputs.mask == nil ? nil : control.inputs.maskSettings,
       startImageResampling: startImageResampling(
-        hasStartImage: inputs.image != nil, parameters: parameters, model: selectedModel()))
+        hasStartImage: inputs.image != nil, parameters: parameters, model: selectedModel()),
+      modelSwap: modelSwap(for: model).swap)
     if parameters.randomSeed, let first = batches.first { parameters.seed = first.parameters.seed }
     session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor)
   }
