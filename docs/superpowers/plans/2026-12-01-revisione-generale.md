@@ -53,7 +53,7 @@ sempre accesa), «Prepara Run», «Stop», Vista come switch.
 | # | Intervento | Perché è in fase 2 |
 |---|---|---|
 | A | Modalità Compare (due immagini selezionate, slider centrale) | **fatto** il 1 dicembre |
-| B | Esplora: selezionare o nascondere le cartelle extra | cambia filtro, persistenza e menu: serve scegliere il comportamento |
+| B | Esplora: selezionare o nascondere le cartelle extra | **fatto** il 1 dicembre |
 | C | Batch Plus: menu LoRA per passaggio | serve il catalogo LoRA al plug-in, builder, sessione salvata, strumenti MCP |
 | D | Batch Plus: menu scheduler | lo scheduler non è nel protocollo dei plug-in (PluginKit + app + builder + MCP) |
 | E | Tab modelli (VAE / text encoder senza custom.json) | per ultima, con brainstorming e piano dedicati |
