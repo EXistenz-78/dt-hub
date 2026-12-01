@@ -9,6 +9,9 @@ struct WorkspaceTabBar: View {
   let workspace: WorkspaceState
   let plugins: PluginRegistry
   let control: ControlStore
+  /// True when the model chosen for the Run has another file than its own, or misses a chosen one: the Models tab,
+  /// when closed, shows the dot. Asked here, as the pictures of Control are.
+  var modelsBadge: () -> Bool = { false }
   /// True when the Moodboard has images or there is a start image: Control, when closed, shows a small teal dot.
   /// Read here, not in the window: the pictures and their framing change often, and only this bar has to follow.
   private var controlHasImages: Bool { control.inputs.image != nil || !control.inputs.moodboard.isEmpty }
@@ -21,34 +24,42 @@ struct WorkspaceTabBar: View {
   var body: some View {
     HStack(spacing: DS.controlGap) {
       pluginsMenu
-      ForEach(workspace.tabs) { tab in
-        WorkspaceTabButton(
-          tab: tab, isSelected: tab.id == workspace.selectedTabID, isDetached: workspace.isDetached(tab.id),
-          hoveredID: $hoveredTabID, showsBadge: tab.id == WorkspaceTab.controlID && controlHasImages
-        ) {
-          // A tab in a window of its own only brings that window to the front; with Option a tab opens in one.
-          if workspace.isDetached(tab.id) || Self.isOptionClick {
-            openInOwnWindow(tab.id)
-          } else {
-            workspace.select(tab.id)
-          }
-        }
-        .contextMenu {
-          if workspace.isDetached(tab.id) {
-            Button("tabs.bringToFront") { openInOwnWindow(tab.id) }
-            // Closing the window is what brings the tab back.
-            Button("tabs.reattach") { dismissWindow(id: TabWindow.id, value: tab.id) }
-          } else {
-            Button("tabs.detach") { openInOwnWindow(tab.id) }
-          }
-        }
+      ForEach(workspace.tabs.filter { $0.id != WorkspaceTab.modelsID }) { tab in
+        button(tab, showsBadge: tab.id == WorkspaceTab.controlID && controlHasImages)
       }
       Spacer(minLength: 0)
+      // The Models tab keeps the right end, whatever the plug-ins add.
+      if let tab = workspace.modelsTab {
+        button(tab, showsBadge: modelsBadge())
+      }
     }
     // The name of the tab under the mouse stays open while the mouse is on the bar: leaving a tab for the next one
     // closes one name and opens the other in one step, so the tabs do not move under the pointer in between.
     .onHover { inside in
       if !inside, hoveredTabID != nil { withAnimation(.easeOut(duration: 0.15)) { hoveredTabID = nil } }
+    }
+  }
+
+  private func button(_ tab: WorkspaceTab, showsBadge: Bool) -> some View {
+    WorkspaceTabButton(
+      tab: tab, isSelected: tab.id == workspace.selectedTabID, isDetached: workspace.isDetached(tab.id),
+      hoveredID: $hoveredTabID, showsBadge: showsBadge
+    ) {
+      // A tab in a window of its own only brings that window to the front; with Option a tab opens in one.
+      if workspace.isDetached(tab.id) || Self.isOptionClick {
+        openInOwnWindow(tab.id)
+      } else {
+        workspace.select(tab.id)
+      }
+    }
+    .contextMenu {
+      if workspace.isDetached(tab.id) {
+        Button("tabs.bringToFront") { openInOwnWindow(tab.id) }
+        // Closing the window is what brings the tab back.
+        Button("tabs.reattach") { dismissWindow(id: TabWindow.id, value: tab.id) }
+      } else {
+        Button("tabs.detach") { openInOwnWindow(tab.id) }
+      }
     }
   }
 

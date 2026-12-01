@@ -100,6 +100,8 @@ final class GenerationController {
   @ObservationIgnored private let sessionStore: SessionStore
   /// The other text encoders and VAEs the user gave the models (the Models tab).
   @ObservationIgnored let modelSwaps: ModelSwapStore
+  /// What is open in the Models tab.
+  @ObservationIgnored let modelsList = ModelsListState()
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
   @ObservationIgnored var preparation: Task<Void, Never>?
 

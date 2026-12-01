@@ -10,6 +10,8 @@ public final class WorkspaceState {
 
   public let controlTab: WorkspaceTab
   public let generationTab: WorkspaceTab
+  /// The models and their files: always the last tab, at the right end of the bar.
+  public let modelsTab: WorkspaceTab?
   public private(set) var pluginTabs: [WorkspaceTab] = []
   /// The tab the main window shows; nil when every tab is in a window of its own.
   public private(set) var selectedTabID: WorkspaceTab.ID?
@@ -20,20 +22,24 @@ public final class WorkspaceState {
   @ObservationIgnored private let defaults: UserDefaults
 
   /// Opens the tab used last, when it still exists; otherwise Generation.
-  public init(controlTab: WorkspaceTab, generationTab: WorkspaceTab, defaults: UserDefaults = .standard) {
+  public init(
+    controlTab: WorkspaceTab, generationTab: WorkspaceTab, modelsTab: WorkspaceTab? = nil,
+    defaults: UserDefaults = .standard
+  ) {
+    self.modelsTab = modelsTab
     self.controlTab = controlTab
     self.generationTab = generationTab
     self.defaults = defaults
     let saved = defaults.string(forKey: Self.selectedTabKey)
-    selectedTabID = saved == controlTab.id ? controlTab.id : generationTab.id
+    selectedTabID = [controlTab.id, modelsTab?.id].compactMap { $0 }.first { $0 == saved } ?? generationTab.id
   }
 
-  public var tabs: [WorkspaceTab] { pluginTabs + [controlTab, generationTab] }
+  public var tabs: [WorkspaceTab] { pluginTabs + [controlTab, generationTab] + (modelsTab.map { [$0] } ?? []) }
 
   /// Replaces the plug-in tabs. A tab reusing a built-in id, or an id already listed, is
   /// dropped. If the selected tab disappears, Generation is selected. A tab that disappears is no longer detached.
   public func setPluginTabs(_ newTabs: [WorkspaceTab]) {
-    var seen: Set<WorkspaceTab.ID> = [controlTab.id, generationTab.id]
+    var seen: Set<WorkspaceTab.ID> = [controlTab.id, generationTab.id, WorkspaceTab.modelsID]
     pluginTabs = newTabs.filter { seen.insert($0.id).inserted }
     detachedTabIDs.formIntersection(tabs.map(\.id))
     if !attachedTabs.contains(where: { $0.id == selectedTabID }) {

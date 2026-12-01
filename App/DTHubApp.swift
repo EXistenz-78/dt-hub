@@ -15,7 +15,11 @@ struct DTHubApp: App {
     generationTab: WorkspaceTab(
       id: WorkspaceTab.generationID,
       title: String(localized: "tab.generation"),
-      systemImage: "slider.horizontal.3"))
+      systemImage: "slider.horizontal.3"),
+    modelsTab: WorkspaceTab(
+      id: WorkspaceTab.modelsID,
+      title: String(localized: "tab.models"),
+      systemImage: "document.badge.gearshape.fill"))
   @State private var connection: DrawThingsConnection
   @State private var languageModel: LanguageModelManager
   @State private var generation: GenerationController

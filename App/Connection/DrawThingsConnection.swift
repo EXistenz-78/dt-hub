@@ -273,6 +273,13 @@ final class DrawThingsConnection {
   /// The server DT Hub starts does not send the specifications of the models the user imported: they are read from the
   /// custom.json of its models folder and, for a model nothing else describes, of the Draw Things app (macOS asks the
   /// user for that, so DT Hub keeps what it read in its own folder). The app's server sends them itself.
+  /// The server's models folder when it is on this Mac and known: the server DT Hub starts. Nil for any other.
+  var localModelsFolder: URL? {
+    guard managed.mode == .managed else { return nil }
+    let folder = managed.modelsFolder.trimmingCharacters(in: .whitespacesAndNewlines)
+    return folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true)
+  }
+
   private var customModels: CustomModelSource? {
     guard managed.mode == .managed else { return nil }
     let folder = managed.modelsFolder.trimmingCharacters(in: .whitespacesAndNewlines)

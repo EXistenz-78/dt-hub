@@ -26,6 +26,8 @@ struct WorkspaceTabContent: View {
       ControlTabView(generation: generation, connection: connection)
     } else if tabID == WorkspaceTab.generationID {
       GenerationTabView(controller: generation, connection: connection, openControl: { show(WorkspaceTab.controlID) })
+    } else if tabID == WorkspaceTab.modelsID {
+      ModelsTabView(generation: generation, connection: connection)
     } else if let controller = plugins.viewController(forTab: tabID) as? NSViewController {
       // One view per tab: without the id SwiftUI keeps the first plug-in's controller when another plug-in tab is chosen.
       PluginTabView(controller: controller).id(tabID)

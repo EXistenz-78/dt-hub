@@ -17,6 +17,22 @@ struct WorkspaceStateTests {
       defaults: defaults ?? UserDefaults(suiteName: "WorkspaceStateTests-\(UUID())")!)
   }
 
+  @Test func theModelsTabIsAlwaysTheLastOne() {
+    let models = WorkspaceTab(id: WorkspaceTab.modelsID, title: "Models", systemImage: "document.badge.gearshape.fill")
+    let defaults = UserDefaults(suiteName: "WorkspaceStateTests-\(UUID())")!
+    let state = WorkspaceState(controlTab: control, generationTab: generation, modelsTab: models, defaults: defaults)
+    #expect(state.tabs == [control, generation, models])
+    state.setPluginTabs([promptMaster, WorkspaceTab(id: WorkspaceTab.modelsID, title: "Fake", systemImage: "x")])
+    #expect(state.tabs == [promptMaster, control, generation, models])
+    state.select(models.id)
+    state.setPluginTabs([])
+    #expect(state.tabs.last == models && state.selectedTabID == models.id)
+    let again = WorkspaceState(controlTab: control, generationTab: generation, modelsTab: models, defaults: defaults)
+    #expect(again.selectedTabID == models.id)
+    again.detach(models.id)
+    #expect(again.isDetached(models.id) && again.selectedTabID == generation.id)
+  }
+
   @Test func controlComesBeforeGenerationAndGenerationIsSelectedAtFirst() {
     let state = state()
     #expect(state.tabs == [control, generation])

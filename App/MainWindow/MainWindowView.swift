@@ -30,7 +30,13 @@ struct MainWindowView: View {
           QueueSidebar(store: queueStore, runner: queueRunner, generation: generation)
         }
         DSTabFrame {
-          WorkspaceTabBar(workspace: workspace, plugins: plugins, control: generation.control)
+          WorkspaceTabBar(
+            workspace: workspace, plugins: plugins, control: generation.control,
+            modelsBadge: {
+              guard let file = connection.selection.selectedFile else { return false }
+              let resolved = generation.modelSwap(for: file)
+              return resolved.swap != nil || !resolved.missing.isEmpty
+            })
         } content: {
           // The tab takes the space it is given, whatever is in it. Placed straight in the stacks, each stack around
           // it asked the tab its size more than once to share the space out, and a scroll view answers by laying out
