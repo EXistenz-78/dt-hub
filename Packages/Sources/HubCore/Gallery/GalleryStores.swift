@@ -40,6 +40,18 @@ public struct GalleryFoldersStore: Sendable {
   public func save(_ folders: [URL]) {
     GalleryFile.save(folders.map(\.path), to: fileURL)
   }
+
+  /// The sources hidden from the gallery (`gallery-hidden.json`, next to the folders): the path of a folder, or the
+  /// empty string for the projects.
+  public var hiddenURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("gallery-hidden.json") }
+
+  public func loadHidden() -> Set<String> {
+    Set(GalleryFile.load([String].self, from: hiddenURL) ?? [])
+  }
+
+  public func saveHidden(_ keys: Set<String>) {
+    GalleryFile.save(keys.sorted(), to: hiddenURL)
+  }
 }
 
 /// The pictures marked with the star (`favorites.json`: a set of file paths).

@@ -1,6 +1,20 @@
 import Foundation
 import Observation
 
+/// Where a picture of the Explore gallery comes from: the output folder (the projects) or a folder added by hand.
+public enum GallerySource: Hashable, Sendable {
+  case projects
+  case folder(URL)
+
+  /// How the source is written in the file of the hidden ones.
+  var key: String {
+    switch self {
+    case .projects: ""
+    case .folder(let url): url.path
+    }
+  }
+}
+
 /// The state of the Explore gallery: the pictures found, the extra folders, the stars, the search and the selection.
 /// The scan runs off the main actor; the file of the last scan shows at once.
 @MainActor @Observable
@@ -11,6 +25,8 @@ public final class GalleryModel {
   public private(set) var favorites: Set<String>
   public var query = ""
   public var onlyFavorites = false
+  /// The keys of the sources hidden; one of a folder no longer in the list hides nothing.
+  private var hidden: Set<String>
   /// The selection, by file path.
   public var selection = ResultSelection<String>()
 
@@ -37,11 +53,57 @@ public final class GalleryModel {
     entries = index.cached()
     extraFolders = folders.load()
     self.favorites = favorites.load()
+    hidden = folders.loadHidden()
   }
 
-  /// The pictures that match the search and the star filter, newest first.
+  /// The pictures of the shown sources that match the search and the star filter, newest first.
   public var visible: [GalleryEntry] {
-    GalleryFilter.apply(entries, query: query, onlyFavorites: onlyFavorites, favorites: favorites)
+    GalleryFilter.apply(shownEntries, query: query, onlyFavorites: onlyFavorites, favorites: favorites)
+  }
+
+  // MARK: Sources
+
+  /// The projects, then the extra folders in the order of the list.
+  public var sources: [GallerySource] { [.projects] + extraFolders.map(GallerySource.folder) }
+
+  public func isVisible(_ source: GallerySource) -> Bool { !hidden.contains(source.key) }
+
+  public var hidesSomething: Bool { !sources.allSatisfy(isVisible) }
+
+  /// Shows a hidden source, hides a shown one.
+  public func toggle(_ source: GallerySource) {
+    hide(hidden.symmetricDifference([source.key]))
+  }
+
+  /// Shows only `source`; when it is already the only one shown, hides it and shows all the others.
+  public func solo(_ source: GallerySource) {
+    let isAlone = sources.filter(isVisible) == [source]
+    hide(Set(sources.filter { ($0 == source) == isAlone }.map(\.key)))
+  }
+
+  private func hide(_ keys: Set<String>) {
+    hidden = keys
+    foldersStore.saveHidden(keys)
+    clampSelection()
+  }
+
+  /// The pictures of the sources that are shown. A picture under the output folder belongs to the projects; any other
+  /// one to the deepest extra folder that holds it.
+  private var shownEntries: [GalleryEntry] {
+    guard hidesSomething else { return entries }
+    // A folder is matched both as written and with its links followed: the scan may report either.
+    func prefixes(_ url: URL) -> Set<String> {
+      [url.standardizedFileURL.path + "/", url.resolvingSymlinksInPath().path + "/"]
+    }
+    let projects = prefixes(outputFolder)
+    let folders = extraFolders
+      .flatMap { folder in prefixes(folder).map { (prefix: $0, shown: isVisible(.folder(folder))) } }
+      .sorted { $0.prefix.count > $1.prefix.count }
+    let showsProjects = isVisible(.projects)
+    return entries.filter { entry in
+      if projects.contains(where: entry.path.hasPrefix) { return showsProjects }
+      return folders.first { entry.path.hasPrefix($0.prefix) }?.shown ?? true
+    }
   }
 
   public func setOutputFolder(_ url: URL) { outputFolder = url }
@@ -65,13 +127,20 @@ public final class GalleryModel {
     guard !extraFolders.contains(url) else { return }
     extraFolders.append(url)
     foldersStore.save(extraFolders)
+    // A folder just added is shown.
+    forgetHidden(url)
     await refresh()
   }
 
   public func removeFolder(_ url: URL) async {
     extraFolders.removeAll { $0 == url }
     foldersStore.save(extraFolders)
+    forgetHidden(url)
     await refresh()
+  }
+
+  private func forgetHidden(_ folder: URL) {
+    if hidden.remove(GallerySource.folder(folder).key) != nil { foldersStore.saveHidden(hidden) }
   }
 
   public func toggleFavorite(_ path: String) {
