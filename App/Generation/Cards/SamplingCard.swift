@@ -56,7 +56,7 @@ struct SamplingCard: View {
 
         // Under the sampler: it spaces the steps the sampler takes. The Substep samplers keep their own schedule.
         if Scheduler.isUsed(by: controller.parameters.sampler) {
-          CardRow(label: String(localized: "card.sampling.scheduler")) {
+          CardRow(label: String(localized: "card.sampling.scheduler"), fields: [.scheduler]) {
             Picker(selection: $controller.parameters.scheduler) {
               ForEach(Scheduler.allCases) { scheduler in
                 Text(verbatim: scheduler.displayName ?? String(localized: "card.sampling.schedulerOwn")).tag(scheduler)

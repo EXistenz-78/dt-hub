@@ -89,6 +89,15 @@ struct DTHubPluginKitTests {
     #expect(broken.lastResult == nil && broken.startImage == "/s.png")
   }
 
+  @Test func theSchedulerIsReadAndTheAppSaysAPassCanSetIt() throws {
+    let new = try JSONDecoder().decode(
+      DTHubContext.self,
+      from: Data(#"{"type":"context","tempFolder":"/t","schedulerField":true,"parameters":{"scheduler":4}}"#.utf8))
+    #expect(new.schedulerField == true && new.parameters?.scheduler == 4)
+    let before = try contextWithoutWindow()
+    #expect(before.schedulerField == nil && before.parameters?.scheduler == nil)
+  }
+
   private func contextWithoutWindow() throws -> DTHubContext {
     try JSONDecoder().decode(DTHubContext.self, from: Data(#"{"type":"context","tempFolder":"/t"}"#.utf8))
   }

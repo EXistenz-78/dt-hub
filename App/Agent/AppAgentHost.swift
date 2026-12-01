@@ -77,7 +77,8 @@ final class AppAgentHost: AgentHost {
       "width": .int(p.width), "height": .int(p.height), "steps": .int(p.steps), "guidanceScale": .double(p.guidanceScale),
       "shift": .double(p.shift), "resolutionDependentShift": .bool(p.resolutionDependentShift),
       "cfgZeroStar": .bool(p.cfgZeroStar), "cfgZeroInitSteps": .int(p.cfgZeroInitSteps), "seed": .int(Int(p.seed)),
-      "randomSeed": .bool(p.randomSeed), "sampler": .string(p.sampler.displayName), "batchSize": .int(p.batchSize),
+      "randomSeed": .bool(p.randomSeed), "sampler": .string(p.sampler.displayName),
+      "scheduler": .string(p.scheduler.displayName ?? "Own"), "batchSize": .int(p.batchSize),
       "batchCount": .int(p.batchCount), "highRes": .bool(p.highRes),
     ]
     state.loras = p.loras.map { AgentLoRAUse(file: $0.file, weight: $0.weight) }
@@ -264,6 +265,19 @@ final class AppAgentHost: AgentHost {
         return (field, .int(sampler.rawValue))
       default: throw .invalid("Field 'sampler' takes a sampler name.")
       }
+    }
+    if field == .scheduler {
+      let scheduler: Scheduler? =
+        switch value {
+        case .int(let raw): Scheduler(rawValue: raw)
+        case .string(let name): Scheduler.named(name)
+        default: nil
+        }
+      guard let scheduler else {
+        let names = ["Own"] + Scheduler.allCases.compactMap(\.displayName)
+        throw .invalid("Field 'scheduler' takes a scheduler name. Valid: \(names.joined(separator: ", ")).")
+      }
+      return (field, .int(scheduler.rawValue))
     }
     switch value {
     case .string(let v): return (field, .text(v))

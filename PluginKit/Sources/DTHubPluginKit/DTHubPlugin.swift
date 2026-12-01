@@ -280,6 +280,8 @@ public struct DTHubContext: Decodable, Sendable {
   public var loraSettings: Bool?
   /// True when the server is the custom one DT Hub brings (the bundled program), false for any other; nil from an older app.
   public var customServer: Bool?
+  /// True when a pipeline step and a contribution can set `scheduler`; nil from an older app.
+  public var schedulerField: Bool?
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -288,6 +290,7 @@ public struct DTHubContext: Decodable, Sendable {
     lastResult = (try? container.decodeIfPresent(DTHubLastResult.self, forKey: .lastResult)) ?? nil
     loraSettings = (try? container.decodeIfPresent(Bool.self, forKey: .loraSettings)) ?? nil
     customServer = (try? container.decodeIfPresent(Bool.self, forKey: .customServer)) ?? nil
+    schedulerField = (try? container.decodeIfPresent(Bool.self, forKey: .schedulerField)) ?? nil
     model = try container.decodeIfPresent(String.self, forKey: .model)
     family = try container.decodeIfPresent(String.self, forKey: .family)
     tempFolder = try container.decode(String.self, forKey: .tempFolder)
@@ -308,6 +311,7 @@ public struct DTHubContext: Decodable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case model, family, tempFolder, startImage, moodboard, languageModels, parameters, prompt, negativePrompt, strength
     case promptGuide, loraCatalog, startImageWindow, startImageFramed, lastResult, loraSettings, customServer
+    case schedulerField
   }
 }
 
@@ -532,6 +536,8 @@ public enum DTHubValue: Decodable, Equatable, Sendable {
 /// tolerance: a missing field, or one of another type, is nil; nothing here ever throws away the rest of the context.
 public struct DTHubParameters: Decodable, Equatable, Sendable {
   public var width, height, steps, cfgZeroInitSteps, sampler, batchSize, batchCount: Int?
+  /// The number of the tab's scheduler (0: the sampler's own).
+  public var scheduler: Int?
   public var guidanceScale, shift: Double?
   public var cfgZeroStar, resolutionDependentShift, randomSeed: Bool?
   public var seed: UInt32?
@@ -548,6 +554,7 @@ public struct DTHubParameters: Decodable, Equatable, Sendable {
     steps = value(.steps)
     cfgZeroInitSteps = value(.cfgZeroInitSteps)
     sampler = value(.sampler)
+    scheduler = value(.scheduler)
     batchSize = value(.batchSize)
     batchCount = value(.batchCount)
     guidanceScale = value(.guidanceScale)
@@ -563,7 +570,7 @@ public struct DTHubParameters: Decodable, Equatable, Sendable {
 
   private enum CodingKeys: String, CodingKey {
     case width, height, steps, cfgZeroInitSteps, sampler, batchSize, batchCount, guidanceScale, shift, cfgZeroStar
-    case resolutionDependentShift, randomSeed, seed, loras, advanced, extra
+    case resolutionDependentShift, randomSeed, seed, loras, advanced, extra, scheduler
   }
 }
 

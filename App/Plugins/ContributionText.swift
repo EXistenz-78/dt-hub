@@ -17,6 +17,7 @@ enum ContributionText {
     case .cfgZeroStar: String(localized: "card.sampling.cfgZero")
     case .cfgZeroInitSteps: String(localized: "card.sampling.cfgZeroInitSteps")
     case .sampler: String(localized: "card.sampling.sampler")
+    case .scheduler: String(localized: "card.sampling.scheduler")
     case .shift: String(localized: "card.sampling.shift")
     case .resolutionDependentShift: String(localized: "card.sampling.resolutionShift")
     case .seed: String(localized: "card.seed.value")
@@ -30,7 +31,14 @@ enum ContributionText {
   static func value(_ value: FieldValue, for field: ContributionField) -> String {
     switch value {
     case .text(let text): text
-    case .int(let number): field == .sampler ? (Sampler(rawValue: number)?.displayName ?? "\(number)") : String(number)
+    case .int(let number):
+      switch field {
+      case .sampler: Sampler(rawValue: number)?.displayName ?? "\(number)"
+      case .scheduler:
+        number == Scheduler.samplerDefault.rawValue
+          ? String(localized: "card.sampling.schedulerOwn") : Scheduler(rawValue: number)?.displayName ?? "\(number)"
+      default: String(number)
+      }
     case .double(let number): number.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
     case .bool(let flag): String(localized: flag ? "contribution.on" : "contribution.off")
     }

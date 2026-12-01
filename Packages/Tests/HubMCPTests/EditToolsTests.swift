@@ -36,6 +36,13 @@ struct EditToolsTests {
     #expect(text(r).contains("steps"))
   }
 
+  @Test func setFieldsTakesTheScheduler() async {
+    let h = harness()
+    let r = await h.registry.call("set_fields", arguments: ["fields": .object(["scheduler": .string("Karras")])])
+    #expect(!r.isError)
+    #expect(h.host.appliedFields.first?["scheduler"] == .string("Karras"))
+  }
+
   @Test func setFieldsReportsFieldsAPluginHolds() async {
     let h = harness()
     h.host.unappliedKeys = ["steps"]

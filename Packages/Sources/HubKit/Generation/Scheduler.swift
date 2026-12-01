@@ -27,6 +27,14 @@ public enum Scheduler: Int, CaseIterable, Identifiable, Codable, Sendable {
     }
   }
 
+  /// The scheduler a name stands for, as plug-ins and agents write it: the ComfyUI name in any case, and "own" or
+  /// "default" for the sampler's own schedule.
+  public static func named(_ name: String) -> Scheduler? {
+    let wanted = name.lowercased()
+    if wanted == "own" || wanted == "default" { return .samplerDefault }
+    return allCases.first { $0.displayName?.lowercased() == wanted }
+  }
+
   /// The Substep samplers keep their own schedule: the server ignores a scheduler for them.
   public static func isUsed(by sampler: Sampler) -> Bool {
     sampler != .eulerASubstep && sampler != .dpmppSDESubstep

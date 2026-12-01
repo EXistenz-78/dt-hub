@@ -228,6 +228,8 @@ public struct PluginContext: Codable, Equatable, Sendable {
   /// True when the server is the custom one DT Hub brings (the seamless tiling needs it); false for any other (a remote
   /// server, the Draw Things app, another gRPC). Absent from an older app.
   public var customServer: Bool?
+  /// True: a pipeline step and a contribution can set `scheduler`. Absent from an older app.
+  public var schedulerField: Bool? = true
 
   public init(
     model: String?, family: String?, parameters: GenerationParameters, tempFolder: String, startImage: String? = nil,

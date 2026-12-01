@@ -9,7 +9,7 @@ enum EditTools {
   static let fieldTypes: [String: FieldType] = [
     "prompt": .string, "negativePrompt": .string, "width": .int, "height": .int, "steps": .int,
     "guidanceScale": .double, "shift": .double, "resolutionDependentShift": .bool, "cfgZeroStar": .bool,
-    "cfgZeroInitSteps": .int, "highRes": .bool, "seed": .int, "randomSeed": .bool, "sampler": .string, "batchSize": .int, "batchCount": .int,
+    "cfgZeroInitSteps": .int, "highRes": .bool, "seed": .int, "randomSeed": .bool, "sampler": .string, "scheduler": .string, "batchSize": .int, "batchCount": .int,
   ]
 
   static func convert(_ key: String, _ value: Value, as type: FieldType) throws -> AgentValue {

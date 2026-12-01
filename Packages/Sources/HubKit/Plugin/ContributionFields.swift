@@ -4,11 +4,11 @@ import Foundation
 /// `fields` object of the `contribute` message.
 public enum ContributionField: String, CaseIterable, Codable, Hashable, Sendable {
   case prompt, negativePrompt
-  case width, height, highRes, steps, guidanceScale, cfgZeroStar, cfgZeroInitSteps, sampler, shift, resolutionDependentShift
+  case width, height, highRes, steps, guidanceScale, cfgZeroStar, cfgZeroInitSteps, sampler, scheduler, shift, resolutionDependentShift
   case seed, randomSeed, batchSize, batchCount
 }
 
-/// What a field holds, as a plug-in sends it. The sampler is its raw value.
+/// What a field holds, as a plug-in sends it. The sampler and the scheduler are their raw values.
 public enum FieldValue: Equatable, Sendable {
   case text(String)
   case int(Int)
@@ -40,6 +40,7 @@ public struct GenerationFields: Equatable, Sendable {
     case .cfgZeroStar: .bool(parameters.cfgZeroStar)
     case .cfgZeroInitSteps: .int(parameters.cfgZeroInitSteps)
     case .sampler: .int(parameters.sampler.rawValue)
+    case .scheduler: .int(parameters.scheduler.rawValue)
     case .shift: .double(parameters.shift)
     case .resolutionDependentShift: .bool(parameters.resolutionDependentShift)
     case .seed: .int(Int(parameters.seed))
@@ -63,6 +64,7 @@ public struct GenerationFields: Equatable, Sendable {
     case (.cfgZeroStar, .bool(let flag)): parameters.cfgZeroStar = flag
     case (.cfgZeroInitSteps, .int(let number)): parameters.cfgZeroInitSteps = number
     case (.sampler, .int(let number)): if let sampler = Sampler(rawValue: number) { parameters.sampler = sampler }
+    case (.scheduler, .int(let number)): if let scheduler = Scheduler(rawValue: number) { parameters.scheduler = scheduler }
     case (.shift, .double(let number)): parameters.shift = number
     case (.resolutionDependentShift, .bool(let flag)): parameters.resolutionDependentShift = flag
     case (.seed, .int(let number)): parameters.seed = UInt32(clamping: max(number, 0))
@@ -124,6 +126,9 @@ public struct FieldOverlay: Equatable, Sendable {
       {
         return .int(sampler.rawValue)
       }
+    case .scheduler:
+      if let number = integer(raw), Scheduler(rawValue: number) != nil { return .int(number) }
+      if case .string(let name) = raw, let scheduler = Scheduler.named(name) { return .int(scheduler.rawValue) }
     }
     return nil
   }
