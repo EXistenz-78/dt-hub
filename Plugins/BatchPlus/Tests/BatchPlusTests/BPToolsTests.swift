@@ -159,6 +159,89 @@ struct BPToolsTests {
     #expect(answer.json["passes"] as? Int == 3)
   }
 
+  // MARK: LoRAs and schedulers of each pass
+
+  static let choicesContext = Data(
+    #"""
+    {"type":"context","tempFolder":"/t","model":"m.ckpt","family":"krea_2","schedulerField":true,"customServer":true,"parameters":{"steps":8,"seed":99,"sampler":0,"scheduler":1,"loras":[]},"loraCatalog":[{"file":"a.ckpt","name":"Alpha","family":"krea_2","trigger":"alpha style","weight":0.8,"maxWeight":1.2,"category":"style"},{"file":"b.ckpt","name":"Beta","trigger":"","weight":0.5},{"file":"z.ckpt","name":"Zed","family":"z_image","trigger":"","weight":1}]}
+    """#.utf8)
+
+  @Test func setBatchTakesSchedulersAndPassLoRAsAndStartSendsThem() async throws {
+    state.apply(context: Self.choicesContext)
+    state.session.mode = .prompts
+    let set = await call(
+      "set_batch",
+      ["passes": 3, "schedulers": "4, 0", "pass_loras": #"[{"pass":2,"file":"a.ckpt"},{"pass":2,"file":"b.ckpt","weight":-0.5}]"#])
+    #expect(!set.isError, Comment(rawValue: set.text))
+    #expect(state.session.mode == .parameters && state.session.schedulers == [4, 0])
+    #expect(state.session.passLoras == [[], [PassLoRA(file: "a.ckpt", weight: 0.8), PassLoRA(file: "b.ckpt", weight: -0.5)]])
+    let preview = try #require(set.json["preview"] as? [[String: Any]])
+    #expect((preview[1]["loras"] as? [[String: Any]])?.count == 2 && preview[0]["scheduler"] as? Double == 4)
+    #expect(await call("start_batch").startsRun)
+    let pipeline = try #require(sent.contributions.last?["pipeline"] as? [String: Any])
+    let steps = try #require(pipeline["steps"] as? [[String: Any]])
+    #expect(steps.map { ($0["fields"] as? [String: Any])?["scheduler"] as? Int } == [4, 0, 1])
+    #expect((steps[1]["loras"] as? [[String: Any]])?.first?["trigger"] as? String == "alpha style")
+  }
+
+  @Test func aWrongEntryChangesNothing() async {
+    state.apply(context: Self.choicesContext)
+    let before = state.session
+    let wrong: [[String: Any]] = [
+      ["pass_loras": "not json"],
+      ["pass_loras": [["pass": 1, "file": "a.ckpt"]]],
+      ["pass_loras": #"{"pass":1,"file":"a.ckpt"}"#],
+      ["pass_loras": #"[{"pass":0,"file":"a.ckpt"}]"#],
+      ["pass_loras": #"[{"pass":4,"file":"a.ckpt"}]"#],
+      ["pass_loras": #"[{"pass":1.5,"file":"a.ckpt"}]"#],
+      ["pass_loras": #"[{"pass":1,"file":"nope.ckpt"}]"#],
+      ["pass_loras": #"[{"pass":1,"file":"z.ckpt"}]"#],
+      ["pass_loras": #"[{"pass":1,"file":"a.ckpt"},{"pass":1,"file":"a.ckpt"}]"#],
+      ["pass_loras": #"[{"pass":1,"file":"a.ckpt","weight":2}]"#],
+      ["pass_loras": #"[{"pass":1,"file":"b.ckpt","weight":"x"}]"#],
+      ["schedulers": "99"],
+      ["schedulers": "1,1"],
+      ["schedulers": "1,2,3,4"],
+      ["schedulers": 4],
+    ]
+    for arguments in wrong {
+      var all = arguments
+      all["steps_increment"] = 2
+      #expect(await call("set_batch", all).isError, Comment(rawValue: "\(arguments)"))
+    }
+    #expect(state.session == before)
+    // An app that cannot set the scheduler.
+    state.apply(context: Self.context)
+    #expect(await call("set_batch", ["schedulers": "1"]).isError)
+    #expect(await call("set_batch", ["pass_loras": #"[{"pass":1,"file":"a.ckpt"}]"#]).isError)
+    #expect(state.session == before)
+  }
+
+  @Test func anEmptyListClearsAndResetClearsToo() async {
+    state.apply(context: Self.choicesContext)
+    _ = await call("set_batch", ["schedulers": "2", "pass_loras": #"[{"pass":1,"file":"a.ckpt"}]"#])
+    _ = await call("set_batch", ["schedulers": "", "pass_loras": "[]"])
+    #expect(state.session.schedulers.isEmpty && state.session.passLoras.isEmpty)
+    _ = await call("set_batch", ["schedulers": "2", "pass_loras": #"[{"pass":1,"file":"a.ckpt"}]"#])
+    _ = await call("set_batch", ["reset": true])
+    #expect(state.session.schedulers.isEmpty && state.session.passLoras.isEmpty)
+  }
+
+  @Test func theStatusListsWhatCanBeChosen() async {
+    state.apply(context: Self.choicesContext)
+    _ = await call("set_batch", ["schedulers": "4", "pass_loras": #"[{"pass":3,"file":"a.ckpt"}]"#])
+    let json = await call("get_status").json
+    #expect(json["schedulerSupported"] as? Bool == true)
+    #expect((json["schedulerNames"] as? [Any])?.count == SchedulerNames.names.count)
+    #expect((json["schedulers"] as? [[String: Any]])?.first?["name"] as? String == "Karras")
+    #expect((json["tab"] as? [String: Any])?["scheduler"] as? Int == 1)
+    let offered = json["availableLoras"] as? [[String: Any]]
+    #expect(offered?.map { $0["file"] as? String } == ["a.ckpt", "b.ckpt"])
+    #expect(offered?.first?["maxWeight"] as? Double == 1.2)
+    let chosen = json["passLoras"] as? [[String: Any]]
+    #expect(chosen?.count == 1 && chosen?.first?["pass"] as? Int == 3)
+  }
+
   // MARK: Starting
 
   @Test func startBatchSendsThePipelineAndAsksTheAppToRun() async throws {

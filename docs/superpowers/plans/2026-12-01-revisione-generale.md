@@ -54,8 +54,8 @@ sempre accesa), «Prepara Run», «Stop», Vista come switch.
 |---|---|---|
 | A | Modalità Compare (due immagini selezionate, slider centrale) | **fatto** il 1 dicembre |
 | B | Esplora: selezionare o nascondere le cartelle extra | **fatto** il 1 dicembre |
-| C | Batch Plus: menu LoRA per passaggio | serve il catalogo LoRA al plug-in, builder, sessione salvata, strumenti MCP |
-| D | Batch Plus: menu scheduler | lo scheduler non è nel protocollo dei plug-in (PluginKit + app + builder + MCP) |
+| C | Batch Plus: menu LoRA per passaggio | **fatto** il 1 dicembre |
+| D | Batch Plus: menu scheduler | **fatto** il 1 dicembre |
 | E | Tab modelli (VAE / text encoder senza custom.json) | per ultima, con brainstorming e piano dedicati |
 
 ## Verifica

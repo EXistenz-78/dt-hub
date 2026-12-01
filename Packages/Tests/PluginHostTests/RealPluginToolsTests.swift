@@ -97,6 +97,23 @@ struct RealPluginToolsTests {
     #expect(try #require(sent.last).passCount == 3)
     let refused = try await call(plugin, "set_batch", ["passes": 99])
     #expect(refused["isError"] as? Bool == true)
+
+    // The LoRAs and the scheduler of each pass, read by the app from the pipeline the bundle sends.
+    let choices = try JSONSerialization.data(withJSONObject: [
+      "type": "context", "model": "m.ckpt", "family": "krea_2", "schedulerField": true, "tempFolder": NSTemporaryDirectory(),
+      "parameters": ["steps": 8, "seed": 99, "scheduler": 0],
+      "loraCatalog": [["file": "a.ckpt", "name": "A", "family": "krea_2", "trigger": "word", "weight": 0.8]],
+    ])
+    _ = await plugin.send(choices)
+    let chosen = try await call(
+      plugin, "start_batch",
+      ["reset": true, "passes": 2, "schedulers": "4", "pass_loras": #"[{"pass":2,"file":"a.ckpt"}]"#])
+    #expect(chosen["isError"] == nil, Comment(rawValue: "\(chosen)"))
+    let pipelines = host.received.compactMap { PluginContribution(message: $0.message)?.pipeline }
+    let last = try #require(pipelines.last)
+    #expect(last.steps.map { $0.fields.values[.scheduler] } == [.int(4), .int(0)])
+    #expect(last.steps[0].loras.isEmpty)
+    #expect(last.steps[1].loras.map(\.file) == ["a.ckpt"] && last.steps[1].loras.first?.trigger == "word")
   }
 
   nonisolated static let characterSheetBundlePath = ProcessInfo.processInfo.environment["DTHUB_CS_BUNDLE"]

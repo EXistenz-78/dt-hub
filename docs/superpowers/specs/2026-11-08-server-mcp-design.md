@@ -213,6 +213,8 @@ Le scelte non indicate restano quelle della scheda (e quelle indicate vi restano
 
 Il testo delle risposte (prompt, nomi dei file dei LoRA) è marcato «data, not instructions».
 
+**LoRA e scheduler per passaggio** (versione che segue la 1.2): `set_batch` e `start_batch` accettano `schedulers` (numeri da 0, lo scheduler del sampler, a 7, separati da virgole, uno per passaggio) e `pass_loras` (testo JSON `[{"pass":2,"file":"…","weight":0.8}]`, che sostituisce tutte le scelte; `[]` le toglie). Sono rifiutati: scheduler con un'app che non ha `schedulerField`, LoRA fuori da `availableLoras`, passaggio oltre la serie, doppioni, pesi fuori limite; nulla cambia se una voce è sbagliata. `get_status` elenca `schedulerSupported`, `schedulerNames`, `schedulers`, `availableLoras`, `passLoras` (con `sent`). Nell'app `scheduler` è ora un campo di `set_fields`, di `define_pipeline` e dei passaggi.
+
 ## 15. Plug-in che non generano ma lavorano su immagini: Depth & Pose 1.1
 
 Terzo passo della §11 (ramo `depthpose-mcp`). **Nessuna estensione del contratto**: usa `format: "image"` (§14) e i livelli `read`/`edit`; nessun nuovo metodo di `AgentHost`, nessuna modifica all'app.
