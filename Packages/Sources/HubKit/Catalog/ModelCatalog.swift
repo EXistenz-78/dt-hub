@@ -1,3 +1,38 @@
+import Foundation
+
+/// The files a model is made of, and what its specification says about it for the user. Nil is "not said".
+public struct ModelDetails: Equatable, Sendable {
+  public let textEncoder: String?
+  public let autoencoder: String?
+  /// The other text encoders (CLIP, T5), without the model's own file.
+  public let extraEncoders: [String]
+  /// The side the model was made for, in pixels.
+  public let nativeSize: Int?
+  /// "kontext", "kontext_kv"… for a model that edits pictures.
+  public let modifier: String?
+  public let pageURL: URL?
+  /// Who made the model, or holds its rights.
+  public let author: String?
+  /// Markdown.
+  public let note: String?
+
+  public init(
+    textEncoder: String? = nil, autoencoder: String? = nil, extraEncoders: [String] = [], nativeSize: Int? = nil,
+    modifier: String? = nil, pageURL: URL? = nil, author: String? = nil, note: String? = nil
+  ) {
+    self.textEncoder = textEncoder
+    self.autoencoder = autoencoder
+    self.extraEncoders = extraEncoders
+    self.nativeSize = nativeSize
+    self.modifier = modifier
+    self.pageURL = pageURL
+    self.author = author
+    self.note = note
+  }
+
+  public static let unknown = ModelDetails()
+}
+
 /// A generative model installed on the Draw Things server.
 public struct CatalogModel: Identifiable, Equatable, Sendable {
   public var id: String { file }
@@ -13,11 +48,13 @@ public struct CatalogModel: Identifiable, Equatable, Sendable {
   public let source: ModelSource?
   /// Installed on the server but not in the cloud's list: a video model the cloud does not have yet (DT+).
   public let isLocalOnly: Bool
+  public let details: ModelDetails
 
   public init(
     file: String, name: String, family: String?, capabilities: ModelCapabilities = .unknown, isRemote: Bool = false,
-    source: ModelSource? = nil, isLocalOnly: Bool = false
+    source: ModelSource? = nil, isLocalOnly: Bool = false, details: ModelDetails = .unknown
   ) {
+    self.details = details
     self.isLocalOnly = isLocalOnly
     self.isRemote = isRemote
     self.source = source
@@ -31,7 +68,7 @@ public struct CatalogModel: Identifiable, Equatable, Sendable {
   public func with(source: ModelSource?, isRemote: Bool) -> CatalogModel {
     CatalogModel(
       file: file, name: name, family: family, capabilities: capabilities, isRemote: isRemote, source: source,
-      isLocalOnly: isLocalOnly)
+      isLocalOnly: isLocalOnly, details: details)
   }
 }
 
@@ -100,10 +137,14 @@ public struct ModelCatalog: Equatable, Sendable {
   public let upscalers: [String]
   public let faceRestorers: [String]
 
+  /// Every file the server listed.
+  public let files: [String]
+
   public init(
     models: [CatalogModel], loras: [CatalogLoRA], fileCount: Int,
-    upscalers: [String] = [], faceRestorers: [String] = []
+    upscalers: [String] = [], faceRestorers: [String] = [], files: [String] = []
   ) {
+    self.files = files
     self.models = models
     self.loras = loras
     self.fileCount = fileCount
@@ -115,6 +156,13 @@ public struct ModelCatalog: Equatable, Sendable {
 
   /// True when a reachable server lists no files at all: its model browsing is off.
   public var isModelBrowsingDisabled: Bool { fileCount == 0 }
+
+  /// The files the user can pick as another text encoder or VAE of a model: the server's `.ckpt` files that are not
+  /// a model, a LoRA, an upscaler or a face restorer. Nothing says they fit: the user chooses.
+  public var addableFiles: [String] {
+    let taken = Set(models.map(\.file) + loras.map(\.file) + upscalers + faceRestorers)
+    return files.filter { $0.hasSuffix(".ckpt") && !$0.contains("_lora_") && !taken.contains($0) }.sorted()
+  }
 
   public func model(forFile file: String) -> CatalogModel? {
     models.first { $0.file == file }

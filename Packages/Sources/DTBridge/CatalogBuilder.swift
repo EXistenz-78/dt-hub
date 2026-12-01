@@ -6,6 +6,7 @@ struct ModelSpecInfo: Equatable, Sendable {
   let name: String
   let family: String?
   var capabilities: ModelCapabilities = .unknown
+  var details: ModelDetails = .unknown
 }
 
 /// Turns what the server's echo reports into a `ModelCatalog` (spec §5).
@@ -25,7 +26,8 @@ enum CatalogBuilder {
       .filter { !loraFiles.contains($0) }
       .compactMap { file in
         modelSpecs[file].map {
-          CatalogModel(file: file, name: $0.name, family: $0.family, capabilities: $0.capabilities)
+          CatalogModel(
+            file: file, name: $0.name, family: $0.family, capabilities: $0.capabilities, details: $0.details)
         }
       }
     let others = files.filter { !loraFiles.contains($0) && modelSpecs[$0] == nil }
@@ -35,7 +37,7 @@ enum CatalogBuilder {
 
     return ModelCatalog(
       models: models, loras: loraEntries + unlistedLoRAs, fileCount: files.count,
-      upscalers: others.filter(isUpscaler).sorted(), faceRestorers: others.filter(isFaceRestorer).sorted())
+      upscalers: others.filter(isUpscaler).sorted(), faceRestorers: others.filter(isFaceRestorer).sorted(), files: files)
   }
 
   /// The catalog with the models of Draw Things' lists (Official, Community, Uncurated) that are not in the server's folder,
@@ -49,7 +51,7 @@ enum CatalogBuilder {
       let info = specInfo(json: json, file: file)
       return CatalogModel(
         file: file, name: info.name, family: info.family, capabilities: info.capabilities, isRemote: true,
-        source: sources[file])
+        source: sources[file], details: info.details)
     }
     guard !remote.isEmpty || !sources.isEmpty else { return catalog }
     // The installed models that are in a list say so too.
@@ -58,7 +60,7 @@ enum CatalogBuilder {
     }
     return ModelCatalog(
       models: local + remote, loras: catalog.loras, fileCount: catalog.fileCount, upscalers: catalog.upscalers,
-      faceRestorers: catalog.faceRestorers)
+      faceRestorers: catalog.faceRestorers, files: catalog.files)
   }
 
   /// The list a file comes from: Official, then Community, then Uncurated (the first one that has it).
@@ -91,7 +93,7 @@ enum CatalogBuilder {
       guard VideoFamilies.isEnabled(model.family) else { return nil }
       return CatalogModel(
         file: model.file, name: model.name, family: model.family, capabilities: model.capabilities, isRemote: false,
-        source: sources[model.file], isLocalOnly: true)
+        source: sources[model.file], isLocalOnly: true, details: model.details)
     }
     let localFiles = Set(local.models.map(\.file))
     let remote = specs.keys.sorted().filter {
@@ -101,7 +103,7 @@ enum CatalogBuilder {
       let info = specInfo(json: json, file: file)
       return CatalogModel(
         file: file, name: info.name, family: info.family, capabilities: info.capabilities, isRemote: true,
-        source: sources[file])
+        source: sources[file], details: info.details)
     }
 
     var known = Set(local.loras.map(\.file))
@@ -113,7 +115,7 @@ enum CatalogBuilder {
     }
     return ModelCatalog(
       models: localModels + remote, loras: loras, fileCount: local.fileCount, upscalers: local.upscalers,
-      faceRestorers: local.faceRestorers)
+      faceRestorers: local.faceRestorers, files: local.files)
   }
 
   /// The family of a cloud LoRA that `loras.json` does not list (old speed-ups of SD 1.5, SDXL, SD3, LTX, Wan), from
@@ -167,7 +169,30 @@ enum CatalogBuilder {
     let object = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] ?? [:]
     return ModelSpecInfo(
       name: object["name"] as? String ?? file, family: object["version"] as? String,
-      capabilities: capabilities(object))
+      capabilities: capabilities(object), details: details(object, file: file))
+  }
+
+  /// The files and the words about the model that the user is shown.
+  static func details(_ spec: [String: Any], file: String) -> ModelDetails {
+    func text(_ key: String) -> String? {
+      (spec[key] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
+    var extra: [String] = []
+    let others = [text("clip_encoder"), text("t5_encoder")].compactMap { $0 }
+      + (spec["additional_clip_encoders"] as? [String] ?? [])
+    for name in others where !name.isEmpty && name != file && !extra.contains(name) { extra.append(name) }
+    return ModelDetails(
+      textEncoder: text("text_encoder"), autoencoder: text("autoencoder"), extraEncoders: extra,
+      nativeSize: (spec["default_scale"] as? Int).map { $0 * 64 },
+      modifier: text("modifier").flatMap { $0 == "none" ? nil : $0 },
+      pageURL: text("hugging_face_link").flatMap(page), author: text("copyright"), note: text("note"))
+  }
+
+  /// A model's page: a full `https` address, or a Hugging Face repository ("owner/name").
+  private static func page(_ link: String) -> URL? {
+    guard !link.contains(where: \.isWhitespace) else { return nil }
+    if link.contains("://") { return link.hasPrefix("https://") ? URL(string: link) : nil }
+    return link.split(separator: "/").count == 2 ? URL(string: "https://huggingface.co/\(link)") : nil
   }
 
   /// What the spec says the model supports: guidance embed, TeaCache coefficients, its text
