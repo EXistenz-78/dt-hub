@@ -20,7 +20,8 @@ struct HeaderBar: View {
   private var selection: ModelSelection { connection.selection }
   private var selectedModel: CatalogModel? { selection.selectedModel(in: monitor.catalog) }
 
-  private var runBlocker: RunBlocker? { connection.runBlocker }
+  /// The connection's reason first, then the Control tab's (Kandinsky ImageSR without a start image).
+  private var runBlocker: RunBlocker? { connection.runBlocker ?? generation.inputBlocker() }
 
   var body: some View {
     HStack(spacing: DS.controlGap) {
@@ -359,6 +360,7 @@ struct HeaderBar: View {
     case .noModelSelected: String(localized: "run.blocked.noModel")
     case .modelBrowsingDisabled: connection.noModelsText
     case .modelNotOnServer: String(localized: "run.blocked.modelMissing")
+    case .needsStartImage: String(localized: "run.blocked.needsStartImage")
     case nil: String(localized: "header.run.help")
     }
   }

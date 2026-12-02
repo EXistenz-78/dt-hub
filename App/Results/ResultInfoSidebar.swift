@@ -79,6 +79,8 @@ struct ResultInfoSidebar: View {
     case .lora: Text("results.info.field.lora")
     case .imageStrength: Text("results.info.field.imageStrength")
     case .resampling: Text("results.info.field.resampling")
+    case .scaleFactor: Text("results.info.field.scaleFactor")
+    case .timestep: Text("results.info.field.timestep")
     case .moodboard: Text("results.info.field.moodboard")
     case .mask: Text("results.info.field.mask")
     case .time: Text("results.info.field.time")

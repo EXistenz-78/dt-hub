@@ -262,6 +262,7 @@ public struct DrawThingsConfigurationCodec: ConfigurationCodec {
     a.compressionQuality = d(c.compressionArtifactsQuality)
     // DT Hub's own: Draw Things' configuration has no such field, so it stays as it was.
     a.resampling = base.advanced.resampling
+    a.creativity = base.advanced.creativity
     p.advanced = a
     // A still image's configuration keeps the library's 14 frames: that is no clip, so the video block stays.
     if c.numFrames != DrawThingsConfiguration().numFrames || base.video.numFrames > 1 {

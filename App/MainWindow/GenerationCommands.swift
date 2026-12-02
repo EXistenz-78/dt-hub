@@ -14,7 +14,7 @@ struct GenerationCommands: View {
       Text("header.run")
     }
     .keyboardShortcut(.return, modifiers: .command)
-    .disabled(!generation.canRun())
+    .disabled(!generation.canRun() || generation.inputBlocker() != nil)
 
     Button {
       generation.stop()

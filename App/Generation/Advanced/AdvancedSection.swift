@@ -97,6 +97,7 @@ extension AdvancedField {
     case .hiresFix: String(localized: "advanced.field.hiresFix")
     case .upscaler: String(localized: "advanced.field.upscaler")
     case .faceRestoration: String(localized: "advanced.field.faceRestoration")
+    case .creativity: String(localized: "advanced.field.creativity")
     case .guidanceEmbed: String(localized: "advanced.field.guidanceEmbed")
     case .sharpness: String(localized: "advanced.field.sharpness")
     case .stochasticSamplingGamma: String(localized: "advanced.field.stochasticSamplingGamma")

@@ -428,6 +428,20 @@ final class GenerationController {
     return true
   }
 
+  /// Why the Control tab's inputs keep RUN from starting with the header's model, or nil: Kandinsky ImageSR without a
+  /// start image. A held pipeline is not checked here (its passes may make their own start image): each pass is.
+  func inputBlocker() -> RunBlocker? {
+    guard contributions?.pipeline == nil else { return nil }
+    return RunAvailability.inputBlocker(family: family(), hasStartImage: control.inputs.image != nil)
+  }
+
+  /// Fails the RUN with the reason when a job of `family` would have no start image to work on; nothing is sent.
+  private func refusesMissingStartImage(family: String?, hasStartImage: Bool) -> Bool {
+    guard RunAvailability.inputBlocker(family: family, hasStartImage: hasStartImage) != nil else { return false }
+    session.fail(with: .generationFailed(String(localized: "run.blocked.needsStartImage")))
+    return true
+  }
+
   /// True when the server, the model and the session allow a RUN.
   func canRun() -> Bool {
     !session.isRunning && !isPreparing && projectFolder != nil && connection.monitor.backend != nil
@@ -440,6 +454,9 @@ final class GenerationController {
   @discardableResult
   func run() -> Bool {
     guard canRun() else { return false }
+    if contributions?.pipeline == nil, refusesMissingStartImage(family: family(), hasStartImage: control.inputs.image != nil) {
+      return true
+    }
     // A pipeline reads the presets it names now, once; if one is missing or is not a preset, nothing starts.
     var passes: PluginPipeline?
     var loadedPresets: [String: Preset] = [:]
@@ -612,6 +629,7 @@ final class GenerationController {
     }
     // Video models have no inpainting: a mask never reaches them.
     if VideoFamilies.isEnabled(family) { inputs.mask = nil; inputs.enableInpainting = false }
+    if refusesMissingStartImage(family: family, hasStartImage: inputs.image != nil) { return nil }
     guard !Task.isCancelled, let backend = connection.monitor.backend, let model = file,
       RunAvailability.blocker(
         connection: connection.monitor.status, selectedModel: model, catalog: connection.monitor.catalog) == nil
@@ -629,6 +647,14 @@ final class GenerationController {
             family: family),
           hasMargins: control.hasMargins(canvasWidth: used.parameters.width, canvasHeight: used.parameters.height),
           step: pass.strength)
+    // The part of the start image the canvas enlarges (Kandinsky ImageSR's scale factor): the Control tab's framing, the
+    // previous pass's whole picture, or unknown (×1) for a pass the plug-in handed over.
+    let startImageWindow: PluginImageWindow? =
+      intermediate != nil
+      ? nil
+      : replacesStart
+        ? previous.map { PluginImageWindow(x: 0, y: 0, width: Double($0.width), height: Double($0.height)) }
+        : control.startImageWindow(canvasWidth: used.parameters.width, canvasHeight: used.parameters.height)
     let batches = JobComposer.batches(
       prompt: used.prompt, negativePrompt: used.negativePrompt, model: model, family: family,
       parameters: used.parameters, catalog: connection.monitor.catalog, imageStrength: strength,
@@ -639,7 +665,7 @@ final class GenerationController {
       // Only when the start image is the Control tab's, framed to the canvas (not a previous pass's output).
       startImageResampling: intermediate == nil && !replacesStart
         ? startImageResampling(hasStartImage: inputs.image != nil, parameters: used.parameters, model: passModel) : nil,
-      modelSwap: swapForRun(model))
+      modelSwap: swapForRun(model), startImageWindow: startImageWindow)
     let before = session.results.first?.id
     session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor, intermediate: intermediate)
     await session.waitUntilFinished()
@@ -778,6 +804,7 @@ final class GenerationController {
         connection: connection.monitor.status, selectedModel: model, catalog: connection.monitor.catalog) == nil
     else { return }
     if refusesSeedVR2Size(family: family(), width: parameters.width, height: parameters.height) { return }
+    if refusesMissingStartImage(family: family(), hasStartImage: inputs.image != nil) { return }
     let batches = JobComposer.batches(
       prompt: prompt, negativePrompt: negativePrompt, model: model, family: family(),
       parameters: parameters, catalog: connection.monitor.catalog,
@@ -788,7 +815,8 @@ final class GenerationController {
       maskSettings: inputs.mask == nil ? nil : control.inputs.maskSettings,
       startImageResampling: startImageResampling(
         hasStartImage: inputs.image != nil, parameters: parameters, model: selectedModel()),
-      modelSwap: swapForRun(model))
+      modelSwap: swapForRun(model),
+      startImageWindow: control.startImageWindow(canvasWidth: parameters.width, canvasHeight: parameters.height))
     if parameters.randomSeed, let first = batches.first { parameters.seed = first.parameters.seed }
     session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor)
   }

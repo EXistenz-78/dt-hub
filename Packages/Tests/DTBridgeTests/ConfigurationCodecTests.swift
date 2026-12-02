@@ -259,3 +259,17 @@ struct ConfigurationCodecResamplingTests {
     #expect(result.parameters.advanced.resampling == .bSpline)
   }
 }
+
+struct ConfigurationCodecCreativityTests {
+  /// Kandinsky ImageSR's Creativity is DT Hub's own: applying JSON keeps it, and it is never written as a key.
+  @Test func creativityIsKeptAndNeverExported() throws {
+    var parameters = GenerationParameters()
+    parameters.advanced.creativity = 7
+    let state = ConfigurationState(model: "kandinsky_sr_2.0_q8p.ckpt", parameters: parameters)
+    let codec = DrawThingsConfigurationCodec()
+    let result = try codec.apply(json: #"{"steps": 1}"#, to: state)
+    #expect(result.parameters.advanced.creativity == 7)
+    #expect(!codec.exportJSON(state).contains("creativity"))
+    #expect(result.parameters.extra["creativity"] == nil)
+  }
+}

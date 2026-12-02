@@ -73,6 +73,9 @@ public struct AdvancedParameters: Equatable, Codable, Sendable {
   public var compressionQuality = 43.1
   /// How the start image is scaled to the canvas; nil = automatic (per family). DT Hub's own: not sent to Draw Things.
   public var resampling: Resampling?
+  // Kandinsky ImageSR 2.0. DT Hub's own: turned into the job's strength (`KandinskySR.timestep`), not sent as a key.
+  /// How much the model may reinvent detail, 0…8 (`creativityRange`); 4 is the model's default.
+  public var creativity = 4
 
   public init() {}
 
@@ -94,6 +97,8 @@ public struct AdvancedParameters: Equatable, Codable, Sendable {
   public static let qualityRange = 0.0...100.0
   /// 0 = the upscaler's own factor.
   public static let upscalerFactors = [0, 2, 4]
+  /// Kandinsky ImageSR's Creativity: an index into its table of noise levels.
+  public static let creativityRange = 0...8
 
   /// An SDXL conditioning size as typed: 0 (or anything that rounds to it) = automatic,
   /// otherwise the nearest multiple of 64 up to 8192.
@@ -143,6 +148,7 @@ public struct AdvancedParameters: Equatable, Codable, Sendable {
     copy.teaCacheThreshold = clamp(teaCacheThreshold, Self.unitRange)
     copy.teaCacheMaxSkipSteps = clamp(teaCacheMaxSkipSteps, Self.teaCacheSkipRange)
     copy.compressionQuality = clamp(compressionQuality, Self.qualityRange)
+    copy.creativity = clamp(creativity, Self.creativityRange)
     return copy
   }
 
@@ -201,6 +207,7 @@ public struct AdvancedParameters: Equatable, Codable, Sendable {
     colorCalibration = value(.colorCalibration, d.colorCalibration)
     compressionArtifacts = value(.compressionArtifacts, d.compressionArtifacts)
     compressionQuality = value(.compressionQuality, d.compressionQuality)
+    creativity = value(.creativity, d.creativity)
     // An unknown name (a later version's) is automatic, not an error.
     resampling = (try? container.decodeIfPresent(String.self, forKey: .resampling))?.flatMap(Resampling.init(rawValue:))
   }

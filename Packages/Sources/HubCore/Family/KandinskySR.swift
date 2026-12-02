@@ -6,10 +6,10 @@ import HubKit
 public enum KandinskySR {
   /// The DT Hub family (the engine's `version`).
   public static let family = "kandinsky_sr"
-  /// The default Creativity (index 4 of each table).
-  public static let defaultCreativity = 4
+  /// The default Creativity (index 4 of each table); the Advanced field's own default.
+  public static let defaultCreativity = AdvancedParameters.default.creativity
   /// Creativity runs from 0 to this value.
-  public static let maxCreativity = 8
+  public static let maxCreativity = AdvancedParameters.creativityRange.upperBound
 
   /// The scale factors that have their own table.
   public enum Factor: Int, CaseIterable, Sendable {
@@ -50,5 +50,14 @@ public enum KandinskySR {
     guard let window else { return .x1 }
     return factor(
       sourceWidth: window.width, sourceHeight: window.height, targetWidth: targetWidth, targetHeight: targetHeight)
+  }
+
+  /// The `t` a RUN sends as the start image's strength, and the factor it comes from: the Creativity looked up in the
+  /// table of the factor between the framed part of the start image (`window`, nil when unknown: ×1) and the canvas.
+  public static func strength(
+    creativity: Int, window: PluginImageWindow?, targetWidth: Int, targetHeight: Int
+  ) -> (t: Double, factor: Factor) {
+    let scale = factor(window: window, targetWidth: targetWidth, targetHeight: targetHeight)
+    return (timestep(creativity: creativity, factor: scale), scale)
   }
 }

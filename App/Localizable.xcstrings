@@ -256,6 +256,40 @@
         }
       }
     },
+    "advanced.field.creativity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creativity"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creatività"
+          }
+        }
+      }
+    },
+    "advanced.field.creativity.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How much the model may reinvent detail: low keeps the original, high adds more detail."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quanto il modello può reinventare i dettagli: basso conserva l'originale, alto aggiunge più dettaglio."
+          }
+        }
+      }
+    },
     "advanced.field.faceRestoration": {
       "extractionState": "manual",
       "localizations": {
@@ -8688,6 +8722,23 @@
         }
       }
     },
+    "run.blocked.needsStartImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kandinsky ImageSR enlarges a picture: put a start image in the Control tab."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kandinsky ImageSR ingrandisce un'immagine: metti un'immagine di partenza nella tab Control."
+          }
+        }
+      }
+    },
     "run.blocked.noModel": {
       "extractionState": "manual",
       "localizations": {
@@ -14192,6 +14243,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Come l’immagine di partenza viene portata alla dimensione del canvas. Automatico segue la famiglia del modello: Catmull-Rom per SeedVR2, Core Graphics per gli altri, salvo un altro salvato con l’icona."
+          }
+        }
+      }
+    },
+    "results.info.field.scaleFactor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scale factor"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fattore di scala"
+          }
+        }
+      }
+    },
+    "results.info.field.timestep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noise level (t)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livello di rumore (t)"
           }
         }
       }

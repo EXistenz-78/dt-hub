@@ -4,13 +4,15 @@ import HubKit
 /// model's family does not use are left out, and so are LoRAs that are not usable. Advanced
 /// fields the model does not use go back to their defaults; a refiner, upscaler or face
 /// restorer the server does not list is left out; a Hires fix without a start size starts
-/// from the model's native size, and is dropped when that is not smaller than the image.
+/// from the model's native size, and is dropped when that is not smaller than the image. For Kandinsky ImageSR the
+/// start image's strength is the `t` of its Creativity at the scale factor `startImageWindow` gives (`KandinskySR`).
 public enum JobComposer {
   public static func batches(
     prompt: String, negativePrompt: String, model: String, family: String?,
     parameters: GenerationParameters, catalog: ModelCatalog, imageStrength: Double? = nil,
     moodboardCount: Int = 0, maskSettings: MaskSettings? = nil, seamlessTile: SeamlessTile? = nil,
     startImageResampling: Resampling? = nil, modelSwap: ModelSwap? = nil,
+    startImageWindow: PluginImageWindow? = nil,
     randomSeed draw: () -> UInt32 = { UInt32.random(in: .min ... .max) }
   ) -> [GenerationJob] {
     let traits = FamilyTraits.of(family)
@@ -40,12 +42,23 @@ public enum JobComposer {
     let editFiles = Set(catalog.loras.filter { $0.category == "edit" }.map(\.file))
     let editLoRAs = sent.loras.map(\.file).filter { editFiles.contains($0) }
     let negative = traits.usesNegativePrompt ? negativePrompt : ""
+    // Kandinsky ImageSR reads only its baked noise levels: the strength is the Creativity's `t`, never the tab's.
+    var strength = imageStrength
+    var scaleFactor: Int?
+    if family == KandinskySR.family, imageStrength != nil {
+      let baked = KandinskySR.strength(
+        creativity: sent.advanced.creativity, window: startImageWindow, targetWidth: sent.width,
+        targetHeight: sent.height)
+      strength = baked.t
+      scaleFactor = baked.factor.rawValue
+    }
     return sent.batchesForRun(randomSeed: draw).map {
       GenerationJob(
-        prompt: prompt, negativePrompt: negative, model: model, parameters: $0, imageStrength: imageStrength,
+        prompt: prompt, negativePrompt: negative, model: model, parameters: $0, imageStrength: strength,
         moodboardCount: moodboardCount, maskSettings: maskSettings, videoFPS: videoInfo?.framesPerSecond,
         editLoRAFiles: editLoRAs.isEmpty ? nil : editLoRAs, seamlessTile: seamlessTile,
-        startImageResampling: startImageResampling, modelSwap: modelSwap.flatMap { $0.isEmpty ? nil : $0 })
+        startImageResampling: startImageResampling, modelSwap: modelSwap.flatMap { $0.isEmpty ? nil : $0 },
+        scaleFactor: scaleFactor)
     }
   }
 

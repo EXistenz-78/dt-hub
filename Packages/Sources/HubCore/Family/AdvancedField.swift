@@ -17,6 +17,8 @@ public enum AdvancedField: String, CaseIterable, Identifiable, Sendable {
   case hiresFix
   case upscaler
   case faceRestoration
+  /// Kandinsky ImageSR's Creativity (DT Hub's own: it becomes the job's strength).
+  case creativity
   case guidanceEmbed
   case sharpness
   case stochasticSamplingGamma
@@ -39,7 +41,7 @@ public enum AdvancedField: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .refiner: .refiner
     case .hiresFix: .hiresFix
-    case .upscaler, .faceRestoration: .upscale
+    case .upscaler, .faceRestoration, .creativity: .upscale
     case .guidanceEmbed, .sharpness, .stochasticSamplingGamma: .guidance
     case .clipSkip, .t5TextEncoder, .separateClipL, .separateOpenClipG, .separateT5, .zeroNegativePrompt: .textEncoder
     case .sdxlConditioning: .sdxl
@@ -75,6 +77,9 @@ public enum AdvancedField: String, CaseIterable, Identifiable, Sendable {
     case .sdxlConditioning:
       guard let family else { return true }
       return Self.sdxlFamilies.contains(family)
+    case .creativity:
+      guard let family else { return true }
+      return family == KandinskySR.family
     // The H3 specs do not list TeaCache coefficients, but the video family uses it all the same.
     case .teaCache: return capabilities.teaCache || VideoFamilies.info(for: family)?.usesAccelerators == true
     }
@@ -116,6 +121,8 @@ extension AdvancedParameters {
       upscalerScaleFactor = d.upscalerScaleFactor
     case .faceRestoration:
       faceRestoration = d.faceRestoration
+    case .creativity:
+      creativity = d.creativity
     case .guidanceEmbed:
       guidanceEmbed = d.guidanceEmbed
       speedUpWithGuidanceEmbed = d.speedUpWithGuidanceEmbed

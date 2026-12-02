@@ -8,6 +8,8 @@ public enum RunBlocker: Equatable, Sendable {
   case modelBrowsingDisabled
   /// The selected model is not installed on the connected server.
   case modelNotOnServer
+  /// The chosen model only works on a start image (Kandinsky ImageSR) and the Control tab has none.
+  case needsStartImage
 }
 
 public enum RunAvailability {
@@ -21,5 +23,11 @@ public enum RunAvailability {
     guard let selectedModel, !selectedModel.isEmpty else { return .noModelSelected }
     guard catalog.model(forFile: selectedModel) != nil else { return .modelNotOnServer }
     return nil
+  }
+
+  /// The reason the Control tab's inputs keep RUN from starting with this family, or nil. Kandinsky ImageSR enlarges a
+  /// start image: without one there is nothing to send (spec 2026-12-02, plan Review Focus 3).
+  public static func inputBlocker(family: String?, hasStartImage: Bool) -> RunBlocker? {
+    family == KandinskySR.family && !hasStartImage ? .needsStartImage : nil
   }
 }

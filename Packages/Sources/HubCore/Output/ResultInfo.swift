@@ -9,6 +9,8 @@ public struct ResultInfo: Equatable, Sendable {
     case model, textEncoder, vae, size, seed, steps, guidance, sampler, shift, cfgZero
     case lora
     case imageStrength, resampling, moodboard, mask
+    /// Kandinsky ImageSR: the scale factor and the `t` it sent (in place of the strength).
+    case scaleFactor, timestep
     case advanced(key: String), extra(key: String)
     case time, date, fileName, folder, notSaved
     case frames, duration, videoSize, partial
@@ -77,7 +79,16 @@ public struct ResultInfo: Equatable, Sendable {
     }
 
     var input: [Row] = []
-    if let strength = job.imageStrength { input.append(Row(field: .imageStrength, value: number(strength))) }
+    if let factor = job.scaleFactor {
+      // Kandinsky ImageSR: the strength is the baked `t`, shown in full (0.1885, 0.005).
+      input.append(Row(field: .scaleFactor, value: "×\(factor)"))
+      if let t = job.imageStrength {
+        let text = t.formatted(.number.precision(.fractionLength(0...4)).grouping(.never).locale(locale))
+        input.append(Row(field: .timestep, value: text))
+      }
+    } else if let strength = job.imageStrength {
+      input.append(Row(field: .imageStrength, value: number(strength)))
+    }
     if let resampling = job.startImageResampling { input.append(Row(field: .resampling, value: resampling.displayName)) }
     if job.moodboardCount > 0 { input.append(Row(field: .moodboard, value: integer(job.moodboardCount))) }
     if let mask = job.maskSettings {

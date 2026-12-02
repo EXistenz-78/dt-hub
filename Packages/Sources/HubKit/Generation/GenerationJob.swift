@@ -29,13 +29,18 @@ public struct GenerationJob: Equatable, Codable, Sendable {
   /// Another text encoder or VAE than the model's own; nil for the originals. The key is left out of the saved job then.
   public var modelSwap: ModelSwap?
 
+  /// Kandinsky ImageSR: the scale factor (1, 2 or 4) whose table turned the Creativity into `imageStrength` (its `t`).
+  /// Nil for every other job; the key is left out of the saved job then. Only to tell the user.
+  public var scaleFactor: Int?
+
   public init(
     prompt: String, negativePrompt: String = "", model: String, parameters: GenerationParameters,
     imageStrength: Double? = nil, moodboardCount: Int = 0, maskSettings: MaskSettings? = nil,
     videoFPS: Double? = nil, editLoRAFiles: [String]? = nil, seamlessTile: SeamlessTile? = nil,
-    startImageResampling: Resampling? = nil, modelSwap: ModelSwap? = nil
+    startImageResampling: Resampling? = nil, modelSwap: ModelSwap? = nil, scaleFactor: Int? = nil
   ) {
     self.modelSwap = modelSwap
+    self.scaleFactor = scaleFactor
     self.prompt = prompt
     self.negativePrompt = negativePrompt
     self.model = model
@@ -57,7 +62,7 @@ public struct GenerationJob: Equatable, Codable, Sendable {
     return GenerationJob(
       prompt: prompt, negativePrompt: negativePrompt, model: model, parameters: parameters, imageStrength: imageStrength,
       moodboardCount: moodboardCount, maskSettings: maskSettings, videoFPS: videoFPS,
-      startImageResampling: startImageResampling, modelSwap: modelSwap)
+      startImageResampling: startImageResampling, modelSwap: modelSwap, scaleFactor: scaleFactor)
   }
 
   public var isVideo: Bool { videoFPS != nil }
@@ -86,6 +91,7 @@ public struct GenerationJob: Equatable, Codable, Sendable {
     videoFPS = try? container.decodeIfPresent(Double.self, forKey: .videoFPS)
     seamlessTile = try? container.decodeIfPresent(SeamlessTile.self, forKey: .seamlessTile)
     modelSwap = try? container.decodeIfPresent(ModelSwap.self, forKey: .modelSwap)
+    scaleFactor = try? container.decodeIfPresent(Int.self, forKey: .scaleFactor)
     // A name a later version adds is left out, not an error.
     startImageResampling = (try? container.decodeIfPresent(String.self, forKey: .startImageResampling))?
       .flatMap(Resampling.init(rawValue:))

@@ -101,6 +101,25 @@ struct AdvancedCardView: View {
   // MARK: Upscaler and face restoration
 
   @ViewBuilder private var upscaleRows: some View {
+    // Kandinsky ImageSR: one step from 0 to 8; the scale factor that picks the noise levels is automatic.
+    if shows(.creativity) {
+      CardRow(label: String(localized: "advanced.field.creativity")) {
+        Slider(
+          value: Binding(
+            get: { Double(advanced.wrappedValue.creativity) },
+            set: { advanced.wrappedValue.creativity = Int($0.rounded()) }),
+          in: Double(AdvancedParameters.creativityRange.lowerBound)...Double(AdvancedParameters.creativityRange.upperBound),
+          step: 1
+        )
+        .frame(minWidth: 120)
+        .accessibilityLabel(String(localized: "advanced.field.creativity"))
+      } control: {
+        IntField(
+          label: String(localized: "advanced.field.creativity"), value: advanced.creativity,
+          range: AdvancedParameters.creativityRange)
+      }
+      .help(String(localized: "advanced.field.creativity.help"))
+    }
     CardRow(label: String(localized: "advanced.field.upscaler")) {
       FilePicker(
         label: String(localized: "advanced.field.upscaler"), selection: advanced.upscaler,

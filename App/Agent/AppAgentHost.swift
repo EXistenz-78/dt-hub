@@ -560,6 +560,9 @@ final class AppAgentHost: AgentHost {
     if !generation.canRun() {
       throw .unavailable(connection.runBlocker.map { "\($0)" } ?? "DT Hub cannot run now (no project open, or no Draw Things server).")
     }
+    if generation.inputBlocker() == .needsStartImage {
+      throw .unavailable("Kandinsky ImageSR enlarges a start image and there is none: set one with set_start_image first.")
+    }
   }
 
   func startRun() throws(AgentError) {
