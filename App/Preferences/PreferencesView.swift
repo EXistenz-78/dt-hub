@@ -24,7 +24,7 @@ struct PreferencesView: View {
         OutputPreferencesView(controller: generation, projects: projects)
       }
       Tab("prefs.tab.plugins", systemImage: "puzzlepiece.extension") {
-        PluginsPreferencesView(plugins: plugins)
+        PluginsPreferencesView(plugins: plugins, updates: updates)
       }
       Tab("prefs.tab.remote", systemImage: "network") {
         RemoteControlPreferencesView()
