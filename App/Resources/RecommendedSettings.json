@@ -62,6 +62,12 @@
       "shift": 1,
       "steps": 48
     },
+    "kandinsky_sr": {
+      "guidanceScale": 1,
+      "resolutionDependentShift": false,
+      "sampler": 16,
+      "steps": 1
+    },
     "krea_2": {
       "guidanceScale": 1,
       "resolutionDependentShift": false,

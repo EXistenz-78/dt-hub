@@ -12,6 +12,8 @@ number), shift and resolutionDependentShift (left out when the list does not say
 "with Lightning" variants) are not the model's base values and are left out. The key is the model's file name
 without the quantization ("flux_2_klein_9b_f16.ckpt" and "flux_2_klein_9b_q6p.ckpt" are "flux_2_klein_9b"); an entry
 that names its family (`version`) is also the fallback for that family.
+
+Families Draw Things' list does not have are added by hand (HAND_ADDED_FAMILIES); the list wins if it names one.
 """
 import json
 import os
@@ -21,6 +23,10 @@ import sys
 DEFAULT_SOURCE = os.path.expanduser("~/Library/Containers/com.liuliu.draw-things/Data/Library/Caches/net/configs.json")
 DEFAULT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "App", "Resources", "RecommendedSettings.json")
 QUANTIZATION = re.compile(r"_(f16|f32|bf16|q\d+p|i8x|svd)$")
+HAND_ADDED_FAMILIES = {
+    # Kandinsky ImageSR 2.0: one-step super-resolution, no shift.
+    "kandinsky_sr": {"steps": 1, "guidanceScale": 1, "sampler": 16, "resolutionDependentShift": False},
+}
 
 
 def model_key(file_name):
@@ -61,6 +67,8 @@ def convert(entries):
         family = entry.get("version")
         if isinstance(family, str) and family:
             families.setdefault(family, found)
+    for family, found in HAND_ADDED_FAMILIES.items():
+        families.setdefault(family, dict(found))
     return {"models": dict(sorted(models.items())), "families": dict(sorted(families.items()))}
 
 

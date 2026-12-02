@@ -96,6 +96,16 @@ struct RecommendedSettingsTests {
     #expect(shipped.values(forFile: "juggernaut_reborn_q6p_q8p.ckpt", family: "v1")?.guidanceScale == 5)
     #expect(shipped.values(forFile: "some_sdxl_finetune.ckpt", family: "sdxl_base_v0.9") != nil)
   }
+
+  /// Kandinsky ImageSR 2.0 is a one-step model Draw Things' list does not have: added by hand.
+  @Test func theShippedTableHasTheKandinskySRFamily() throws {
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let data = try Data(contentsOf: root.appendingPathComponent("App/Resources/RecommendedSettings.json"))
+    let values = RecommendedSettings(data: data).values(forFile: "some_kandinsky_sr.ckpt", family: "kandinsky_sr")
+    #expect(
+      values == RecommendedValues(steps: 1, guidanceScale: 1, sampler: .ddimTrailing, resolutionDependentShift: false))
+  }
 }
 
 struct RecommendedSettingsResamplingTests {
