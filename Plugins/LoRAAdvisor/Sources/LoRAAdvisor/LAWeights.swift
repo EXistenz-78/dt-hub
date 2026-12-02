@@ -13,7 +13,7 @@ enum LAWeights {
   static let range = LAAdvice.weightRange
   static let defaultBase = 1.0
 
-  /// What the app keeps for the three values as typed (the same rules as there): all within -4…4, a Min above the Max
+  /// What the app keeps for the three values as typed (the same rules as there): all within -9…9, a Min above the Max
   /// brought down to it, and the Base between the two.
   static func normalised(min: Double?, base: Double?, max: Double?) -> Values {
     func clean(_ value: Double?) -> Double? {

@@ -16,7 +16,7 @@ enum LAAdvice {
   }
 
   /// The weights the LoRA card takes.
-  static let weightRange: ClosedRange<Double> = -4...4
+  static let weightRange: ClosedRange<Double> = -9...9
   static let most = 3
   static let notesInPrompt = 300
 

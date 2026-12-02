@@ -41,7 +41,7 @@ enum LATools {
     DTHubTool(
       name: "set_weight_limits",
       description:
-        "Sets the lowest, default and highest weight the user wants for a LoRA (between -4 and 4; the ones you leave out stay as they are).",
+        "Sets the lowest, default and highest weight the user wants for a LoRA (between -9 and 9; the ones you leave out stay as they are).",
       level: .edit,
       parameters: [
         DTHubToolParameter(name: "file", description: "The LoRA's file.", required: true),

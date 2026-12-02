@@ -1,4 +1,5 @@
 import Foundation
+import HubKit
 import MCP
 
 /// The tools that change the Generation tab (spec §4): listed from the "Modify the tab" mode up.
@@ -55,7 +56,7 @@ enum EditTools {
       },
       ToolSpec(
         name: "add_lora", description: "Adds a LoRA to the tab (or sets the weight of one already there).",
-        schema: ToolSpec.schema([("file", "string", "The LoRA file from list_loras."), ("weight", "number", "-4 to 4, default 1.")], required: ["file"]),
+        schema: ToolSpec.schema([("file", "string", "The LoRA file from list_loras."), ("weight", "number", "-9 to 9, default 1.")], required: ["file"]),
         level: .edit
       ) { ctx, args in
         let file = try args.requiredString("file")
@@ -65,7 +66,7 @@ enum EditTools {
       },
       ToolSpec(
         name: "set_lora_weight", description: "Changes the weight of a LoRA already on the tab.",
-        schema: ToolSpec.schema([("file", "string", "The LoRA file."), ("weight", "number", "-4 to 4.")], required: ["file", "weight"]),
+        schema: ToolSpec.schema([("file", "string", "The LoRA file."), ("weight", "number", "-9 to 9.")], required: ["file", "weight"]),
         level: .edit
       ) { ctx, args in
         let file = try args.requiredString("file")
@@ -228,7 +229,7 @@ enum EditTools {
 
   static func loraWeight(_ args: [String: Value], default fallback: Double?) throws -> Double {
     guard let weight = args.double("weight") ?? fallback else { throw ToolFailure("Missing argument 'weight'.") }
-    guard (-4.0...4.0).contains(weight) else { throw ToolFailure("'weight' must be between -4 and 4.") }
+    guard LoRASelection.weightRange.contains(weight) else { throw ToolFailure("'weight' must be between -9 and 9.") }
     return weight
   }
 }

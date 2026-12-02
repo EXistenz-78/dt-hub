@@ -42,7 +42,7 @@ enum TUTools {
         "Where each tile goes in a pass: 'canvas' (the start image with a mask, the default) or 'moodboard' (as <Picture 1>, no start image and no mask: for MiniMax H3 Image; the preset's prompt must name the tile as <Picture 1>). Default: the tab's."),
     DTHubToolParameter(
       name: "lora_weight", type: "number",
-      description: "The strength of the preset's LoRA, -4 to 4 (default: the preset's own, see get_options)."),
+      description: "The strength of the preset's LoRA, -9 to 9 (default: the preset's own, see get_options)."),
     DTHubToolParameter(
       name: "extra_prompt",
       description: "Instructions added after the preset's prompt of every tile (an empty text clears them). Keep them short."),
@@ -315,7 +315,7 @@ enum TUTools {
     }
     if call.arguments["lora_weight"] != nil {
       guard let value = call.number("lora_weight"), TUPresetTable.loraWeightRange.contains(value) else {
-        throw Failure(text: "'lora_weight' must be a number from -4 to 4.")
+        throw Failure(text: "'lora_weight' must be a number from -9 to 9.")
       }
       setup.loraWeight = value
     }

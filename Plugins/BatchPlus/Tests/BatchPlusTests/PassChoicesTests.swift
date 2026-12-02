@@ -171,8 +171,8 @@ struct PassChoicesTests {
   @Test func aWeightStaysWithinTheLimits() {
     let s = ready()
     s.addLoRA("a.ckpt", toPass: 1)
-    s.setWeight(9, of: "a.ckpt", pass: 1)
-    #expect(s.session.passLoras[0][0].weight == 4)
+    s.setWeight(12, of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == 9)
     s.setWeight(-0.25, of: "a.ckpt", pass: 1)
     #expect(s.session.passLoras[0][0].weight == -0.25)
     s.setWeight(.nan, of: "a.ckpt", pass: 1)
@@ -202,8 +202,8 @@ struct PassChoicesTests {
     #expect(s.session.passLoras[0][0].weight == 0.6)
     s.typeWeight("\u{2212}0.5", of: "a.ckpt", pass: 1)
     #expect(s.session.passLoras[0][0].weight == -0.5)
-    s.typeWeight("9", of: "a.ckpt", pass: 1)
-    #expect(s.session.passLoras[0][0].weight == 4)
+    s.typeWeight("12", of: "a.ckpt", pass: 1)
+    #expect(s.session.passLoras[0][0].weight == 9)
     #expect(BatchPlusState.weightText(0.8) == "0.8" && BatchPlusState.weightText(4) == "4")
   }
 
@@ -257,10 +257,10 @@ struct PassChoicesTests {
     #expect(weights(s, "a.ckpt") == [0.8, 1.0, 1.2])
     #expect(steps(s).map { $0["title"] as? String } == ["a 0.8", "a 1", "a 1.2"])
     #expect(s.pipeline(italian: false)?["name"] as? String == "Batch plus · LoRA")
-    s.typeAllWeight("3.9", of: "a.ckpt")
-    #expect(weights(s, "a.ckpt") == [3.9, 4, 4])
+    s.typeAllWeight("8.9", of: "a.ckpt")
+    #expect(weights(s, "a.ckpt") == [8.9, 9, 9])
     s.setIncrement("-0.5", ofAll: "a.ckpt")
-    #expect(weights(s, "a.ckpt") == [3.9, 3.4, 2.9])
+    #expect(weights(s, "a.ckpt") == [8.9, 8.4, 7.9])
   }
 
   @Test func withoutAnIncrementItAloneDoesNotMakeASeriesAndAWrongOneStopsIt() {

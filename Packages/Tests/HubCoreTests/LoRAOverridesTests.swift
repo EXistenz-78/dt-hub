@@ -59,10 +59,10 @@ struct LoRAOverridesTests {
 
   @Test func theWeightStaysInsideTheRange() {
     var overrides = LoRAOverrides()
-    overrides.setWeight(9, for: fox)
-    #expect(overrides.entries[fox.file]?.weight == 4)
-    overrides.setWeight(-9, for: fox)
-    #expect(overrides.entries[fox.file]?.weight == -4)
+    overrides.setWeight(12, for: fox)
+    #expect(overrides.entries[fox.file]?.weight == 9)
+    overrides.setWeight(-12, for: fox)
+    #expect(overrides.entries[fox.file]?.weight == -9)
   }
 
   @Test func aWeightOfOneOrNoneIsNoOverride() {
@@ -160,8 +160,8 @@ struct LoRAOverridesTests {
     #expect(overrides.entries[fox.file]?.weight == 0.5)
     overrides.setWeights(min: 0.5, base: 3, max: 0.9, for: fox)
     #expect(overrides.entries[fox.file]?.weight == 0.9)
-    overrides.setWeights(min: -9, base: nil, max: 9, for: fox)
-    #expect(overrides.entries[fox.file]?.minWeight == -4 && overrides.entries[fox.file]?.maxWeight == 4)
+    overrides.setWeights(min: -12, base: nil, max: 12, for: fox)
+    #expect(overrides.entries[fox.file]?.minWeight == -9 && overrides.entries[fox.file]?.maxWeight == 9)
     overrides.setWeights(min: 2, base: nil, max: 1, for: fox)
     #expect(overrides.entries[fox.file]?.minWeight == 1 && overrides.entries[fox.file]?.maxWeight == 1)
   }

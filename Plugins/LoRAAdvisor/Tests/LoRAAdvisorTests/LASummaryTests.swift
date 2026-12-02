@@ -31,8 +31,8 @@ import Testing
     let swapped = LASummary.parse(#"{"weight":{"min":1.2,"base":0.8,"max":0.4}}"#)
     #expect(swapped?.min == 0.4 && swapped?.max == 0.4)
     #expect(swapped?.base == 0.4)
-    let big = LASummary.parse(#"{"weight":{"base":9},"turbo":{"steps":900,"guidance":1e9,"shift":-3}}"#)
-    #expect(big?.base == 4)
+    let big = LASummary.parse(#"{"weight":{"base":12},"turbo":{"steps":900,"guidance":1e9,"shift":-3}}"#)
+    #expect(big?.base == 9)
     #expect(big?.steps == 200 && big?.guidance == 50 && big?.shift == 0)
     #expect(LASummary.parse(#"{"turbo":{"steps":0}}"#)?.steps == 1)
   }

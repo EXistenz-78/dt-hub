@@ -79,8 +79,8 @@ enum TUPresetTable {
   static let maskBlur = 30.0
   static let maskOutset = 30
 
-  /// The strength a LoRA can have, as in the app's LoRA card (−4…4).
-  static let loraWeightRange: ClosedRange<Double> = -4...4
+  /// The strength a LoRA can have, as in the app's LoRA card (−9…9).
+  static let loraWeightRange: ClosedRange<Double> = -9...9
 
   static let fluxKlein9BName = "TUP · FLUX.2 klein 9B"
   static let flux3KleinName = "TUP · FLUX.3 klein"

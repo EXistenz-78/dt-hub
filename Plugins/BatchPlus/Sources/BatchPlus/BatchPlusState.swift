@@ -152,9 +152,9 @@ final class BatchPlusState: ObservableObject {
   /// The weights a LoRA can have: the user's limits where there are some, else the app's.
   func weightRange(of file: String) -> ClosedRange<Double> {
     let lora = loraCatalog?.first { $0.file == file }
-    let low = max(lora?.minWeight ?? -4, -4)
-    let high = min(lora?.maxWeight ?? 4, 4)
-    return low <= high ? low...high : -4...4
+    let low = max(lora?.minWeight ?? -9, -9)
+    let high = min(lora?.maxWeight ?? 9, 9)
+    return low <= high ? low...high : -9...9
   }
 
   /// Adds a LoRA of the list to every pass, with the weight the list gives it.

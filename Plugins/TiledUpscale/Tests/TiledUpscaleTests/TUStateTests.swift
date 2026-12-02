@@ -203,10 +203,10 @@ struct TUStateTests {
   }
 
   @Test func theLoRAStrengthRangeIsTheGenerationCardsAndASavedValueIsBroughtIntoIt() throws {
-    #expect(TUPresetTable.loraWeightRange == -4...4)
+    #expect(TUPresetTable.loraWeightRange == -9...9)
     let one = folder.appendingPathComponent("range")
     try FileManager.default.createDirectory(at: one, withIntermediateDirectories: true)
-    for (saved, expected) in [(9.0, 4.0), (-9.0, -4.0), (-4.0, -4.0), (4.0, 4.0), (0.3, 0.3)] {
+    for (saved, expected) in [(12.0, 9.0), (-12.0, -9.0), (-9.0, -9.0), (9.0, 9.0), (0.3, 0.3)] {
       try Data(#"{"factor":2,"overlap":256,"loraWeight":\#(saved)}"#.utf8).write(to: one.appendingPathComponent("state.json"))
       #expect(TUStore(folder: one).load().loraWeight == expected, "saved \(saved)")
     }

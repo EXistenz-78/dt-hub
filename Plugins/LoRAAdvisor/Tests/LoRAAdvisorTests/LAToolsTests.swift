@@ -128,7 +128,7 @@ struct LAToolsTests {
     #expect(!answer.isError)
     #expect(sent.count == 1 && sent[0].1 == nil && sent[0].2 == 0.8 && sent[0].3 == 1.5)
     #expect(await call("set_weight_limits", ["file": "a.ckpt"]).isError)
-    #expect(await call("set_weight_limits", ["file": "a.ckpt", "max": 9]).isError)
+    #expect(await call("set_weight_limits", ["file": "a.ckpt", "max": 10]).isError)
     #expect(sent.count == 1)
   }
 

@@ -51,9 +51,9 @@ struct LoRAOverridesStoreTests {
   @Test func aWeightOutOfRangeIsBroughtBack() throws {
     let url = file()
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(#"{"schema": 1, "loras": {"a.ckpt": {"weight": 9}, "b.ckpt": {"weight": -9}}}"#.utf8).write(to: url)
+    try Data(#"{"schema": 1, "loras": {"a.ckpt": {"weight": 12}, "b.ckpt": {"weight": -12}}}"#.utf8).write(to: url)
     let loaded = LoRAOverridesStore(fileURL: url).load()
-    #expect(loaded.entries["a.ckpt"]?.weight == 4 && loaded.entries["b.ckpt"]?.weight == -4)
+    #expect(loaded.entries["a.ckpt"]?.weight == 9 && loaded.entries["b.ckpt"]?.weight == -9)
   }
 
   @Test func theFileIsReadableByHand() throws {
@@ -86,9 +86,9 @@ struct LoRAOverridesStoreTests {
     overrides.setWeights(min: 0.3, base: nil, max: 1.5, for: fox)
     LoRAOverridesStore(fileURL: url).save(overrides)
     #expect(LoRAOverridesStore(fileURL: url).load().entries["fox.ckpt"]?.maxWeight == 1.5)
-    try #"{"schema":1,"loras":{"a":{"minWeight":-9,"maxWeight":9}}}"#.write(to: url, atomically: true, encoding: .utf8)
+    try #"{"schema":1,"loras":{"a":{"minWeight":-12,"maxWeight":12}}}"#.write(to: url, atomically: true, encoding: .utf8)
     let read = LoRAOverridesStore(fileURL: url).load().entries["a"]
-    #expect(read?.minWeight == -4 && read?.maxWeight == 4)
+    #expect(read?.minWeight == -9 && read?.maxWeight == 9)
   }
 
   private func write(_ json: String) throws -> URL {

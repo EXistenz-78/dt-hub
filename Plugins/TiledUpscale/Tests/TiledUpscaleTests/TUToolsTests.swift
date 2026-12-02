@@ -197,7 +197,7 @@ struct TUToolsTests {
     start()
     state.setImage(TestImages.solid(1000, 1000, (1, 2, 3)), name: "a")
     for bad: [String: Any] in [
-      ["factor": 3], ["factor": 8], ["overlap": 300], ["tile_size": 1000], ["tile_size": 4160], ["tile_goes_to": "wall"], ["lora_weight": 9], ["blur": 99],
+      ["factor": 3], ["factor": 8], ["overlap": 300], ["tile_size": 1000], ["tile_size": 4160], ["tile_goes_to": "wall"], ["lora_weight": 10], ["blur": 99],
       ["free": 300], ["fade": 200], ["tone_radius": 5], ["outset": -1], ["extra_prompt": String(repeating: "x", count: 1001)],
     ] {
       let answer = await call("upscale", bad)

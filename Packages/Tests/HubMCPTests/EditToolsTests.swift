@@ -129,8 +129,16 @@ struct EditToolsTests {
 
   @Test func loraWeightOutOfRangeIsRejected() async {
     let h = harness()
-    let r = await h.registry.call("set_lora_weight", arguments: ["file": .string("a"), "weight": .double(9)])
+    let r = await h.registry.call("set_lora_weight", arguments: ["file": .string("a"), "weight": .double(9.5)])
     #expect(r.isError)
+  }
+
+  @Test(arguments: [9.0, -9.0])
+  func loraWeightAtTheLimitIsAccepted(weight: Double) async {
+    let h = harness()
+    h.host.knownLoRAs = ["a.safetensors"]
+    let r = await h.registry.call("add_lora", arguments: ["file": .string("a.safetensors"), "weight": .double(weight)])
+    #expect(!r.isError)
   }
 
   @Test func setStrengthOutOfRangeIsRejected() async {

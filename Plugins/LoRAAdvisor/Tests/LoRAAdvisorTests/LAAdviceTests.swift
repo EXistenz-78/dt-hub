@@ -65,8 +65,8 @@ struct LAAdviceTests {
   }
 
   @Test func weightsComeBackWithinTheRange() {
-    let read = LAAdvice.parse(#"[{"n":1,"weight":99},{"n":2,"weight":-9},{"n":3,"weight":"x"}]"#, candidates: three)
-    #expect(read?.map(\.weight) == [4, -4, 1])
+    let read = LAAdvice.parse(#"[{"n":1,"weight":99},{"n":2,"weight":-99},{"n":3,"weight":"x"}]"#, candidates: three)
+    #expect(read?.map(\.weight) == [9, -9, 1])
   }
 
   @Test func atMostThreeAreKept() {
@@ -89,7 +89,7 @@ struct LAAdviceTests {
     #expect(sent["file"] as? String == "a.ckpt" && sent["weight"] as? Double == 0.8 && sent["trigger"] as? String == "aa")
     #expect(sent.count == 3 && body.count == 1)
     #expect(((LAAdvice.contribution(lora("A"), weight: 0.5)["loras"] as? [[String: Any]])?.first?["weight"] as? Double) == 0.5)
-    #expect(((LAAdvice.contribution(lora("A"), weight: 9)["loras"] as? [[String: Any]])?.first?["weight"] as? Double) == 4)
+    #expect(((LAAdvice.contribution(lora("A"), weight: 12)["loras"] as? [[String: Any]])?.first?["weight"] as? Double) == 9)
   }
 
   @Test func replacingAsksTheAppToTakeTheOthersOff() {

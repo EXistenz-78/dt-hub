@@ -131,8 +131,8 @@ struct LoRASelectionTests {
   }
 
   @Test func clampsLoRAWeights() {
-    let clamped = GenerationParameters(loras: [LoRASelection(file: "a", weight: 9), LoRASelection(file: "b", weight: -9)]).clamped()
-    #expect(clamped.loras.map(\.weight) == [4, -4])
+    let clamped = GenerationParameters(loras: [LoRASelection(file: "a", weight: 12), LoRASelection(file: "b", weight: -12)]).clamped()
+    #expect(clamped.loras.map(\.weight) == [9, -9])
   }
 
   @Test func loRAModesMatchDrawThingsRawValues() {
