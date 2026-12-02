@@ -9,7 +9,7 @@ final class Flux3EditingPlugin: DTHubPlugin {
   static let families = ["flux3_5b"]
 
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.flux3editing", name: "Flux3 Editing", version: "1.3", symbol: "scribble.variable",
+    id: "com.exiztenz.dthub.flux3editing", name: "Flux3 Editing", version: "1.4", symbol: "scribble.variable",
     families: Flux3EditingPlugin.families, tools: FETools.declarations)
   private let state = EditState()
   private var host: DTHubHost?

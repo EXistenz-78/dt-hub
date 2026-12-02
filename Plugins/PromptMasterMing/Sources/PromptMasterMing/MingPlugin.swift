@@ -8,7 +8,7 @@ final class MingPlugin: DTHubPlugin {
   static let families = ["ming_image", "mingImage"]
 
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.promptmasterming", name: "Prompt Master Ming", version: "1.0", symbol: "wand.and.stars",
+    id: "com.exiztenz.dthub.promptmasterming", name: "Prompt Master Ming", version: "1.1", symbol: "wand.and.stars",
     families: MingPlugin.families, tools: MingTools.declarations)
   let state: MingState
   private var host: DTHubHost?

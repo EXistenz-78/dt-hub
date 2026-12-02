@@ -9,7 +9,7 @@ final class MossPlugin: DTHubPlugin {
   static let families = ["moss_image", "mossImage"]
 
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.promptmastermoss", name: "Prompt Master MOSS", version: "1.1", symbol: "wand.and.stars",
+    id: "com.exiztenz.dthub.promptmastermoss", name: "Prompt Master MOSS", version: "1.2", symbol: "wand.and.stars",
     families: MossPlugin.families, tools: MossTools.declarations)
   let state: MossState
   private var host: DTHubHost?

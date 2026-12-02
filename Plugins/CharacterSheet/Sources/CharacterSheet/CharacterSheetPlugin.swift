@@ -7,7 +7,7 @@ final class CharacterSheetPlugin: DTHubPlugin {
   /// Qwen Image 2.1 only. On the other families the plug-in is switched off and its tab is hidden.
   static let families = ["qwen_image_2.1"]
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.charactersheet", name: "Character Sheet", version: "1.3", symbol: "person.text.rectangle",
+    id: "com.exiztenz.dthub.charactersheet", name: "Character Sheet", version: "1.4", symbol: "person.text.rectangle",
     families: CharacterSheetPlugin.families, tools: CSTools.declarations)
   private let state = CSState(store: CSSettingsStore(folder: CSTemplates.defaultFolder))
 
