@@ -66,7 +66,16 @@ struct StartImageControls<Trailing: View>: View {
     }
   }
 
-  private var strengthRow: some View {
+  @ViewBuilder private var strengthRow: some View {
+    // Kandinsky ImageSR sends the Creativity's noise level, never this strength (JobComposer): no slider, a pointer instead.
+    if generation.selectedModel()?.family == KandinskySR.family {
+      Text("control.strength.creativity").font(.caption).foregroundStyle(.secondary)
+    } else {
+      strengthSlider
+    }
+  }
+
+  private var strengthSlider: some View {
     let edit = generation.isEditModel()
     let margins = control.hasMargins(canvasWidth: generation.parameters.width, canvasHeight: generation.parameters.height)
     let value = control.inputs.effectiveStrength(editModel: edit, hasMargins: margins)

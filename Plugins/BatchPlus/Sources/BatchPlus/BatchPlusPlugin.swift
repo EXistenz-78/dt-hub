@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class BatchPlusPlugin: DTHubPlugin {
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.batchplus", name: "Batch plus", version: "1.2", symbol: "square.stack.3d.up", families: nil,
+    id: "com.exiztenz.dthub.batchplus", name: "Batch plus", version: "1.3", symbol: "square.stack.3d.up", families: nil,
     tools: BPTools.declarations)
   private let state = BatchPlusState()
   private var host: DTHubHost?

@@ -223,6 +223,22 @@ struct UpdateControllerTests {
     #expect(rig.controller.repositoryAvailable == true)
   }
 
+  @Test func openingTheCardReadsTheListOnlyWhileTheLaunchCheckIsOn() async {
+    let off = Rig()
+    off.controller.checkOnLaunchEnabled = false
+    await off.controller.repositoryCardOpened()
+    #expect(off.fetches.value == 0)
+    #expect(off.controller.repositoryAvailable == nil)
+    // Reload still asks.
+    await off.controller.loadRepository()
+    #expect(off.fetches.value == 1)
+
+    let on = Rig()
+    await on.controller.repositoryCardOpened()
+    #expect(on.fetches.value == 1)
+    #expect(on.controller.repository.map(\.id) == ["a", "b"])
+  }
+
   @Test func theListSurvivesAFailedReload() async {
     let rig = Rig()
     await rig.controller.loadRepository()
@@ -273,6 +289,18 @@ struct UpdateControllerTests {
     await rig.controller.installFromRepository("zzz")
     #expect(rig.installed.value.isEmpty)
     #expect(rig.controller.message == nil)
+  }
+
+  @Test func theListedPluginInstallsAfterACheckWithoutInformation() async {
+    let rig = Rig()
+    rig.installedPlugins.value = [:]
+    await rig.controller.loadRepository()
+    rig.answer.value = .missing
+    await rig.controller.checkNow()
+    // The card still lists the plug-ins of the last manifest read: Install works from that list.
+    #expect(rig.controller.repository.map(\.id) == ["a", "b"])
+    await rig.controller.installFromRepository("a")
+    #expect(rig.installed.value == ["A.dthubplugin"])
   }
 
   @Test func anInstallFromTheListRemovesTheOfferOfTheUpdateWindow() async {

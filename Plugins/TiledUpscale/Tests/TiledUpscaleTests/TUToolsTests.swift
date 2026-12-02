@@ -80,7 +80,7 @@ struct TUToolsTests {
     #expect(upscale.parameters.first { $0.name == "confirm_large" }?.type == "boolean")
     #expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(TUTools.declarations)) is [[String: Any]])
     #expect(TiledUpscalePlugin().manifest.tools?.count == 4)
-    #expect(TiledUpscalePlugin().manifest.version == "1.6")
+    #expect(TiledUpscalePlugin().manifest.version == "1.7")
   }
 
   @Test func everyFamilyOfTheToolsHasAPreset() {

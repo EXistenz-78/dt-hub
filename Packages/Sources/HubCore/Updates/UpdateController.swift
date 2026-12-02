@@ -70,6 +70,8 @@ public final class UpdateController {
   @ObservationIgnored private let downloads: URL
   @ObservationIgnored private let base: URL
   @ObservationIgnored private var manifest: ReleaseManifest?
+  /// The manifest `repository` was read from: the card installs what it lists, even after a check without information.
+  @ObservationIgnored private var listedManifest: ReleaseManifest?
 
   public init(
     checker: UpdateChecker, installer: UpdateInstaller, replacer: AppReplacer, settings: UpdateSettings,
@@ -104,12 +106,19 @@ public final class UpdateController {
     await check(silent: true)
   }
 
-  /// The repository card opens: reads the manifest for the list and nothing else (no message, no state, no check date),
+  /// The repository card opens: it asks GitHub only while the check at launch is on; otherwise the list waits for Reload.
+  public func repositoryCardOpened() async {
+    guard settings.checkOnLaunch else { return }
+    await loadRepository()
+  }
+
+  /// Reload on the repository card: reads the manifest for the list and nothing else (no message, no state, no check date),
   /// so results on screen and the update window stay as they are. A failure keeps the previous list.
   public func loadRepository() async {
     switch await checker.check(base: base) {
     case .manifest(let fresh):
       repository = fresh.plugins
+      listedManifest = fresh
       repositoryAvailable = true
       // The manifest an install in progress works from is not swapped under it.
       if case .installing = state {} else { manifest = fresh }
@@ -133,6 +142,7 @@ public final class UpdateController {
     case .manifest(let manifest):
       self.manifest = manifest
       repository = manifest.plugins
+      listedManifest = manifest
       repositoryAvailable = true
       tag = manifest.tag
       notices = manifest.notices
@@ -190,16 +200,17 @@ public final class UpdateController {
   /// in the list, was made for a contract this app does not know, is not newer than the installed one, or another install
   /// runs.
   public func installFromRepository(_ id: String) async {
-    guard state == .idle || state == .finished, let item = manifest?.plugins.first(where: { $0.id == id }),
+    guard state == .idle || state == .finished, let listed = listedManifest,
+      let item = listed.plugins.first(where: { $0.id == id }),
       item.contract.map(PluginContract.supported.contains) ?? true
     else { return }
     let installed = installedPlugins()[id]
     if let installed, !(PluginVersion(item.version) > PluginVersion(installed)) { return }
-    await run([UpdateOffer(item: item, installed: installed ?? "")])
+    await run([UpdateOffer(item: item, installed: installed ?? "")], from: listed)
   }
 
-  private func run(_ ordered: [UpdateOffer]) async {
-    guard let manifest else { return }
+  private func run(_ ordered: [UpdateOffer], from source: ReleaseManifest? = nil) async {
+    guard let manifest = source ?? manifest else { return }
     // An app update already done stays done when only plug-ins are installed.
     if ordered.contains(where: \.isApp) {
       needsRelaunch = false

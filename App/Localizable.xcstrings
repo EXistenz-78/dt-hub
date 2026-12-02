@@ -3554,6 +3554,23 @@
         }
       }
     },
+    "control.strength.creativity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kandinsky ImageSR: the strength comes from Creativity in Advanced, not from a slider here."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kandinsky ImageSR: la forza dipende da Creatività in Avanzate, non da un cursore qui."
+          }
+        }
+      }
+    },
     "control.strength.edit": {
       "extractionState": "manual",
       "localizations": {
@@ -6627,6 +6644,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ricarica"
+          }
+        }
+      }
+    },
+    "prefs.plugins.repo.notLoaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Reload (↻) to see the plug-ins of the latest release."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premi Ricarica (↻) per vedere i plug-in dell'ultima versione."
           }
         }
       }

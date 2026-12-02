@@ -66,7 +66,7 @@ struct BPToolsTests {
     #expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(BPTools.declarations)) is [[String: Any]])
     let plugin = BatchPlusPlugin()
     #expect(plugin.manifest.tools?.count == 3)
-    #expect(plugin.manifest.version == "1.2")
+    #expect(plugin.manifest.version == "1.3")
     #expect(plugin.manifest.families == nil)
   }
 

@@ -48,7 +48,7 @@ struct PluginsPreferencesView: View {
       }
     }
     .formStyle(.grouped)
-    .task { await updates.loadRepository() }
+    .task { await updates.repositoryCardOpened() }
     .overlay(RoundedRectangle(cornerRadius: DS.boxRadius).strokeBorder(DS.accent, lineWidth: isTargeted ? 2 : 0).padding(4))
     .dropDestination(for: URL.self) { urls, _ in
       guard let url = urls.first(where: { $0.pathExtension == "dthubplugin" }) else { return false }
@@ -79,6 +79,9 @@ struct PluginsPreferencesView: View {
     Section {
       if updates.repositoryAvailable == false {
         Text("prefs.plugins.repo.unreachable").foregroundStyle(.secondary)
+      } else if updates.repositoryAvailable == nil && updates.repository.isEmpty {
+        // The check at launch is off: nothing is asked until Reload.
+        Text("prefs.plugins.repo.notLoaded").foregroundStyle(.secondary)
       }
       ForEach(
         PluginCatalog.rows(
