@@ -16,6 +16,7 @@ enum CUFamily: String {
   case ideogram4 = "ideogram_4"
   case seedvr2_3b = "seedvr2_3b"
   case seedvr2_7b = "seedvr2_7b"
+  case kandinskySR = "kandinsky_sr"
   case flux1 = "flux1"
   case flux2 = "flux2"
   case flux2_9b = "flux2_9b"
@@ -105,7 +106,8 @@ enum ComputeUnitsEstimator {
     let cfg = cfgChannels(
       cfgEnabled: cfgEnabled, text: Float(inputs.guidanceScale), image: Float(inputs.imageGuidanceScale),
       modifier: modifier)
-    let imageBatch = batch * cfg
+    // Kandinsky ImageSR 2.0 has no guidance: one pass per tile whatever the guidance shown.
+    let imageBatch = batch * (family == .kandinskySR ? 1 : cfg)
     let baseTokenLength = max(1, tokenLength(family: family, padded: capabilities.paddedTextEncodingLength))
     // Draw Things' configuration holds the size in units of 64 pixels; the model starts from `unit × factor`.
     let startWidth = max(1, inputs.width / 64) * startFactor(family)
@@ -115,7 +117,9 @@ enum ComputeUnitsEstimator {
     // 30 Oct 2026 for H3 / FastH3 ref2va, ReferenceTests) match only so. `inputs.hasImage` is therefore not used.
     // fl2va (the other H3 modifier) follows the same rule here, but no reading of it exists: unverified against the bar.
     let references = referenceImageCount(modifier: modifier, hasImage: true, extra: inputs.referenceImages)
-    let imageTokens = max(1, (startHeight / 2) * (startWidth / 2))
+    // A Kandinsky SR tile is always 128×128 latent (4096 tokens); the size only decides how many tiles.
+    let imageTokens =
+      family == .kandinskySR ? kandinskySRTileTokens : max(1, (startHeight / 2) * (startWidth / 2))
     let referenceLength = imageTokens * references
     let latent = family.isVideo ? latentFrames(family: family, numFrames: inputs.numFrames) : 1
     let sequence: Double
@@ -335,6 +339,15 @@ enum ComputeUnitsEstimator {
         batchSize: 1, height: startHeight, width: startWidth, textLength: baseTokenLength)
       let fixed = HiDreamO1FixedInstructionCount(batchSize: 1, textLength: baseTokenLength)
       counts = (main * imageBatch, fixed * imageBatch)
+    case .kandinskySR:
+      // Approximation, with no upstream calibration: the model's DiT (50 blocks, model_dim 2560, ff 10240, patch 2×2)
+      // is counted with the ERNIE formula, without text, on one 128×128 latent tile, times the tiles of the image
+      // (`kandinskySRTileCount`). The run is one step at full strength whatever Steps and Strength show (Strength is
+      // the noise level `t`), so the steps and strength factors below are left out for this family.
+      let perTile = ErnieImageInstructionCount(
+        batchSize: 1, height: 128, width: 128, textLength: 0,
+        channels: 2_560, layers: 50, intermediateSize: 10_240)
+      counts = (perTile * kandinskySRTileCount(width: inputs.width, height: inputs.height) * imageBatch, 0)
     case .seedvr2_3b, .seedvr2_7b:
       // SeedVR2's DiT configurations (SeedVR2DiTConfiguration._3B / ._7B) go through the ERNIE count.
       let is7B = family == .seedvr2_7b
@@ -344,8 +357,9 @@ enum ComputeUnitsEstimator {
       counts = (main * imageBatch, 0)
     }
 
-    let strength = Double(max(Float(inputs.strength), 0.05))
-    let main = Double(counts.main) * calibrationScale * Double(inputs.steps) * strength
+    let oneStep = family == .kandinskySR
+    let strength = oneStep ? 1 : Double(max(Float(inputs.strength), 0.05))
+    let main = Double(counts.main) * calibrationScale * (oneStep ? 1 : Double(inputs.steps)) * strength
     let fixed = Double(counts.fixed) * calibrationScale
     let total = (main + fixed) * usageBias(family)
     guard total.isFinite, total > 0 else { return nil }
@@ -359,6 +373,24 @@ enum ComputeUnitsEstimator {
     case .sd15, .sd2, .sdxlBase, .sdxlRefiner, .ssd1b: 2.5
     default: 1.0
     }
+  }
+
+  /// Kandinsky ImageSR 2.0 tiling (`KandinskySRTiling` of the engine): 1024 px output tiles, stride 768.
+  static let kandinskySRTile = 1024
+  static let kandinskySRStride = 768
+  /// Tokens of one tile: a 128×128 latent in 2×2 patches.
+  static let kandinskySRTileTokens = 4096
+
+  /// Where the tiles start along a side: `[0]` when it fits one tile, else every stride, plus the last tile flush to the end.
+  static func kandinskySRTilePositions(length: Int) -> [Int] {
+    guard length > kandinskySRTile else { return [0] }
+    var positions = Array(stride(from: 0, through: length - kandinskySRTile, by: kandinskySRStride))
+    if positions.last! + kandinskySRTile < length { positions.append(length - kandinskySRTile) }
+    return positions
+  }
+
+  static func kandinskySRTileCount(width: Int, height: Int) -> Int {
+    kandinskySRTilePositions(length: width).count * kandinskySRTilePositions(length: height).count
   }
 
   /// The factor between the size in units of 64 pixels and the model's start size (`modelStartSizeFromConfiguration`).
@@ -384,6 +416,7 @@ enum ComputeUnitsEstimator {
       .cosmos2_5_2b:
       return 77
     case .seedvr2_3b, .seedvr2_7b: return 77
+    case .kandinskySR: return 1
     }
   }
 

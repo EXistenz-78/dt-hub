@@ -93,6 +93,30 @@ struct ComputeUnitsEstimatorTests {
     #expect(estimate(inputs(family, steps: 20, guidance: 4)) > 0)
   }
 
+  /// Kandinsky ImageSR 2.0 runs one DiT pass per 1024 px tile (stride 768): 2048 px is 3 tiles per side, 1024 px is one.
+  @Test func kandinskySRComputeUnitsGrowWithTheTileCount() {
+    let one = estimate(inputs("kandinsky_sr", width: 1024, height: 1024))
+    let nine = estimate(inputs("kandinsky_sr", width: 2048, height: 2048))
+    #expect(one > 0)
+    #expect(abs(Double(nine) / Double(one) - 9) < 0.9)
+  }
+
+  /// The model takes one step at full strength whatever the Steps and Strength of the request show (Strength is the noise level).
+  @Test func kandinskySREstimateIgnoresStepsStrengthAndGuidance() {
+    let base = estimate(inputs("kandinsky_sr", width: 2048, height: 2048, steps: 1, strength: 1))
+    #expect(base > 0)
+    #expect(estimate(inputs("kandinsky_sr", width: 2048, height: 2048, steps: 20, strength: 0.005, guidance: 4)) == base)
+    #expect(estimate(inputs("kandinsky_sr", width: 2048, height: 2048, steps: 8, strength: 0.38)) == base)
+  }
+
+  @Test func kandinskySRTilePositions() {
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 512) == [0])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1024) == [0])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1792) == [0, 768])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 2048) == [0, 768, 1024])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1100) == [0, 76])
+  }
+
   @Test func qwenImage2_1SharesItsPrefixWorkAcrossTheBatch() {
     let single = estimate(inputs("qwen_image_2.1", batch: 1))
     let batch = estimate(inputs("qwen_image_2.1", batch: 2))

@@ -29,6 +29,14 @@ struct FamilyTraitsTests {
     #expect(!FamilyTraits.of(family).usesShift)
   }
 
+  /// Kandinsky ImageSR 2.0 takes no text, no shift and no Moodboard: its Creativity is the noise level.
+  @Test func kandinskySRHasNoNegativePrompt() {
+    let traits = FamilyTraits.of("kandinsky_sr")
+    #expect(!traits.usesNegativePrompt)
+    #expect(!traits.usesShift)
+    #expect(!traits.usesMoodboard)
+  }
+
   @Test func upscalersTakeNoNegativePrompt() {
     #expect(!FamilyTraits.of("seedvr2_7b").usesNegativePrompt)
     #expect(FamilyTraits.of("sdxl_base_v0.9").usesNegativePrompt)

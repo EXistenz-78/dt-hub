@@ -73,6 +73,12 @@ struct EditModelTests {
     #expect(EditModel.isEdit(model: nil, loras: [LoRASelection(file: "qwen_edit.ckpt")], catalog: cat))
   }
 
+  /// Kandinsky ImageSR 2.0 is an upscaler as well: the start image is the one it changes.
+  @Test func kandinskySRCountsAsEditModel() {
+    let model = CatalogModel(file: "kandinsky_sr.ckpt", name: "Kandinsky ImageSR 2.0", family: "kandinsky_sr")
+    #expect(EditModel.isEdit(model: model, loras: [], catalog: catalog))
+  }
+
   /// SeedVR2 is an upscaler: the start image is the one it changes, as with an edit model (strength 100%).
   @Test func seedVR2IsAnEditModel() {
     for family in ["seedvr2_3b", "seedvr2_7b"] {

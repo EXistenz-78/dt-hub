@@ -25,7 +25,7 @@ public struct FamilyTraits: Equatable, Sendable {
   /// its version), Kandinsky, Würstchen, SVD.
   static let withoutShift: Set<String> = [
     "v1", "v2", "sdxl_base_v0.9", "sdxl_refiner_v0.9", "ssd_1b", "pixart",
-    "kandinsky2.1", "wurstchen_v3.0_stage_c", "wurstchen_v3.0_stage_b", "svd_i2v",
+    "kandinsky2.1", "wurstchen_v3.0_stage_c", "wurstchen_v3.0_stage_b", "svd_i2v", "kandinsky_sr",
   ]
 
   /// Families that do not read the Moodboard. SD 1.x/2.x, SDXL and SSD-1B would need a control
@@ -33,10 +33,10 @@ public struct FamilyTraits: Equatable, Sendable {
   /// a Moodboard picture (1 October 2026). The models that read it (FLUX.2, Qwen Image 2.1…) are
   /// not listed, and neither is a new or unknown family: hiding what a model uses is worse than
   /// showing what it ignores. Update this list as families are tried.
-  static let withoutMoodboard: Set<String> = ["v1", "v2", "sdxl_base_v0.9", "sdxl_refiner_v0.9", "ssd_1b", "z_image"]
+  static let withoutMoodboard: Set<String> = ["v1", "v2", "sdxl_base_v0.9", "sdxl_refiner_v0.9", "ssd_1b", "z_image", "kandinsky_sr"]
 
-  /// Models that take no text to avoid and have no Family prompt: upscalers (SeedVR2) and image-to-video (SVD).
-  static let withoutNegativePrompt: Set<String> = ["seedvr2_3b", "seedvr2_7b", "svd_i2v"]
+  /// Models that take no text to avoid and have no Family prompt: upscalers (SeedVR2, Kandinsky ImageSR 2.0) and image-to-video (SVD).
+  static let withoutNegativePrompt: Set<String> = ["seedvr2_3b", "seedvr2_7b", "svd_i2v", KandinskySR.family]
 
   /// What the built-in Family prompts say (header `negative: true|false`): the one place that knows whether a family
   /// reads a negative prompt. A new Family prompt is enough: the field and what RUN sends follow it. Read once.
