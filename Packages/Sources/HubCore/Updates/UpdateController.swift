@@ -104,9 +104,18 @@ public final class UpdateController {
     await check(silent: true)
   }
 
-  /// The repository card opens: the same silent check, always.
+  /// The repository card opens: reads the manifest for the list and nothing else (no message, no state, no check date),
+  /// so results on screen and the update window stay as they are. A failure keeps the previous list.
   public func loadRepository() async {
-    await check(silent: true)
+    switch await checker.check(base: base) {
+    case .manifest(let fresh):
+      repository = fresh.plugins
+      repositoryAvailable = true
+      // The manifest an install in progress works from is not swapped under it.
+      if case .installing = state {} else { manifest = fresh }
+    case .noInformation, .unreachable:
+      repositoryAvailable = false
+    }
   }
 
   /// «Controlla ora»: always, and the outcome is told.
@@ -191,8 +200,11 @@ public final class UpdateController {
 
   private func run(_ ordered: [UpdateOffer]) async {
     guard let manifest else { return }
-    needsRelaunch = false
-    revealedApp = nil
+    // An app update already done stays done when only plug-ins are installed.
+    if ordered.contains(where: \.isApp) {
+      needsRelaunch = false
+      revealedApp = nil
+    }
     message = nil
     var results: [UpdateResult] = []
     for offer in ordered {

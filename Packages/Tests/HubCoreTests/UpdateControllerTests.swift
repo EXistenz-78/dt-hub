@@ -293,4 +293,28 @@ struct UpdateControllerTests {
     await first
     #expect(rig.installed.value == ["A.dthubplugin"])
   }
+
+  @Test func aPluginInstalledFromTheListKeepsAFinishedAppUpdate() async {
+    let rig = Rig()
+    await rig.controller.checkNow()
+    await rig.controller.install(["app"])
+    #expect(rig.controller.needsRelaunch)
+    await rig.controller.installFromRepository("a")
+    #expect(rig.controller.needsRelaunch)
+    await rig.controller.loadRepository()
+    #expect(!rig.controller.offers.contains { $0.isApp })
+  }
+
+  @Test func reloadingTheListLeavesTheResultsAndTheCheckAlone() async {
+    let rig = Rig()
+    await rig.controller.checkNow()
+    await rig.controller.install(["a"])
+    let results = rig.controller.message
+    let checked = rig.controller.lastCheck
+    rig.answer.value = .failed
+    await rig.controller.loadRepository()
+    #expect(rig.controller.message == results)
+    #expect(rig.controller.state == .finished)
+    #expect(rig.controller.lastCheck == checked)
+  }
 }

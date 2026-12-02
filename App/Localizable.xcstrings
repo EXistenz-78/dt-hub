@@ -6654,13 +6654,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Done"
+            "value": "Done. Active after the restart."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fatto"
+            "value": "Fatto. Attivo dopo il riavvio."
           }
         }
       }

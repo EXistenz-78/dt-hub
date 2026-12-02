@@ -96,7 +96,6 @@ struct PluginsPreferencesView: View {
           Image(systemName: "arrow.clockwise")
         }
         .buttonStyle(.borderless)
-        .disabled(updates.state == .checking)
         .help(String(localized: "prefs.plugins.repo.reload"))
         .accessibilityLabel(String(localized: "prefs.plugins.repo.reload"))
       }
@@ -129,9 +128,10 @@ struct PluginsPreferencesView: View {
     }
   }
 
+  /// An install or a check runs: the buttons wait.
   private var isInstalling: Bool {
     if case .installing = updates.state { return true }
-    return false
+    return updates.state == .checking
   }
 
   private func repositoryResult(_ row: PluginCatalogRow) -> UpdateResult? {
