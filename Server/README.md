@@ -1,4 +1,4 @@
-# Custom gRPCServerCLI (Ming-Image Design and Design-Layer, Krea 2 Edit, MOSS Image Edit, MiniMax H3 Image, schedulers)
+# Custom gRPCServerCLI (Kandinsky ImageSR 2.0, Ming-Image Design and Design-Layer, Krea 2 Edit, MOSS Image Edit, MiniMax H3 Image, schedulers)
 
 This is a custom build of `gRPCServerCLI` (the Draw Things image server), so that [DT Hub](https://github.com/EXistenz-78/dt-hub) can use things the official server does not have:
 
@@ -7,6 +7,7 @@ This is a custom build of `gRPCServerCLI` (the Draw Things image server), so tha
 - **Krea 2 Edit LoRAs** with reference pictures, for example [Krea 2 General Edit V2](https://huggingface.co/conradlocke/krea2-identity-edit).
 - **MOSS Image Edit LoRAs** with reference pictures (see `MOSS-Image-Edit-LoRA-guide.md` in the DT Hub release).
 - **MiniMax H3 Image** (`minimax_h3_image`).
+- **Kandinsky ImageSR 2.0** (`kandinsky_sr`, new in this build, see below): one-step image restoration and upscaling, no prompt.
 - **Schedulers** (Simple, SGM Uniform, Normal, Karras, Exponential, Linear Quadratic, Beta) and the ComfyUI samplers of the fork, chosen per request: DT Hub's Scheduler menu under the Sampler.
 - **Safer file upload** (`--no-file-upload` turns it off) and checked LoRA names, from the fork.
 
@@ -37,6 +38,16 @@ The fork's engine spaces the steps with ComfyUI's schedulers independently of th
 
 `GenerationConfiguration` gets an appended field `seamlessTile` (0 off, 1 left-right, 2 up-down, 3 both): the sampler and decoder wrap around the picture edges on those axes, so the result tiles with no visible seam. It works for Z-Image, FLUX.2, FLUX.3 and Krea 2; the size must be a multiple of 16 px, and the picture is decoded whole (no tiled decoding). A client or server without the field sees 0, so nothing changes for them.
 
+## Kandinsky ImageSR 2.0 (new)
+
+[Kandinsky ImageSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) (Kandinsky Lab, MIT; FLUX.1 schnell VAE, Apache 2.0) is a one-step, prompt-free image super-resolution model: an 8B self-attention DiT with its text conditioning and timestep baked into tables. The patch adds `ModelVersion.kandinskySR` (`kandinsky_sr`) and a generator of its own, outside the sampler loop. The DiT was checked against a PyTorch reference built from the official code.
+
+- **How it runs:** the start image arrives already at the target size (the client upscales it; the server only restores it) and is processed in 1024 px tiles with a stride of 768 px, one DiT step each, blended with a Hanning window that does not fade at the picture edges. A side under 1024 px is padded and cropped back. The VAE uses the scaling factor 0.3611 and no shift, and decodes in FP32 (FP16 loses fine detail). Stop takes effect between tiles.
+- **Strength is the timestep:** `strength` is not a denoising strength here but one of the 26 baked values from 0.005 to 0.38 (the nearest one within 0.0005); the server refuses any other. DT Hub sets it from its **Creativity** control (0 to 8, default 4) and the upscale factor (x1, x2, x4), for example 0.05, 0.15 and 0.244 at the default.
+- **Ignored:** prompt, negative prompt, sampler, LoRA, controls and mask. A start image is required.
+- **Files:** `kandinsky_image_sr_2_0_f16.ckpt` (about 8 GB) or `kandinsky_image_sr_2_0_i8x.ckpt` (8-bit S, about 4 GB), with `flux_1_vae_f16.ckpt`. They are made from the official transformer with `ModelConverter --kandinsky-sr`, then `QuantI8x -m kandinsky_sr` for 8-bit.
+- **Memory and time:** the peak is about 13 GB (f16) or 9 GB (i8x) with 1024 px tiles, nearly the same at any picture size. On a 64 GB Apple Silicon Mac, f16 took about 5 seconds per tile after the first (4096x3072: 20 tiles, about 100 seconds).
+
 ## Krea 2 Edit (new)
 
 The patch in `krea2-edit.patch` lets Krea 2 take reference pictures (the canvas and the Moodboard images) the way the ComfyUI node pack [comfyui-krea2edit](https://github.com/lbouaraba/comfyui-krea2edit) does: each picture is encoded by the VAE and added to the model's token sequence next to the image being generated, aligned with it. Without a reference picture, Krea 2 behaves exactly as before (the same prompt, settings and seed give the same image).
@@ -53,11 +64,11 @@ With the manual entry, restart DT Hub. Put the picture in the DT Hub Moodboard o
 
 ## Credits
 
-**The engine work (MOSS edit LoRAs, MiniMax H3 Image and the rest of the fork) is by ianiv, the author of [Atelier](https://github.com/ianiv/Atelier).** The Krea 2 Edit, scheduler, seamless tile and Ming-Image patches are by the DT Hub author. This is not an official Draw Things build and not an Atelier release.
+**The engine work (MOSS edit LoRAs, MiniMax H3 Image and the rest of the fork) is by ianiv, the author of [Atelier](https://github.com/ianiv/Atelier).** The Krea 2 Edit, scheduler, seamless tile, Ming-Image and Kandinsky ImageSR patches are by the DT Hub author. This is not an official Draw Things build and not an Atelier release.
 
 - Source: <https://github.com/ianiv/draw-things-community>, branch `atelier-engine`, revision `f4d03b02` (22 November 2026) **plus** `krea2-edit.patch` (in this folder).
 - That fork comes from Draw Things' community repository, <https://github.com/drawthingsai/draw-things-community>.
-- This revision is newer than the previous DT Hub engine (`8f899411`): it brings the upload checks and `--no-file-upload`, schedulers and four ComfyUI samplers, H3 Image fixes, a fix for masks at few steps, and upstream's Inkling 2 Small and GLM 5.3. `krea2-edit.patch` holds the Krea 2 patch, the scheduler patch, the Ming-Image patch (Design and Design-Layer), the seamless tile patch, and the SwiftPM targets of the conversion tools (`ModelConverter`, `QuantI8x`) that Model Converter bundles.
+- This revision is newer than the previous DT Hub engine (`8f899411`): it brings the upload checks and `--no-file-upload`, schedulers and four ComfyUI samplers, H3 Image fixes, a fix for masks at few steps, and upstream's Inkling 2 Small and GLM 5.3. `krea2-edit.patch` holds the Krea 2 patch, the scheduler patch, the Ming-Image patch (Design and Design-Layer), the seamless tile patch, the Kandinsky ImageSR patch, tiled VAE encoding for SeedVR2 pictures past 16.7 megapixels, and the SwiftPM targets of the conversion tools (`ModelConverter`, with the Qwen Image 2.1 VAE and Kandinsky ImageSR conversions, and `QuantI8x`) that Model Converter bundles.
 - License: **GPL-3.0**, see `LICENSE.md`. The source of exactly this binary is the revision above with the patch applied; to rebuild it:
 
 ```
