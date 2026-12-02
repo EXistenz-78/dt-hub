@@ -43,6 +43,11 @@ public final class UpdateController {
   public private(set) var revealedApp: URL?
   public private(set) var lastCheck: Date?
   public private(set) var dismissed: [String: String]
+  /// The plug-ins of the last manifest read, for the repository card in Preferences; an unreachable repository leaves
+  /// the previous list.
+  public private(set) var repository: [ReleaseItem] = []
+  /// Whether the last check gave a manifest; nil before any check.
+  public private(set) var repositoryAvailable: Bool?
 
   public var checkOnLaunchEnabled: Bool {
     didSet { settings.checkOnLaunch = checkOnLaunchEnabled }
@@ -99,6 +104,20 @@ public final class UpdateController {
     await check(silent: true)
   }
 
+  /// The repository card opens: reads the manifest for the list and nothing else (no message, no state, no check date),
+  /// so results on screen and the update window stay as they are. A failure keeps the previous list.
+  public func loadRepository() async {
+    switch await checker.check(base: base) {
+    case .manifest(let fresh):
+      repository = fresh.plugins
+      repositoryAvailable = true
+      // The manifest an install in progress works from is not swapped under it.
+      if case .installing = state {} else { manifest = fresh }
+    case .noInformation, .unreachable:
+      repositoryAvailable = false
+    }
+  }
+
   /// «Controlla ora»: always, and the outcome is told.
   public func checkNow() async {
     await check(silent: false)
@@ -113,6 +132,8 @@ public final class UpdateController {
     switch result {
     case .manifest(let manifest):
       self.manifest = manifest
+      repository = manifest.plugins
+      repositoryAvailable = true
       tag = manifest.tag
       notices = manifest.notices
       remember()
@@ -123,12 +144,14 @@ public final class UpdateController {
       ).filter { !($0.isApp && needsRelaunch) }
       message = silent || !offers.isEmpty ? nil : .upToDate
     case .noInformation:
+      repositoryAvailable = false
       manifest = nil
       notices = [:]
       remember()
       offers = []
       message = silent ? nil : .noInformation
     case .unreachable:
+      repositoryAvailable = false
       message = silent ? nil : .unreachable
     }
   }
@@ -157,12 +180,31 @@ public final class UpdateController {
   /// Fetches and installs the chosen items — the plug-ins first, then the app. An item that fails does not stop the
   /// others; every outcome is in `message`.
   public func install(_ selected: Set<String>) async {
-    guard state == .idle || state == .finished, let manifest else { return }
+    guard state == .idle || state == .finished else { return }
     let chosen = offers.filter { selected.contains($0.id) }
     guard !chosen.isEmpty else { return }
-    let ordered = chosen.filter { !$0.isApp } + chosen.filter(\.isApp)
-    needsRelaunch = false
-    revealedApp = nil
+    await run(chosen.filter { !$0.isApp } + chosen.filter(\.isApp))
+  }
+
+  /// Installs, or updates, one plug-in of the repository list (the card in Preferences). Nothing happens when it is not
+  /// in the list, was made for a contract this app does not know, is not newer than the installed one, or another install
+  /// runs.
+  public func installFromRepository(_ id: String) async {
+    guard state == .idle || state == .finished, let item = manifest?.plugins.first(where: { $0.id == id }),
+      item.contract.map(PluginContract.supported.contains) ?? true
+    else { return }
+    let installed = installedPlugins()[id]
+    if let installed, !(PluginVersion(item.version) > PluginVersion(installed)) { return }
+    await run([UpdateOffer(item: item, installed: installed ?? "")])
+  }
+
+  private func run(_ ordered: [UpdateOffer]) async {
+    guard let manifest else { return }
+    // An app update already done stays done when only plug-ins are installed.
+    if ordered.contains(where: \.isApp) {
+      needsRelaunch = false
+      revealedApp = nil
+    }
     message = nil
     var results: [UpdateResult] = []
     for offer in ordered {

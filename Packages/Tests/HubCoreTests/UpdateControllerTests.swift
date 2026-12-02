@@ -212,4 +212,109 @@ struct UpdateControllerTests {
     try? await Task.sleep(nanoseconds: 100_000_000)
     #expect(rig.controller.state == .finished)
   }
+
+  // MARK: The repository list
+
+  @Test func loadRepositoryFillsTheList() async {
+    let rig = Rig()
+    #expect(rig.controller.repositoryAvailable == nil)
+    await rig.controller.loadRepository()
+    #expect(rig.controller.repository.map(\.id) == ["a", "b"])
+    #expect(rig.controller.repositoryAvailable == true)
+  }
+
+  @Test func theListSurvivesAFailedReload() async {
+    let rig = Rig()
+    await rig.controller.loadRepository()
+    rig.answer.value = .failed
+    await rig.controller.loadRepository()
+    #expect(rig.controller.repositoryAvailable == false)
+    #expect(rig.controller.repository.map(\.id) == ["a", "b"])
+  }
+
+  @Test func aPluginNotInstalledIsInstalledFromTheList() async {
+    let rig = Rig()
+    rig.installedPlugins.value = [:]
+    await rig.controller.loadRepository()
+    await rig.controller.installFromRepository("a")
+    #expect(rig.installed.value == ["A.dthubplugin"])
+    guard case .results(let results) = rig.controller.message else {
+      Issue.record("expected results")
+      return
+    }
+    #expect(results.map(\.id) == ["a"] && results.allSatisfy { $0.error == nil })
+  }
+
+  @Test func anOlderPluginIsUpdatedFromTheList() async {
+    let rig = Rig()
+    await rig.controller.loadRepository()
+    await rig.controller.installFromRepository("b")
+    #expect(rig.installed.value == ["B.dthubplugin"])
+  }
+
+  @Test func aWrongChecksumInstallsNothingFromTheList() async {
+    let rig = Rig()
+    rig.badAssets.value = ["A.dthubplugin.zip"]
+    await rig.controller.loadRepository()
+    await rig.controller.installFromRepository("a")
+    #expect(rig.installed.value.isEmpty)
+    guard case .results(let results) = rig.controller.message else {
+      Issue.record("expected results")
+      return
+    }
+    #expect(results.first?.error == .checksum)
+  }
+
+  @Test func anItemNotNewerOrNotInTheListIsIgnored() async {
+    let rig = Rig()
+    rig.installedPlugins.value = ["a": "2"]
+    await rig.controller.loadRepository()
+    await rig.controller.installFromRepository("a")
+    await rig.controller.installFromRepository("zzz")
+    #expect(rig.installed.value.isEmpty)
+    #expect(rig.controller.message == nil)
+  }
+
+  @Test func anInstallFromTheListRemovesTheOfferOfTheUpdateWindow() async {
+    let rig = Rig()
+    await rig.controller.checkNow()
+    #expect(rig.controller.offers.map(\.id).contains("a"))
+    await rig.controller.installFromRepository("a")
+    #expect(!rig.controller.offers.map(\.id).contains("a"))
+  }
+
+  @Test func nothingStartsWhileAnInstallRuns() async {
+    let rig = Rig(slowDownload: true)
+    rig.installedPlugins.value = [:]
+    await rig.controller.loadRepository()
+    async let first: Void = rig.controller.installFromRepository("a")
+    await Task.yield()
+    await rig.controller.installFromRepository("b")
+    await first
+    #expect(rig.installed.value == ["A.dthubplugin"])
+  }
+
+  @Test func aPluginInstalledFromTheListKeepsAFinishedAppUpdate() async {
+    let rig = Rig()
+    await rig.controller.checkNow()
+    await rig.controller.install(["app"])
+    #expect(rig.controller.needsRelaunch)
+    await rig.controller.installFromRepository("a")
+    #expect(rig.controller.needsRelaunch)
+    await rig.controller.loadRepository()
+    #expect(!rig.controller.offers.contains { $0.isApp })
+  }
+
+  @Test func reloadingTheListLeavesTheResultsAndTheCheckAlone() async {
+    let rig = Rig()
+    await rig.controller.checkNow()
+    await rig.controller.install(["a"])
+    let results = rig.controller.message
+    let checked = rig.controller.lastCheck
+    rig.answer.value = .failed
+    await rig.controller.loadRepository()
+    #expect(rig.controller.message == results)
+    #expect(rig.controller.state == .finished)
+    #expect(rig.controller.lastCheck == checked)
+  }
 }

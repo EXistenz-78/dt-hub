@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// Preferences › Plug-ins: what is installed, the switches, add (a file chosen or dropped) and remove.
 struct PluginsPreferencesView: View {
   let plugins: PluginRegistry
+  let updates: UpdateController
   @State private var offer: PluginInstallOffer?
   @State private var problem: String?
   @State private var isTargeted = false
@@ -37,6 +38,7 @@ struct PluginsPreferencesView: View {
           }
         }
       }
+      repositorySection
       Section {
         HStack(spacing: DS.controlGap) {
           Spacer(minLength: 0)
@@ -46,6 +48,7 @@ struct PluginsPreferencesView: View {
       }
     }
     .formStyle(.grouped)
+    .task { await updates.loadRepository() }
     .overlay(RoundedRectangle(cornerRadius: DS.boxRadius).strokeBorder(DS.accent, lineWidth: isTargeted ? 2 : 0).padding(4))
     .dropDestination(for: URL.self) { urls, _ in
       guard let url = urls.first(where: { $0.pathExtension == "dthubplugin" }) else { return false }
@@ -62,6 +65,91 @@ struct PluginsPreferencesView: View {
       Text(
         String(format: String(localized: "prefs.plugins.confirm.message"), offer.info.version)
           + (offer.replacing.map { "\n" + String(format: String(localized: "prefs.plugins.confirm.replacing"), $0) } ?? ""))
+    }
+  }
+
+  /// The versions installed, as the update check sees them.
+  private var installedVersions: [String: String] {
+    Dictionary(
+      plugins.entries.filter { !$0.id.hasPrefix("broken:") && !$0.version.isEmpty }.map { ($0.id, $0.version) },
+      uniquingKeysWith: { first, _ in first })
+  }
+
+  private var repositorySection: some View {
+    Section {
+      if updates.repositoryAvailable == false {
+        Text("prefs.plugins.repo.unreachable").foregroundStyle(.secondary)
+      }
+      ForEach(
+        PluginCatalog.rows(
+          plugins: updates.repository, installed: installedVersions, supportedContracts: PluginContract.supported)
+      ) { row in
+        repositoryRow(row)
+      }
+    } header: {
+      HStack {
+        Text("prefs.plugins.repo.title")
+        Spacer(minLength: 0)
+        Button {
+          Task { await updates.loadRepository() }
+        } label: {
+          Image(systemName: "arrow.clockwise")
+        }
+        .buttonStyle(.borderless)
+        .help(String(localized: "prefs.plugins.repo.reload"))
+        .accessibilityLabel(String(localized: "prefs.plugins.repo.reload"))
+      }
+    }
+  }
+
+  private func repositoryRow(_ row: PluginCatalogRow) -> some View {
+    HStack(spacing: DS.controlGap) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: "\(row.item.name) \(row.item.version)")
+        Text(verbatim: repositoryNote(row)).font(.caption).foregroundStyle(repositoryNoteIsError(row) ? DS.remove : .secondary)
+      }
+      Spacer(minLength: 0)
+      if case .installing(let name, let fraction) = updates.state, name == row.item.name {
+        ProgressView(value: fraction).frame(width: 80)
+      } else {
+        switch row.state {
+        case .notInstalled:
+          Button("prefs.plugins.repo.install") { Task { await updates.installFromRepository(row.id) } }
+            .buttonStyle(DSPillButtonStyle(prominent: true)).disabled(isInstalling)
+        case .updatable:
+          Button(String(format: String(localized: "prefs.plugins.repo.update"), row.item.version)) {
+            Task { await updates.installFromRepository(row.id) }
+          }
+          .buttonStyle(DSPillButtonStyle(prominent: true)).disabled(isInstalling)
+        case .upToDate, .needsNewerApp:
+          EmptyView()
+        }
+      }
+    }
+  }
+
+  /// An install or a check runs: the buttons wait.
+  private var isInstalling: Bool {
+    if case .installing = updates.state { return true }
+    return updates.state == .checking
+  }
+
+  private func repositoryResult(_ row: PluginCatalogRow) -> UpdateResult? {
+    guard case .results(let results) = updates.message else { return nil }
+    return results.first { $0.id == row.id }
+  }
+
+  private func repositoryNoteIsError(_ row: PluginCatalogRow) -> Bool { repositoryResult(row)?.error != nil }
+
+  private func repositoryNote(_ row: PluginCatalogRow) -> String {
+    if let result = repositoryResult(row) {
+      return result.error.map(UpdateText.error) ?? String(localized: "prefs.plugins.repo.done")
+    }
+    switch row.state {
+    case .notInstalled: return ""
+    case .updatable(let installed), .upToDate(let installed):
+      return String(format: String(localized: "prefs.plugins.repo.installed"), installed)
+    case .needsNewerApp: return String(localized: "prefs.plugins.repo.needsNewerApp")
     }
   }
 
