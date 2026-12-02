@@ -11935,6 +11935,40 @@
         }
       }
     },
+    "updates.error.pluginSignature": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plug-in is not signed by the developer of DT Hub, or its signature is not valid; nothing was installed."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il plug-in non è firmato dallo sviluppatore di DT Hub, o la sua firma non è valida: non è stato installato nulla."
+          }
+        }
+      }
+    },
+    "updates.error.noTeamSignature": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This copy of DT Hub is not signed with a developer certificate, so it cannot check plug-ins from the repository and does not install them. Use Add… with a bundle you trust."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa copia di DT Hub non è firmata con un certificato sviluppatore: non può verificare i plug-in del repository e non li installa. Usa Aggiungi… con un bundle di cui ti fidi."
+          }
+        }
+      }
+    },
     "updates.error.identity": {
       "extractionState": "manual",
       "localizations": {

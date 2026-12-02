@@ -1,6 +1,7 @@
 #!/bin/zsh
 # build-plugin.sh NAME OUT_FOLDER
-# Builds the plug-in in Plugins/NAME into OUT_FOLDER/NAME.dthubplugin (ad-hoc signed). Needs the Swift toolchain; run
+# Builds the plug-in in Plugins/NAME into OUT_FOLDER/NAME.dthubplugin (signed ad hoc, or with the identity of
+# DTHUB_SIGN_LIKE_APP / DTHUB_SIGN_IDENTITY: see PluginKit/Scripts/make-bundle.sh). Needs the Swift toolchain; run
 # from anywhere. Each plug-in's Scripts/build.sh calls this with its own name.
 #
 # The identifier and the version are read from the plug-in's `DTHubManifest(...)` in its sources, so the bundle's

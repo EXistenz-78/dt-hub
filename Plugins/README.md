@@ -80,8 +80,10 @@ Once a plug-in is installed, DT Hub offers its newer versions by itself: at laun
 
 ![Preferences › Plug-ins](../docs/images/preferences-plugins.png)
 
-A plug-in runs code on your Mac with the same permissions as DT Hub: add only plug-ins you trust. The bundles are ad-hoc signed; if
-macOS reports one as blocked, clear its quarantine flag with `xattr -dr com.apple.quarantine <the .dthubplugin>` and add it again.
+A plug-in runs code on your Mac with the same permissions as DT Hub: add only plug-ins you trust. Plug-ins installed from the
+repository (the card in Preferences and the update window) must be signed by the same developer team as DT Hub, or they are refused.
+Bundles you build yourself are signed ad hoc and are added with Add…; if macOS reports one as blocked, clear its quarantine flag with
+`xattr -dr com.apple.quarantine <the .dthubplugin>` and add it again.
 
 ## Build a plug-in bundle yourself
 
@@ -90,7 +92,8 @@ Each plug-in has a `Scripts/build.sh` that makes the bundle. For example, for Pr
     Plugins/PromptMasterI4/Scripts/build.sh "$TMPDIR/pm-i4"
 
 All of them call the one `Plugins/build-plugin.sh NAME OUT_FOLDER`, which reads the identifier and the version from the plug-in's
-`DTHubManifest(...)`: a new version is written there, once.
+`DTHubManifest(...)`: a new version is written there, once. It signs ad hoc; for a release, set `DTHUB_SIGN_LIKE_APP` (or
+`DTHUB_SIGN_IDENTITY`) as described under *Publishing a release* in the main README.
 
 The bundle is `$TMPDIR/pm-i4/PromptMasterI4.dthubplugin`: add it from Preferences as above. As an alternative to the Add… button, put it
 into `~/Library/Application Support/DT Hub/Plug-ins/` with the bundle identifier as its name, replacing any older version (remove it first:

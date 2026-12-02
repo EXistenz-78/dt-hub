@@ -123,7 +123,18 @@ When something is newer, a banner under the header says so: DT Hub itself, and t
 
 Each file is checked against the sha256 in the release before it is unpacked. A plug-in is installed the same way as with **Add…** (it takes effect at the next launch). The app replaces itself in place after `codesign` accepts the new copy, keeps the old one in the Trash, and offers **Restart now**; if its folder cannot be written, the new app is left in your Downloads folder and shown in Finder. A release made without the manifest (0.9.0 and older) is simply not offered.
 
-*Publishing a release:* build the app, run `Scripts/package-release.sh` (it puts the server inside, signs again and writes the `.zip` and the `.dmg`), then `python3 Scripts/make_release_manifest.py <tag> <folder with the zips> [notice.json] > dthub-release.json` (the optional `notice.json`, `{"en": "…", "it": "…"}`, is shown in the update dialog of apps 1.8.1 and newer) and upload that file as one more asset of the release. To try the whole flow on your Mac without publishing anything, serve a folder shaped like `latest/download/dthub-release.json` and `download/<tag>/<zip>` and start the app with `-debug.updateBaseURL http://127.0.0.1:8765`; `DTHUB_LIVE_UPDATE=<folder> swift test --filter LiveUpdateTests` runs the same flow as a test (see the comment in `LiveUpdateTests.swift`).
+*Publishing a release:* build the app, run `Scripts/package-release.sh` (it puts the server inside, signs again and writes the `.zip` and the `.dmg`), build the plug-ins signed by the same developer team as the app (below) and zip each one as `<Name>.dthubplugin.zip`, then `python3 Scripts/make_release_manifest.py <tag> <folder with the zips> [notice.json] > dthub-release.json` (the optional `notice.json`, `{"en": "…", "it": "…"}`, is shown in the update dialog of apps 1.8.1 and newer) and upload that file as one more asset of the release. To try the whole flow on your Mac without publishing anything, serve a folder shaped like `latest/download/dthub-release.json` and `download/<tag>/<zip>` and start the app with `-debug.updateBaseURL http://127.0.0.1:8765`; `DTHUB_LIVE_UPDATE=<folder> swift test --filter LiveUpdateTests` runs the same flow as a test (see the comment in `LiveUpdateTests.swift`).
+
+*Signing the plug-ins of a release:* the repository card in Preferences and the update window install a downloaded plug-in only if its signature is valid and made by the same developer team as the running DT Hub (the team is read from the app's own signature; a build without a team, ad hoc or unsigned, installs no downloaded plug-in). `Plugins/build-plugin.sh` signs ad hoc unless told otherwise, so build release plug-ins with the identity of the built app, which is never written in the repository:
+
+```bash
+export DTHUB_SIGN_LIKE_APP="/path/to/the/built/DT Hub.app"   # or DTHUB_SIGN_IDENTITY="<name or SHA-1 from security find-identity -v -p codesigning>"
+Plugins/PromptMasterI4/Scripts/build.sh "$OUT"               # the same for every plug-in of the release
+codesign --verify --deep --strict "$OUT/PromptMasterI4.dthubplugin"
+(cd "$OUT" && ditto -c -k --keepParent PromptMasterI4.dthubplugin PromptMasterI4.dthubplugin.zip)
+```
+
+With either variable set the build stops if the bundle ends up without a team identifier. *Add…* of a local bundle is not checked this way: it stays the user's choice.
 
 ## First launch (important)
 

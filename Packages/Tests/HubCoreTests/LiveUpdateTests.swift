@@ -19,8 +19,12 @@ struct LiveUpdateTests {
 
   func controller(base: String, live: URL, work: URL) -> (UpdateController, PluginFolder) {
     let plugins = PluginFolder(root: live.appendingPathComponent("plugins"))
+    // The test release is signed ad hoc and `swift test` has no team: the team check has its own tests
+    // (`PluginSignatureTests`), here it lets the plug-ins through.
+    var installer = UpdateInstaller.live
+    installer.verifyPlugin = { _ in nil }
     let controller = UpdateController(
-      checker: .live, installer: .live, replacer: .live,
+      checker: .live, installer: installer, replacer: .live,
       settings: UpdateSettings(defaults: UpdateSettingsTests.defaults()), appVersion: "0.9.0",
       appURL: live.appendingPathComponent("running/DT Hub.app"), appIdentifier: "com.exiztenz.DTHub",
       installedPlugins: { Dictionary(uniqueKeysWithValues: plugins.scan().compactMap(\.info).map { ($0.identifier, $0.version) }) },

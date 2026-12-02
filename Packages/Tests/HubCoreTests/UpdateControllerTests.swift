@@ -37,7 +37,10 @@ struct UpdateControllerTests {
     let defaults: UserDefaults
     let controller: UpdateController
 
-    init(delay: UInt64 = 0, slowDownload: Bool = false, reportsProgress: Bool = false, lastCheck: Date? = nil) {
+    init(
+      delay: UInt64 = 0, slowDownload: Bool = false, reportsProgress: Bool = false, lastCheck: Date? = nil,
+      verifyPlugin: @escaping @Sendable (URL) async -> UpdateError? = { _ in nil }
+    ) {
       self.delay = delay
       let defaults = UpdateSettingsTests.defaults()
       if let lastCheck { defaults.set(lastCheck, forKey: UpdateSettings.lastCheckKey) }
@@ -68,7 +71,8 @@ struct UpdateControllerTests {
               in: folder, name: asset.replacingOccurrences(of: ".zip", with: ""), identifier: id, version: "2")
           }
         },
-        sha256: { url in bad.value.contains(url.lastPathComponent) ? "00" : UpdateControllerTests.sha })
+        sha256: { url in bad.value.contains(url.lastPathComponent) ? "00" : UpdateControllerTests.sha },
+        verifyPlugin: verifyPlugin)
       let replacer = AppReplacer(verifySignature: { _ in true }, trash: { _ in })
       controller = UpdateController(
         checker: checker, installer: installer, replacer: replacer, settings: UpdateSettings(defaults: defaults),

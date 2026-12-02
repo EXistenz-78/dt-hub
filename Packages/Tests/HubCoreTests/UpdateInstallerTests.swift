@@ -36,7 +36,8 @@ struct UpdateInstallerTests {
   func installer(
     bundles: [(name: String, id: String, version: String)] = [
       (name: "PromptMasterI4.dthubplugin", id: pluginID, version: "1.2")
-    ], checksum: String? = sha, downloadFails: Bool = false
+    ], checksum: String? = sha, downloadFails: Bool = false,
+    verifyPlugin: @escaping @Sendable (URL) async -> UpdateError? = { _ in nil }
   ) -> UpdateInstaller {
     UpdateInstaller(
       download: { _, destination, progress in
@@ -49,7 +50,7 @@ struct UpdateInstallerTests {
           try Self.makeBundle(in: folder, name: bundle.name, identifier: bundle.id, version: bundle.version)
         }
       },
-      sha256: { _ in checksum })
+      sha256: { _ in checksum }, verifyPlugin: verifyPlugin)
   }
 
   func fetch(_ installer: UpdateInstaller, item: ReleaseItem = item()) async throws(UpdateError) -> (URL, URL) {

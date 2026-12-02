@@ -9,20 +9,25 @@ public struct UpdateInstaller: Sendable {
   /// A zip into an empty folder.
   public var unzip: @Sendable (URL, URL) async throws -> Void
   public var sha256: @Sendable (URL) async -> String?
+  /// The signature check of a downloaded plug-in (`PluginSignature.live`): nil to accept it, otherwise why not.
+  public var verifyPlugin: @Sendable (URL) async -> UpdateError?
 
   public init(
     download: @escaping @Sendable (URL, URL, @escaping @Sendable (Double) -> Void) async throws -> Void,
     unzip: @escaping @Sendable (URL, URL) async throws -> Void,
-    sha256: @escaping @Sendable (URL) async -> String?
+    sha256: @escaping @Sendable (URL) async -> String?,
+    verifyPlugin: @escaping @Sendable (URL) async -> UpdateError?
   ) {
     self.download = download
     self.unzip = unzip
     self.sha256 = sha256
+    self.verifyPlugin = verifyPlugin
   }
 
   /// Downloads and checks one item; returns the `.app` (for the app) or the `.dthubplugin` (for a plug-in) it holds.
-  /// A wrong sha256, a zip without exactly one bundle, or a plug-in that is not the one the manifest names, throws and
-  /// leaves nothing unzipped.
+  /// A wrong sha256, a zip without exactly one bundle, a plug-in that is not the one the manifest names, or one whose
+  /// signature is not valid and from the app's own team, throws and leaves nothing unzipped. The check comes before the
+  /// plug-in loses its quarantine mark or goes near the plug-ins folder.
   public func fetchBundle(
     _ item: ReleaseItem, manifest: ReleaseManifest, base: URL, work: URL,
     progress: @escaping @Sendable (Double) -> Void
@@ -67,6 +72,10 @@ public struct UpdateInstaller: Sendable {
         try? manager.removeItem(at: unzipped)
         throw .identityMismatch
       }
+      if let refusal = await verifyPlugin(bundle) {
+        try? manager.removeItem(at: unzipped)
+        throw refusal
+      }
     }
     return bundle
   }
@@ -94,7 +103,8 @@ public struct UpdateInstaller: Sendable {
     },
     sha256: { url in
       await Task.detached(priority: .utility) { ServerVersionChecker.sha256(ofFileAt: url.path) }.value
-    })
+    },
+    verifyPlugin: PluginSignature.live)
 }
 
 /// Hands the fraction downloaded to a closure while a download runs.

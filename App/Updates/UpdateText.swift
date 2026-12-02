@@ -21,6 +21,8 @@ enum UpdateText {
     switch error {
     case .checksum: return String(localized: "updates.error.checksum")
     case .signature: return String(localized: "updates.error.signature")
+    case .pluginSignature: return String(localized: "updates.error.pluginSignature")
+    case .noTeamSignature: return String(localized: "updates.error.noTeamSignature")
     case .identityMismatch: return String(localized: "updates.error.identity")
     case .notNewer: return String(localized: "updates.error.notNewer")
     case .noBundle: return String(localized: "updates.error.noBundle")

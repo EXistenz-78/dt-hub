@@ -12,6 +12,10 @@ public enum UpdateError: Error, Equatable, Sendable {
   case identityMismatch
   /// `codesign` does not accept the new app.
   case signature
+  /// A downloaded plug-in is unsigned, its signature is broken, or it was signed by another team than the app's.
+  case pluginSignature
+  /// The running app has no team signature (an ad-hoc or unsigned build), so no downloaded plug-in can be checked.
+  case noTeamSignature
   /// The new app is not newer than the running one.
   case notNewer
   case cannotWrite(String)
