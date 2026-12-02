@@ -25,8 +25,8 @@ modello è MIT (VAE Apache-2.0): nessun vincolo di licenza come per MiniMax H3.
   e batch 1.
 - VAE: FLUX.1-schnell, 16 canali, `scaling_factor` 0.3611, `shift_factor` 0.1159. Già nel motore (`Autoencoder.swift`, famiglie
   Flux).
-- Algoritmo di una chiamata, per ogni tile da 1024×1024 dell'immagine già alla risoluzione finale: `lq = (encode(tile·2−1)
-  − shift)·scale`; `pred = DiT(lq, t)`; `latente = lq − t·pred`; `tile = decode(latente/scale + shift)`, poi clamp.
+- Algoritmo di una chiamata, per ogni tile da 1024×1024 dell'immagine già alla risoluzione finale: `lq = encode(tile·2−1)·scale`
+  (**verificato sul codice ufficiale il 2 dic: lo shift 0.1159 NON si sottrae in encode e NON si aggiunge in decode**; solo `scaling_factor` 0.3611); `pred = DiT(lq, t)`; `latente = lq − t·pred`; `tile = decode(latente/scale + shift)`, poi clamp.
   (I segni e l'ordine di scala e shift vanno copiati dal codice ufficiale `pipeline.py` / `baked_transformer.py`, non da questa
   nota.)
 - Il tiling ufficiale: tile da 1024 in uscita, sovrapposizione 25% sul lato a bassa risoluzione, somma pesata con una finestra
