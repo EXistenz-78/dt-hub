@@ -98,7 +98,8 @@ struct ComputeUnitsEstimatorTests {
     let one = estimate(inputs("kandinsky_sr", width: 1024, height: 1024))
     let nine = estimate(inputs("kandinsky_sr", width: 2048, height: 2048))
     #expect(one > 0)
-    #expect(abs(Double(nine) / Double(one) - 9) < 0.9)
+    // The estimate is rounded up to whole units, so `one` may carry up to 1 unit of rounding: 9 tiles are 9x within 9 units.
+    #expect(abs(nine - 9 * one) <= 9, "one=\(one) nine=\(nine)")
   }
 
   /// The model takes one step at full strength whatever the Steps and Strength of the request show (Strength is the noise level).
@@ -115,6 +116,26 @@ struct ComputeUnitsEstimatorTests {
     #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1792) == [0, 768])
     #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 2048) == [0, 768, 1024])
     #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1100) == [0, 76])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1025) == [0, 1])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 1500) == [0, 476])
+    #expect(ComputeUnitsEstimator.kandinskySRTilePositions(length: 4096) == [0, 768, 1536, 2304, 3072])
+  }
+
+  @Test func kandinskySRNonSquareAndOddSizes() {
+    let one = estimate(inputs("kandinsky_sr", width: 1024, height: 1024))
+    let wide = estimate(inputs("kandinsky_sr", width: 2048, height: 1024))
+    #expect(abs(wide - 3 * one) <= 3, "one=\(one) wide=\(wide)")
+    let tall = estimate(inputs("kandinsky_sr", width: 1024, height: 2048))
+    #expect(tall == wide)
+    let six = estimate(inputs("kandinsky_sr", width: 2048, height: 1792))
+    #expect(abs(six - 6 * one) <= 6, "one=\(one) six=\(six)")
+    let odd = estimate(inputs("kandinsky_sr", width: 1100, height: 1100))
+    #expect(odd >= one && odd > 0 && odd < ComputeUnitsEstimator.ceiling)
+  }
+
+  @Test func kandinskySRIsCappedWithoutTrapping() throws {
+    let huge = try #require(ComputeUnitsEstimator.estimate(inputs("kandinsky_sr", width: 8192, height: 8192, batch: 64)))
+    #expect(huge > 0 && huge <= ComputeUnitsEstimator.ceiling)
   }
 
   @Test func qwenImage2_1SharesItsPrefixWorkAcrossTheBatch() {

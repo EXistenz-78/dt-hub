@@ -64,14 +64,24 @@ struct ModelSelectionTests {
     #expect(result?.advanced.colorCalibration == true)
   }
 
-  /// Unlike SeedVR2, Kandinsky ImageSR 2.0 does not shift the colors: choosing it leaves Color calibration as it is.
+  /// Unlike SeedVR2, Kandinsky ImageSR 2.0 does not shift the colors: choosing it never turns Color calibration on,
+  /// and coming from SeedVR2 (which had turned it on) turns it off again.
   @Test func kandinskySRDoesNotTurnOnColorCalibration() throws {
+    let seedvr = CatalogModel(file: "seedvr2_7b_q8p.ckpt", name: "SeedVR2 7B", family: "seedvr2_7b")
     let sr = CatalogModel(file: "kandinsky_sr.ckpt", name: "Kandinsky ImageSR 2.0", family: "kandinsky_sr")
-    let catalog = ModelCatalog(models: [sr, klein], loras: [], fileCount: 2)
+    let catalog = ModelCatalog(models: [seedvr, sr, klein], loras: [], fileCount: 3)
     let selection = ModelSelection(defaults: try freshDefaults())
     selection.select(klein.file)
-    let result = selection.choose(sr.file, applyingTo: GenerationParameters(), from: .empty, in: catalog)
-    #expect(result?.advanced.colorCalibration != true)
+    // Contrast: SeedVR2 turns it on.
+    let entered = try #require(selection.choose(seedvr.file, applyingTo: GenerationParameters(), from: .empty, in: catalog))
+    #expect(entered.advanced.colorCalibration == true)
+    // Kandinsky SR from SeedVR2 turns it off; from another model it never turns it on.
+    selection.select(seedvr.file)
+    let left = try #require(selection.choose(sr.file, applyingTo: entered, from: .empty, in: catalog))
+    #expect(left.advanced.colorCalibration == false)
+    selection.select(klein.file)
+    let fresh = selection.choose(sr.file, applyingTo: GenerationParameters(), from: .empty, in: catalog)
+    #expect((fresh?.advanced.colorCalibration ?? false) == false)
   }
 
   /// Leaving SeedVR2 turns it off again: on another model's image-to-image it would pull the colors back to the start image.
