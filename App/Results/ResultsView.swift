@@ -351,6 +351,10 @@ struct ResultsView: View {
         )
         .overlay(alignment: .top) { elapsedLabel(result.elapsed) }
         .overlay(alignment: .bottomTrailing) { videoBadge(result) }
+        // A video has no float twin, so the two badges never meet.
+        .overlay(alignment: .bottomTrailing) {
+          if let url = result.fileURL, FloatTIFF.exists(besides: url) { FloatBadge() }
+        }
         .overlay(alignment: .bottomLeading) {
           if let letter = comparison?.letter(of: result.id) { CompareLetter(text: letter).padding(3) }
         }

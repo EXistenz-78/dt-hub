@@ -6682,6 +6682,40 @@
         }
       }
     },
+    "prefs.output.floatTIFF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also save a 32-bit float TIFF"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva anche un TIFF float a 32 bit"
+          }
+        }
+      }
+    },
+    "prefs.output.floatTIFF.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About 12 MB per megapixel, linear sRGB. Pictures only."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circa 12 MB per megapixel, sRGB lineare. Solo immagini."
+          }
+        }
+      }
+    },
     "prefs.output.note": {
       "extractionState": "manual",
       "localizations": {

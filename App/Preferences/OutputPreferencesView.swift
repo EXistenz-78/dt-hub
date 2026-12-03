@@ -7,6 +7,7 @@ import SwiftUI
 struct OutputPreferencesView: View {
   let controller: GenerationController
   let projects: ProjectManager
+  @State private var savesFloat = OutputSettingsStore().savesFloatTIFF()
 
   var body: some View {
     Form {
@@ -19,6 +20,12 @@ struct OutputPreferencesView: View {
         }
       } footer: {
         Text("prefs.output.note").foregroundStyle(.secondary)
+      }
+      Section {
+        Toggle("prefs.output.floatTIFF", isOn: $savesFloat)
+          .onChange(of: savesFloat) { _, value in OutputSettingsStore().setSavesFloatTIFF(value) }
+      } footer: {
+        Text("prefs.output.floatTIFF.note").foregroundStyle(.secondary)
       }
       Section {
         HStack(spacing: DS.controlGap) {

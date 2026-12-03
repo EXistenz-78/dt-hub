@@ -242,6 +242,9 @@ private struct GalleryCell: View {
             .padding(4)
         }
       }
+      .overlay(alignment: .bottomTrailing) {
+        if thumbnail?.hasFloat == true { FloatBadge() }
+      }
       .overlay(alignment: .bottom) {
         if hovering {
           Text(verbatim: entry.project)

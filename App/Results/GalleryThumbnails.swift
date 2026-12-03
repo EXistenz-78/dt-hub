@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import HubCore
+import SwiftUI
 
 /// The small pictures of the Explore grid: read from the files off the main thread, kept in memory while there is room.
 nonisolated final class GalleryThumbnails: @unchecked Sendable {
@@ -10,9 +11,11 @@ nonisolated final class GalleryThumbnails: @unchecked Sendable {
   nonisolated final class Thumbnail: @unchecked Sendable {
     let image: CGImage
     let isVideo: Bool
-    init(image: CGImage, isVideo: Bool) {
+    let hasFloat: Bool
+    init(image: CGImage, isVideo: Bool, hasFloat: Bool) {
       self.image = image
       self.isVideo = isVideo
+      self.hasFloat = hasFloat
     }
     var cost: Int { image.bytesPerRow * image.height }
   }
@@ -32,10 +35,21 @@ nonisolated final class GalleryThumbnails: @unchecked Sendable {
     let work = Task.detached(priority: .utility) { () -> Thumbnail? in
       guard !Task.isCancelled, let image = PNGImageStore.image(at: url, maxPixel: maxPixel) else { return nil }
       let video = FileManager.default.fileExists(atPath: PNGImageStore.videoURL(forPoster: url).path)
-      return Thumbnail(image: image, isVideo: video)
+      return Thumbnail(image: image, isVideo: video, hasFloat: FloatTIFF.exists(besides: url))
     }
     let made = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     if let made { cache.setObject(made, forKey: key, cost: made.cost) }
     return made
+  }
+}
+
+/// The mark of a picture saved also as a float TIFF.
+struct FloatBadge: View {
+  var body: some View {
+    Text(verbatim: "TIFF")
+      .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+      .padding(.horizontal, 5).padding(.vertical, 1)
+      .background(Capsule().fill(Color.black.opacity(0.6)))
+      .padding(3)
   }
 }
