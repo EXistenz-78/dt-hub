@@ -14,7 +14,7 @@
 
 - Opzione spenta di default. Chiave `UserDefaults`: `output.floatTIFF`.
 - PNG, nome e metadati invariati. Il gemello è `<stesso nome>.tiff` nella stessa cartella.
-- TIFF a 32 bit float, spazio `CGColorSpace.extendedSRGB`; RGB `(x + 1) / 2`, senza clamp; alpha com'è (0…1).
+- TIFF a 32 bit float, spazio `CGColorSpace.extendedLinearSRGB`; RGB `v = (x + 1) / 2`, poi sRGB→lineare col segno (`|v| <= 0.04045 ? |v|/12.92 : ((|v|+0.055)/1.055)^2.4`), senza clamp; alpha com'è (0…1).
 - Solo immagini fisse. Nessuna modifica al server. Start image e moodboard invariati.
 - Un errore sul TIFF non fa perdere il PNG.
 - Il TIFF porta il tag TIFF Software = `DT Hub`.
@@ -28,7 +28,7 @@
 2. TIFF non scrivibile (disco pieno, esiste già un file con quel nome): PNG salvato, file esistente intatto, errore nel log, nessun badge (Task 3).
 3. Batch di N immagini o cloud in Bridge Mode: ogni PNG riceve il proprio float, non quello di un'altra immagine o di un invio intermedio (Task 4).
 4. Immagine con trasparenza (tensore ARGB): alpha conservato, canali nell'ordine giusto (Task 2).
-5. NaN o infinito nel tensore: scritto 0.5 (grigio, come il percorso a 8 bit), alpha 1 (Task 2).
+5. NaN o infinito nel tensore: scritto il grigio medio (0.21404 lineare, come il percorso a 8 bit), alpha 1 (Task 2).
 
 Fuori portata in v1: HiDream-O1 (tensore a patch) non produce il TIFF.
 
@@ -53,11 +53,11 @@ Fuori portata in v1: HiDream-O1 (tensore a patch) non produce il TIFF.
 - `ImageHelpers.dtTensorToFloatCGImage(_ tensorData: Data) throws -> CGImage?` — solo per tensori finali; nil se i canali non sono 3 o 4.
 - `GenerationResult.tensors: [Data]` — stesso ordine di `images`; parametro d'init `tensors: [Data] = []`.
 
-- [ ] **Step 1: Test che falliscono.** Header come in `imageToDTTensor` (17 UInt32, payload Float16, offset 68). Helper del test: costruisce il tensore da `[Float16]`, e rilegge la `CGImage` disegnandola in un contesto float `extendedSRGB`.
-  - `rgbIsMappedWithoutClamp`: valori `[-1.2, 0, 1.2]` → `-0.1, 0.5, 1.1` (tolleranza 0.001); `bitsPerComponent == 32`.
+- [ ] **Step 1: Test che falliscono.** Header come in `imageToDTTensor` (17 UInt32, payload Float16, offset 68). Helper del test: costruisce il tensore da `[Float16]`, e rilegge la `CGImage` disegnandola in un contesto float `extendedLinearSRGB`.
+  - `rgbIsMappedWithoutClamp`: valori `[-1.2, 0, 1.2]` → `-0.01002, 0.21404, 1.2428` (tolleranza 0.001); `bitsPerComponent == 32`.
   - `planarTensorMatchesInterleaved`: lo stesso 2×1 in NCHW e NHWC dà gli stessi pixel.
   - `argbKeepsAlpha`: pixel ARGB `[0.5, 1, -1, -1]` → rosso 1, verde 0, blu 0, alpha 0.5 (alpha non premoltiplicato nella `CGImage`: `CGImageAlphaInfo.last`).
-  - `nonFiniteBecomesGray`: NaN e +inf in RGB → 0.5; in alpha → 1.
+  - `nonFiniteBecomesGray`: NaN e +inf in RGB → 0.21404 (grigio medio); in alpha → 1.
   - `latentChannelsGiveNil`: 16 canali → `nil`.
   - `truncatedTensorThrows`: payload corto → errore.
 - [ ] **Step 2:** `swift test --package-path ThirdParty/DrawThings-Swift --filter TensorFloatImage` → FAIL (funzione assente).

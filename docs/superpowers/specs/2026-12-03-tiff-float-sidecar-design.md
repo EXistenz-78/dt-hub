@@ -7,8 +7,8 @@ riduzione a 8 bit, per la post-produzione (Photoshop, Affinity, Krita, GIMP).
 ## Obiettivi
 - Opzione "Salva anche TIFF float", spenta di default.
 - PNG invariato (resta il file di riferimento per metadati e galleria).
-- TIFF RGB float a 32 bit, profilo sRGB, stesso nome e stessa cartella del PNG.
-- Valori `(x + 1) / 2`, senza clamp né arrotondamenti. Con trasparenza: canale alpha float.
+- TIFF RGB float a 32 bit, sRGB **lineare**, stesso nome e stessa cartella del PNG.
+- RGB: `v = (x + 1) / 2`, poi decodifica sRGB → lineare estesa col segno, senza clamp. Alpha float, non convertito.
 - Badge in galleria sulle immagini in doppio formato.
 - Cestinando l'immagine va nel cestino anche il TIFF.
 
@@ -44,7 +44,8 @@ riduzione a 8 bit, per la post-produzione (Photoshop, Affinity, Krita, GIMP).
   non verificato quale limiti per ogni famiglia. Aspettarsi dal TIFF più precisione, non recupero di luci/ombre.
 - Il tensore finale arriva compresso con fpzip (0xf7217). Non verificato se la precisione usata sia senza perdita.
 - Il motore locale non esiste in DT Hub: le immagini arrivano solo dal server.
-- Apertura del TIFF di prova in Photoshop e Affinity: in attesa dell'utente.
+- Photoshop: un TIFF float con valori codificati sRGB viene letto come lineare (toni sbagliati). Con valori lineari
+  l'utente lo vede praticamente uguale al PNG, e le sfumature restano senza scalini. Affinity non provato.
 
 ## Lasciato a chi implementa
 Dove mettere l'opzione, aspetto del badge, come far arrivare il tensore fino al salvataggio.
