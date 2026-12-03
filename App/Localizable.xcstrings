@@ -6682,7 +6682,7 @@
         }
       }
     },
-    "prefs.output.floatTIFF": {
+    "advanced.output.floatTIFF": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -6699,7 +6699,7 @@
         }
       }
     },
-    "prefs.output.floatTIFF.note": {
+    "advanced.output.floatTIFF.note": {
       "extractionState": "manual",
       "localizations": {
         "en": {

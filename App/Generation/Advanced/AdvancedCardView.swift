@@ -7,6 +7,8 @@ struct AdvancedCardView: View {
   let card: AdvancedCard
   @Bindable var controller: GenerationController
   let connection: DrawThingsConnection
+  /// An app setting, not a parameter of the generation: it is kept in UserDefaults and presets leave it alone.
+  @State private var savesFloat = OutputSettingsStore().savesFloatTIFF()
 
   private var model: CatalogModel? { controller.selectedModel() }
   private var catalog: ModelCatalog { connection.monitor.catalog }
@@ -284,28 +286,36 @@ struct AdvancedCardView: View {
   // MARK: Output
 
   @ViewBuilder private var outputRows: some View {
-    Toggle(isOn: advanced.colorCalibration) { Text("advanced.field.colorCalibration") }
+    if shows(.colorCalibration) {
+      Toggle(isOn: advanced.colorCalibration) { Text("advanced.field.colorCalibration") }
+        .toggleStyle(DSCheckboxToggleStyle())
+    }
+    if shows(.compressionArtifacts) {
+      CardRow(label: String(localized: "advanced.field.compressionArtifacts")) {
+        Picker(selection: advanced.compressionArtifacts) {
+          Text("advanced.compression.none").tag(CompressionArtifacts.none)
+          Text(verbatim: "H.264").tag(CompressionArtifacts.h264)
+          Text(verbatim: "H.265").tag(CompressionArtifacts.h265)
+          Text(verbatim: "JPEG").tag(CompressionArtifacts.jpeg)
+        } label: {
+          EmptyView()
+        }
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel(String(localized: "advanced.field.compressionArtifacts"))
+      }
+      if advanced.wrappedValue.compressionArtifacts != .none {
+        CardRow(label: String(localized: "advanced.compression.quality")) {
+          DecimalField(
+            label: String(localized: "advanced.compression.quality"), value: advanced.compressionQuality,
+            range: AdvancedParameters.qualityRange, step: 1)
+        }
+      }
+    }
+    Toggle(isOn: $savesFloat) { Text("advanced.output.floatTIFF") }
       .toggleStyle(DSCheckboxToggleStyle())
-    CardRow(label: String(localized: "advanced.field.compressionArtifacts")) {
-      Picker(selection: advanced.compressionArtifacts) {
-        Text("advanced.compression.none").tag(CompressionArtifacts.none)
-        Text(verbatim: "H.264").tag(CompressionArtifacts.h264)
-        Text(verbatim: "H.265").tag(CompressionArtifacts.h265)
-        Text(verbatim: "JPEG").tag(CompressionArtifacts.jpeg)
-      } label: {
-        EmptyView()
-      }
-      .labelsHidden()
-      .fixedSize()
-      .accessibilityLabel(String(localized: "advanced.field.compressionArtifacts"))
-    }
-    if advanced.wrappedValue.compressionArtifacts != .none {
-      CardRow(label: String(localized: "advanced.compression.quality")) {
-        DecimalField(
-          label: String(localized: "advanced.compression.quality"), value: advanced.compressionQuality,
-          range: AdvancedParameters.qualityRange, step: 1)
-      }
-    }
+      .help(String(localized: "advanced.output.floatTIFF.note"))
+      .onChange(of: savesFloat) { _, value in OutputSettingsStore().setSavesFloatTIFF(value) }
   }
 }
 

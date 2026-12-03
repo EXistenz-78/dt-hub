@@ -15,7 +15,8 @@ struct AdvancedSection: View {
 
   private var visibleCards: [AdvancedCard] {
     AdvancedCard.allCases.filter { card in
-      card.fields.contains {
+      // Output also holds the float TIFF option, which every model has.
+      card == .output || card.fields.contains {
         $0.isShown(for: model, sampler: controller.parameters.sampler) && !$0.isInVideoCards(for: model)
       }
     }

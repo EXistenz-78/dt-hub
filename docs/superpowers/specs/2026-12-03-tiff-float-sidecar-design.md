@@ -12,6 +12,11 @@ riduzione a 8 bit, per la post-produzione (Photoshop, Affinity, Krita, GIMP).
 - Badge in galleria sulle immagini in doppio formato.
 - Cestinando l'immagine va nel cestino anche il TIFF.
 
+## Modifiche dopo la prova (3 dicembre 2026)
+- Il badge dice `+TIFF`.
+- L'opzione sta nella card Output delle impostazioni avanzate di Generazione (sempre visibile), non nelle Preferenze.
+- Trascinamento, «usa come immagine» e Moodboard inviano il PNG (invariato).
+
 ## Non obiettivi
 - Video.
 - Precisione piena in ingresso: start image e moodboard restano a 8 bit.

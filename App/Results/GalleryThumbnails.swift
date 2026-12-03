@@ -46,7 +46,7 @@ nonisolated final class GalleryThumbnails: @unchecked Sendable {
 /// The mark of a picture saved also as a float TIFF.
 struct FloatBadge: View {
   var body: some View {
-    Text(verbatim: "TIFF")
+    Text(verbatim: "+TIFF")
       .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
       .padding(.horizontal, 5).padding(.vertical, 1)
       .background(Capsule().fill(Color.black.opacity(0.6)))
