@@ -23,7 +23,11 @@ extension ImageStore {
   public func trash(_ url: URL) throws {
     try Self.trashOne(url)
     // A video's poster takes its MP4 along (a twin that is not there is no error).
-    if url.pathExtension.lowercased() == "png" { try Self.trashOne(Self.videoURL(forPoster: url)) }
+    if url.pathExtension.lowercased() == "png" {
+      try Self.trashOne(Self.videoURL(forPoster: url))
+      // The float twin goes too, only when DT Hub wrote it.
+      if FloatTIFF.exists(besides: url) { try Self.trashOne(FloatTIFF.url(besides: url)) }
+    }
   }
 
   private static func trashOne(_ url: URL) throws {

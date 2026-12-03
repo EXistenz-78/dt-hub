@@ -20,6 +20,15 @@ public struct OutputSettingsStore {
     return URL(fileURLWithPath: path, isDirectory: true)
   }
 
+  static let floatKey = "output.floatTIFF"
+
+  /// Whether a 32-bit float TIFF is saved next to each PNG; off until chosen.
+  public func savesFloatTIFF() -> Bool { defaults.bool(forKey: Self.floatKey) }
+
+  public func setSavesFloatTIFF(_ value: Bool) {
+    defaults.set(value, forKey: Self.floatKey)
+  }
+
   public func setFolder(_ url: URL) {
     defaults.set(url.path, forKey: Self.key)
   }
