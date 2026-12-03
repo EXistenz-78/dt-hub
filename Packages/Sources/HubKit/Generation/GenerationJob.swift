@@ -98,6 +98,9 @@ public struct GenerationJob: Equatable, Codable, Sendable {
   }
 }
 
+/// Makes the float version of one picture when asked: a float image is large, so none is held until its file is written.
+public typealias FloatImageMaker = @Sendable () -> CGImage?
+
 /// What a running generation reports, in order; `.finished` is always last.
 public enum GenerationUpdate: Sendable {
   /// Sampling step `step` of `totalSteps`; nil step while encoding or decoding.
@@ -105,7 +108,7 @@ public enum GenerationUpdate: Sendable {
   /// A preview of the image being sampled.
   case preview(CGImage)
   /// The float versions of the images of the next `.finished`, one place per image (nil: none for it).
-  case floatImages([CGImage?])
+  case floatImages([FloatImageMaker?])
   /// All the final images of the RUN.
   case finished([CGImage])
   /// The clip of a video RUN.

@@ -190,11 +190,13 @@ enum JobMapper {
     }
   }
 
-  /// The float images of a finished job, from the same last `expected` tensors as `finalImages`; nil for any other
+  /// The makers of the float images of a finished job, from the same last `expected` tensors as `finalImages`; nil for any other
   /// event, for a video or when there are no tensors. A tensor that cannot be converted leaves its place empty.
-  static func floatImages(for event: GenerationEvent, expected: Int, videoFPS: Double?) -> [CGImage?]? {
+  static func floatImages(for event: GenerationEvent, expected: Int, videoFPS: Double?) -> [FloatImageMaker?]? {
     guard case .completed(let result) = event, videoFPS == nil, !result.tensors.isEmpty else { return nil }
-    return result.tensors.suffix(max(1, expected)).map { (try? ImageHelpers.dtTensorToFloatCGImage($0)) ?? nil }
+    return result.tensors.suffix(max(1, expected)).map { tensor -> FloatImageMaker? in
+      { (try? ImageHelpers.dtTensorToFloatCGImage(tensor)) ?? nil }
+    }
   }
 
   /// The results of a job: the last `expected` images. A server on this Mac sends exactly those; the cloud of Draw

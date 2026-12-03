@@ -31,13 +31,13 @@ struct JobMapperFloatTests {
     let event = completed([tensor(-1), tensor(0), tensor(1)])
     let floats = try #require(JobMapper.floatImages(for: event, expected: 2, videoFPS: nil))
     #expect(floats.count == 2)
-    #expect(abs(try red(floats[0]) - 0.21404) < 0.001)
-    #expect(abs(try red(floats[1]) - 1) < 0.001)
+    #expect(abs(try red(floats[0]?()) - 0.21404) < 0.001)
+    #expect(abs(try red(floats[1]?()) - 1) < 0.001)
   }
 
   @Test func badTensorLeavesItsPlaceEmpty() throws {
     let floats = try #require(JobMapper.floatImages(for: completed([Data([1]), tensor(1)]), expected: 2, videoFPS: nil))
-    #expect(floats[0] == nil && floats[1] != nil)
+    #expect(floats[0]?() == nil && floats[1]?() != nil)
   }
 
   @Test func videoAndNoTensorsHaveNoFloats() {

@@ -224,7 +224,10 @@ public struct PNGImageStore: ImageStore {
   private static func unusedURL(in directory: URL, base: String) -> URL {
     var url = directory.appendingPathComponent("\(base).png")
     var counter = 2
-    while FileManager.default.fileExists(atPath: url.path) {
+    // A float TIFF left behind takes the name too: it must not pass for the new picture's twin.
+    while FileManager.default.fileExists(atPath: url.path)
+      || FileManager.default.fileExists(atPath: FloatTIFF.url(besides: url).path)
+    {
       url = directory.appendingPathComponent("\(base)_\(counter).png")
       counter += 1
     }

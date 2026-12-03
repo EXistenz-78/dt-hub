@@ -20,6 +20,8 @@ public struct GeneratedImage: Identifiable, Sendable {
   public var elapsed: TimeInterval?
   /// True for a picture read back from its file at launch: `image` is a small version of it.
   public var isRestored = false
+  /// True when a float TIFF was saved next to the PNG; found once, so that views do not read the disk.
+  public var hasFloatTwin = false
   /// The MP4 next to the poster when the result is a video; nil for pictures (and for a video whose file is gone).
   public var videoURL: URL?
   /// The clip length in seconds; nil for pictures.
@@ -37,6 +39,7 @@ extension GeneratedImage {
     var restored = GeneratedImage(
       image: image, job: job, date: date, fileURL: url, saveError: nil, elapsed: PNGImageStore.elapsed(in: url),
       isRestored: true)
+    restored.hasFloatTwin = FloatTIFF.exists(besides: url)
     if job.isVideo {
       let mp4 = PNGImageStore.videoURL(forPoster: url)
       if FileManager.default.fileExists(atPath: mp4.path) { restored.videoURL = mp4 }
@@ -149,7 +152,7 @@ public final class GenerationSession {
           batch = Batch(index: number + 1, count: batches.count)
           phase = .running(step: nil, totalSteps: job.parameters.steps)
           var began = ContinuousClock.now
-          var floats: [CGImage?] = []
+          var floats: [FloatImageMaker?] = []
           for try await update in backend.generate(job, inputs: inputs) {
             switch update {
             case .progress(let step, let total):
@@ -347,24 +350,28 @@ public final class GenerationSession {
   /// Encodes and writes the images away from the main actor; an image that cannot be saved
   /// is kept with the reason.
   private nonisolated static func save(
-    _ images: [CGImage], floats: [CGImage?], of job: GenerationJob, elapsed: TimeInterval, in store: any ImageStore
+    _ images: [CGImage], floats: [FloatImageMaker?], of job: GenerationJob, elapsed: TimeInterval, in store: any ImageStore
   ) async -> [GeneratedImage] {
     await Task.detached(priority: .userInitiated) {
       let date = Date()
       return images.enumerated().map { index, image in
         do {
           let url = try store.save(image, job: job, index: index, date: date, elapsed: elapsed)
-          if index < floats.count, let float = floats[index] {
+          var hasTwin = false
+          if index < floats.count, let float = floats[index]?() {
             // The PNG is the result: a twin that cannot be written is only logged.
             do {
               try FloatTIFF.write(float, besides: url)
+              hasTwin = true
             } catch {
               Logger(subsystem: "DTHub", category: "output").error("Float TIFF not saved: \(String(describing: error))")
             }
           }
-          return GeneratedImage(
+          var result = GeneratedImage(
             image: reduced(image, to: displayPixels), job: job, date: date, fileURL: url, saveError: nil,
             elapsed: elapsed)
+          result.hasFloatTwin = hasTwin
+          return result
         } catch {
           return GeneratedImage(image: image, job: job, date: date, fileURL: nil, saveError: String(describing: error), elapsed: elapsed)
         }
