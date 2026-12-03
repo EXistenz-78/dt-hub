@@ -253,11 +253,12 @@ public actor DrawThingsService {
         let spec = request.modelFamily == nil ? await modelSpecs.spec(for: request.configuration.model) : nil
         let media = MediaProfile(configuration: request.configuration, family: request.modelFamily, audioSampleRate: request.audioSampleRate, spec: spec)
         let totalSteps = Int(request.configuration.steps)
-        let outputs: (images: [CGImage], audio: [GeneratedAudio])
+        let outputs: (images: [CGImage], audio: [GeneratedAudio], tensors: [Data])
         do {
             outputs = try await connection().generateImage(request: ClientRequest(message: message), options: streamingCallOptions) { response in
                 var assembler = ResponseAssembler()
                 var images: [CGImage] = []
+                var tensors: [Data] = []
                 var audio: [GeneratedAudio] = []
                 for try await message in response.messages {
                     if message.hasCurrentSignpost, let stage = GenerationStage(message.currentSignpost) {
@@ -283,6 +284,7 @@ public actor DrawThingsService {
                         let image = try Self.decodeImage(tensor, family: media.family)
                         emit(.image(image, index: images.count))
                         images.append(image)
+                        tensors.append(tensor)
                     }
                     for tensor in completed.audio {
                         let track = try Self.decodeAudio(tensor, sampleRate: media.audioSampleRate ?? ModelFamily.defaultAudioSampleRate)
@@ -298,7 +300,7 @@ public actor DrawThingsService {
                 guard !images.isEmpty else {
                     throw DrawThingsError.incompleteResponse("the server finished without returning an image; check the server log and the configuration's sampler, guidance and shift for this model")
                 }
-                return (images, audio)
+                return (images, audio, tensors)
             }
         } catch {
             throw DrawThingsError.map(error)
@@ -307,7 +309,7 @@ public actor DrawThingsService {
         DTLogger.debug("Request \(request.id) completed: \(outputs.images.count) image(s), \(outputs.audio.count) audio track(s)", category: .grpc)
         return GenerationResult(
             request: request, images: outputs.images, audio: outputs.audio, media: media,
-            startedAt: startedAt, completedAt: Date()
+            startedAt: startedAt, completedAt: Date(), tensors: outputs.tensors
         )
     }
 

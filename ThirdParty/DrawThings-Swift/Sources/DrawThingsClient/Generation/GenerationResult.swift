@@ -20,6 +20,8 @@ public struct GenerationResult: Sendable, Identifiable {
     public let request: GenerationRequest
     /// Generated images; for video models, the frames in order.
     public let images: [CGImage]
+    /// The tensors the images were decoded from, in the same order (DT Hub patch).
+    public let tensors: [Data]
     /// Generated audio tracks (video models with sound).
     public let audio: [GeneratedAudio]
     /// Media properties: whether this is a video, its frame rate and audio sample rate.
@@ -33,10 +35,12 @@ public struct GenerationResult: Sendable, Identifiable {
         audio: [GeneratedAudio],
         media: MediaProfile,
         startedAt: Date,
-        completedAt: Date
+        completedAt: Date,
+        tensors: [Data] = []
     ) {
         self.request = request
         self.images = images
+        self.tensors = tensors
         self.audio = audio
         self.media = media
         self.startedAt = startedAt
