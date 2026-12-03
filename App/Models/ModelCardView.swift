@@ -11,6 +11,9 @@ struct ModelCardView: View {
   let generation: GenerationController
   let connection: DrawThingsConnection
 
+  @State private var removal: ModelRemoval.Plan?
+  @State private var removalError: String?
+
   private var state: ModelsListState { generation.modelsList }
   private var isOpen: Bool { state.openFile == model.file }
   private var details: ModelDetails { model.details }
@@ -82,16 +85,82 @@ struct ModelCardView: View {
       }
       if let author = details.author { info("models.author") { Text(verbatim: author) } }
     }
-    if let note = details.note {
-      DisclosureGroup("models.note") {
-        Text(markdown(note))
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.top, 4)
+    HStack(alignment: .bottom, spacing: DS.controlGap) {
+      if let note = details.note {
+        DisclosureGroup("models.note") {
+          Text(markdown(note))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+        }
+        // The note comes from a file of the models folder: only web pages open from it.
+        .environment(\.openURL, OpenURLAction { $0.scheme == "https" ? .systemAction : .discarded })
       }
-      // The note comes from a file of the models folder: only web pages open from it.
-      .environment(\.openURL, OpenURLAction { $0.scheme == "https" ? .systemAction : .discarded })
+      Spacer(minLength: 0)
+      // Only for the server DT Hub starts: its models folder is on this Mac.
+      if let folder = connection.localModelsFolder { removeButton(folder) }
     }
+  }
+
+  private func removeButton(_ folder: URL) -> some View {
+    DSIconButton(String(localized: "models.delete"), systemImage: "trash", tint: DS.remove) {
+      do {
+        removal = try ModelRemoval.plan(for: model, others: filesOfOtherModels, in: folder)
+      } catch {
+        removalError = message(error)
+      }
+    }
+    .disabled(connection.isImageWorkActive())
+    .alert(
+      String(format: String(localized: "models.delete.title"), model.name),
+      isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal
+    ) { plan in
+      Button("models.delete.confirm", role: .destructive) {
+        do {
+          try ModelRemoval.perform(plan, in: folder)
+        } catch {
+          removalError = message(error)
+        }
+        Task { await connection.monitor.refresh() }
+      }
+      Button("models.delete.cancel", role: .cancel) {}
+    } message: { plan in
+      Text(verbatim: summary(plan))
+    }
+    .alert(
+      "models.delete.failed",
+      isPresented: Binding(get: { removalError != nil }, set: { if !$0 { removalError = nil } })
+    ) {
+    } message: {
+      Text(verbatim: removalError ?? "")
+    }
+  }
+
+  /// What the other installed models use: their own files and the ones the user gave them in this tab.
+  private var filesOfOtherModels: Set<String> {
+    var used: Set<String> = []
+    for other in connection.monitor.catalog.models where other.file != model.file && !other.isRemote {
+      used.insert(other.file)
+      used.formUnion([other.details.textEncoder, other.details.autoencoder].compactMap { $0 })
+      used.formUnion(other.details.extraEncoders)
+      for part in ModelPart.allCases { used.formUnion(generation.modelSwaps.added(other.file, part)) }
+    }
+    return used
+  }
+
+  private func summary(_ plan: ModelRemoval.Plan) -> String {
+    var lines: [String] = []
+    if !plan.trash.isEmpty {
+      lines.append(String(localized: "models.delete.trashed") + "\n" + plan.trash.joined(separator: "\n"))
+    }
+    if !plan.kept.isEmpty {
+      lines.append(String(localized: "models.delete.kept") + "\n" + plan.kept.joined(separator: "\n"))
+    }
+    return lines.joined(separator: "\n\n")
+  }
+
+  private func message(_ error: any Error) -> String {
+    error is ModelRemoval.Failure ? String(localized: "models.delete.unreadable") : error.localizedDescription
   }
 
   private func markdown(_ text: String) -> AttributedString {

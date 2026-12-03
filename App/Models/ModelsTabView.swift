@@ -26,6 +26,8 @@ struct ModelsTabView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .dsPanel()
+    // The tab frame leaves 4 points at the top and sides of its content, none at the bottom.
+    .padding(.bottom, 4)
   }
 
   @ViewBuilder private var list: some View {
