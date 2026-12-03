@@ -3,6 +3,7 @@ import Foundation
 import HubKit
 import ImageIO
 import Observation
+import OSLog
 import UniformTypeIdentifiers
 
 /// One image of the session strip (spec §7), with the job that made it.
@@ -148,12 +149,15 @@ public final class GenerationSession {
           batch = Batch(index: number + 1, count: batches.count)
           phase = .running(step: nil, totalSteps: job.parameters.steps)
           var began = ContinuousClock.now
+          var floats: [CGImage?] = []
           for try await update in backend.generate(job, inputs: inputs) {
             switch update {
             case .progress(let step, let total):
               phase = .running(step: step, totalSteps: total)
             case .preview(let image):
               preview = image
+            case .floatImages(let images):
+              floats = images
             case .finished(let images) where intermediate != nil:
               if let intermediate, let image = images.last,
                 await Self.writePNG(image, to: intermediate)
@@ -164,7 +168,9 @@ public final class GenerationSession {
               let took = began.duration(to: .now)
               began = .now
               let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
-              let saved = await Self.save(images, of: job, elapsed: seconds / Double(max(images.count, 1)), in: store)
+              let saved = await Self.save(
+                images, floats: floats, of: job, elapsed: seconds / Double(max(images.count, 1)), in: store)
+              floats = []
               results.insert(contentsOf: saved, at: 0)
               // Saved before the strip is cut: what leaves the strip stays in the history file.
               persistHistory()
@@ -341,13 +347,21 @@ public final class GenerationSession {
   /// Encodes and writes the images away from the main actor; an image that cannot be saved
   /// is kept with the reason.
   private nonisolated static func save(
-    _ images: [CGImage], of job: GenerationJob, elapsed: TimeInterval, in store: any ImageStore
+    _ images: [CGImage], floats: [CGImage?], of job: GenerationJob, elapsed: TimeInterval, in store: any ImageStore
   ) async -> [GeneratedImage] {
     await Task.detached(priority: .userInitiated) {
       let date = Date()
       return images.enumerated().map { index, image in
         do {
           let url = try store.save(image, job: job, index: index, date: date, elapsed: elapsed)
+          if index < floats.count, let float = floats[index] {
+            // The PNG is the result: a twin that cannot be written is only logged.
+            do {
+              try FloatTIFF.write(float, besides: url)
+            } catch {
+              Logger(subsystem: "DTHub", category: "output").error("Float TIFF not saved: \(String(describing: error))")
+            }
+          }
           return GeneratedImage(
             image: reduced(image, to: displayPixels), job: job, date: date, fileURL: url, saveError: nil,
             elapsed: elapsed)

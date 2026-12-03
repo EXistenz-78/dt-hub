@@ -7,6 +7,8 @@ public actor DrawThingsBackend: GenerationBackend {
   private let endpoint: ServerEndpoint
   private let options: ConnectionOptions
   /// Called each time a gRPC client is created; lets tests count them.
+  /// Whether to make the float images of the results; read at each RUN.
+  private nonisolated let wantsFloat: @Sendable () -> Bool
   private let onNewClient: @Sendable () -> Void
   /// Created on demand and dropped after a failed check: a client that could not connect
   /// retries on its own with a backoff that grows to 2 minutes, failing every call meanwhile,
@@ -36,12 +38,12 @@ public actor DrawThingsBackend: GenerationBackend {
   ///     (the one DT Hub starts).
   public init(
     host: String, port: Int, useTLS: Bool, sharedSecret: String?, includeRemoteModels: Bool = false,
-    customModels: CustomModelSource? = nil
+    customModels: CustomModelSource? = nil, wantsFloat: @escaping @Sendable () -> Bool = { false }
   ) {
     self.init(
       host: host, port: port, useTLS: useTLS, sharedSecret: sharedSecret, communityModels: .community,
       includeRemoteModels: includeRemoteModels, uncuratedModels: .uncurated, officialModels: .official, cloud: .shared,
-      customModels: customModels) {}
+      customModels: customModels, wantsFloat: wantsFloat) {}
   }
 
   /// The ceiling of a request or reply: 1 GiB. The default (256 MiB) stops an image-to-image or an
@@ -52,6 +54,7 @@ public actor DrawThingsBackend: GenerationBackend {
     host: String, port: Int, useTLS: Bool, sharedSecret: String?, communityModels: LiveModelList? = nil,
     includeRemoteModels: Bool = false, uncuratedModels: LiveModelList? = nil, officialModels: LiveModelList? = nil,
     cloud: CloudCatalog? = nil, customModels: CustomModelSource? = nil,
+    wantsFloat: @escaping @Sendable () -> Bool = { false },
     onNewClient: @escaping @Sendable () -> Void
   ) {
     self.communityModels = communityModels
@@ -70,6 +73,7 @@ public actor DrawThingsBackend: GenerationBackend {
       // The package's own remote list is left off: it would be re-fetched for every unknown file while offline.
       // Official models newer than the bundled snapshot come from `LiveModelList`, downloaded once and kept on disk.
       modelSpecs: .bundled)
+    self.wantsFloat = wantsFloat
     self.onNewClient = onNewClient
   }
 
@@ -234,7 +238,11 @@ public actor DrawThingsBackend: GenerationBackend {
             }
             if let partial { continuation.yield(.finishedVideo(partial)) }
           } else {
+            let floats = self.wantsFloat()
             for try await event in service.stream(request) {
+              if floats, let images = JobMapper.floatImages(for: event, expected: job.parameters.batchSize, videoFPS: nil) {
+                continuation.yield(.floatImages(images))
+              }
               if let update = try update(for: event) { continuation.yield(update) }
             }
           }

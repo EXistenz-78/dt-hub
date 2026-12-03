@@ -49,7 +49,7 @@ struct LiveServerTests {
       case .progress: sawProgress = true
       case .preview: break
       case .finished(let final): images = final
-      case .finishedVideo: break
+      case .finishedVideo, .floatImages: break
       }
     }
     await backend.shutdown()

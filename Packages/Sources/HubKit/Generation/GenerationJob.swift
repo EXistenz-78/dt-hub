@@ -104,6 +104,8 @@ public enum GenerationUpdate: Sendable {
   case progress(step: Int?, totalSteps: Int)
   /// A preview of the image being sampled.
   case preview(CGImage)
+  /// The float versions of the images of the next `.finished`, one place per image (nil: none for it).
+  case floatImages([CGImage?])
   /// All the final images of the RUN.
   case finished([CGImage])
   /// The clip of a video RUN.

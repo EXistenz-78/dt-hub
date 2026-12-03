@@ -267,7 +267,7 @@ final class DrawThingsConnection {
     return DrawThingsBackend(
       host: effective.trimmedHost, port: effective.port, useTLS: effective.useTLS,
       sharedSecret: managed.mode == .managed ? nil : secretStore.read(), includeRemoteModels: dtPlus && canUseDTPlus,
-      customModels: customModels)
+      customModels: customModels, wantsFloat: { OutputSettingsStore().savesFloatTIFF() })
   }
 
   /// The server DT Hub starts does not send the specifications of the models the user imported: they are read from the
