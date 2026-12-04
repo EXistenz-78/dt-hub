@@ -205,7 +205,7 @@ struct ConfigurationTests {
         case "width": c.width = 32
         case "height": c.height = -64
         case "steps": c.steps = 0
-        case "batchSize": c.batchSize = 5
+        case "batchSize": c.batchSize = 10
         case "upscalerScaleFactor": c.upscalerScaleFactor = 300
         case "strength": c.strength = 1.5
         case "clipSkip": c.clipSkip = -1

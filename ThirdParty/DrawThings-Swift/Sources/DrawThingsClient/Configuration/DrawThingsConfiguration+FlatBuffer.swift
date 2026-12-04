@@ -40,7 +40,7 @@ extension DrawThingsConfiguration {
         try size("height", height)
         guard steps >= 1 else { throw fail("steps", "must be at least 1 (got \(steps))") }
         guard batchCount >= 1 else { throw fail("batchCount", "must be at least 1 (got \(batchCount))") }
-        guard (1...4).contains(batchSize) else { throw fail("batchSize", "must be between 1 and 4 (got \(batchSize))") }
+        guard (1...9).contains(batchSize) else { throw fail("batchSize", "must be between 1 and 9 (got \(batchSize))") }
         guard (0...Int32(UInt8.max)).contains(upscalerScaleFactor) else {
             throw fail("upscalerScaleFactor", "must be between 0 and 255 (got \(upscalerScaleFactor))")
         }

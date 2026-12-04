@@ -1,6 +1,6 @@
 # Prompt Master Ming
 
-> **Works with:** Ming-Image 0.1 Design (`ming_image`). On any other family the plug-in is switched off and its tab is hidden.
+> **Works with:** Ming-Image 0.1 and 0.2 Design (`ming_image`). On any other family the plug-in is switched off and its tab is hidden.
 
 A DT Hub plug-in that builds the **structured JSON design prompt of Ming-Image**: the `canvas_settings` (aspect ratio, ambient lighting, image style) and the `layers`, from the background to the front, each with a description, a box, its hierarchy and relation, and its colours. The result goes to the Prompt field of the Generation tab. It can also **read the prompt already in the Generation tab**: when that prompt is a valid Ming JSON, it is imported as boxes and cards, texts included (Image Style, Ambient Lighting, every description, the exact words of text layers, relations and colours).
 

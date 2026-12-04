@@ -35,7 +35,7 @@ struct ContributionContractTests {
   }
 
   @Test func appliedValuesAreLimitedLikeTheCards() {
-    let fields = overlay(#"{"width":1000,"steps":999,"guidanceScale":-4,"batchSize":9,"prompt":"x"}"#)
+    let fields = overlay(#"{"width":1000,"steps":999,"guidanceScale":-4,"batchSize":20,"prompt":"x"}"#)
       .applied(to: GenerationFields())
     #expect(fields.parameters.width == 1024)
     #expect(fields.parameters.steps == GenerationParameters.stepsRange.upperBound)

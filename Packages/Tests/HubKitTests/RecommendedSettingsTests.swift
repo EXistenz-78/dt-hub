@@ -97,6 +97,18 @@ struct RecommendedSettingsTests {
     #expect(shipped.values(forFile: "some_sdxl_finetune.ckpt", family: "sdxl_base_v0.9") != nil)
   }
 
+  /// Ming-Image 0.2 Design-Layer takes the same settings as 0.1: guidance 3 is
+  /// inclusionAI's 2.0 on Draw Things' scale.
+  @Test func theShippedTableHasBothMingDesignLayerReleases() throws {
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let data = try Data(contentsOf: root.appendingPathComponent("App/Resources/RecommendedSettings.json"))
+    let shipped = RecommendedSettings(data: data)
+    #expect(shipped.values(forFile: "ming_image_0.1_design_layer_i8x.ckpt", family: "ming_image")?.guidanceScale == 3)
+    #expect(shipped.values(forFile: "ming_image_0.2_design_layer_i8x.ckpt", family: "ming_image")?.guidanceScale == 3)
+    #expect(shipped.values(forFile: "ming_image_0.2_design_i8x.ckpt", family: "ming_image")?.guidanceScale == 1)
+  }
+
   /// Kandinsky ImageSR 2.0 is a one-step model Draw Things' list does not have: added by hand.
   @Test func theShippedTableHasTheKandinskySRFamily() throws {
     let root = URL(fileURLWithPath: #filePath)

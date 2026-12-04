@@ -237,14 +237,24 @@ struct JobMapperTests {
   }
 
   @Test func clampsOutOfRangeValuesBeforeSending() {
-    let parameters = GenerationParameters(width: 1000, height: 9000, steps: 0, batchSize: 9)
+    let parameters = GenerationParameters(width: 1000, height: 9000, steps: 0, batchSize: 20)
     let configuration = JobMapper.request(
       for: GenerationJob(prompt: "", model: "m.ckpt", parameters: parameters)
     ).configuration
     #expect(configuration.width == 1024)
     #expect(configuration.height == 8192)
     #expect(configuration.steps == 1)
-    #expect(configuration.batchSize == 4)
+    #expect(configuration.batchSize == 9)
+  }
+
+  /// Ming-Image Design-Layer wants layers + 1 pictures in one batch; the client library must let nine through.
+  @Test func aBatchOfNineIsAccepted() throws {
+    let parameters = GenerationParameters(width: 1024, height: 1024, batchSize: 9)
+    let configuration = JobMapper.request(
+      for: GenerationJob(prompt: "", model: "m.ckpt", parameters: parameters)
+    ).configuration
+    #expect(configuration.batchSize == 9)
+    _ = try configuration.toFlatBufferData()
   }
 
   @Test func samplingProgressCarriesTheStep() throws {

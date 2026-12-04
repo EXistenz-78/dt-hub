@@ -316,6 +316,13 @@
       "shift": 3.857,
       "steps": 12
     },
+    "ming_image_0.2_design_layer": {
+      "guidanceScale": 3,
+      "resolutionDependentShift": false,
+      "sampler": 16,
+      "shift": 3.857,
+      "steps": 12
+    },
     "minimax_h3_fl2va": {
       "guidanceScale": 1,
       "resolutionDependentShift": false,

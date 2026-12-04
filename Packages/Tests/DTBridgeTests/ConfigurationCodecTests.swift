@@ -156,7 +156,7 @@ struct ConfigurationCodecTests {
   @Test(arguments: [
     (#"{"steps": 500}"#, "steps"), (#"{"width": 9000}"#, "width"), (#"{"guidanceScale": 80}"#, "guidanceScale"),
     (#"{"loras": [{"file": "a", "weight": 10}]}"#, "weight"), (#"{"upscalerScaleFactor": 3}"#, "upscalerScaleFactor"),
-    (#"{"batchSize": 9}"#, "batchSize"),
+    (#"{"batchSize": 10}"#, "batchSize"),
   ])
   func anOutOfRangeValueIsRejectedNotClamped(json: String, key: String) throws {
     let message = try #require(codec.validate(json, for: state))
