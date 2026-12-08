@@ -17,6 +17,10 @@ This build reads the descriptions of imported models and LoRAs only from `DTH_mo
 
 A card with `"dth_source": "server"` is a copy DT Hub took from the server itself: for a model built into the engine the server ignores it and uses its own, newer description.
 
+## Documents folder
+
+This build uses only the models folder it is started with: it never lists, reads or creates `~/Documents/Models`, so macOS does not ask for access to the Documents folder. Put your model files in the folder you give it.
+
 ## Ming-Image (new)
 
 [Ming-Image 0.1 Design](https://huggingface.co/inclusionAI/Ming-Image-0.1-Design) (inclusionAI, MIT) is a 6B design model (posters, UI, lettering, logos) with a Ling MoE text encoder, a Qwen2.5 vision tower for editing and a 4-channel VAE that can give a transparent background. The patch adds `ModelVersion.mingImage` and everything to run it: the text encoder (with the MoE routing), the DiT conditioning (Z-Image's graph), the 4-channel VAE, editing with reference pictures (the canvas and the Moodboard: the vision tower reads them for the text side, the VAE adds them to the image tokens), the converters for the ComfyUI files of [Comfy-Org/Ming-Image](https://huggingface.co/Comfy-Org/Ming-Image) and its 8-bit S rule. Each part was checked against a PyTorch reference written from inclusionAI's code.

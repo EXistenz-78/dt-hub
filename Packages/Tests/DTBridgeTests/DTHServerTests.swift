@@ -96,6 +96,29 @@ struct DTHServerTests {
     }
   }
 
+  /// The server's models folder is the one it is given: the Documents folder is never listed nor created, so macOS
+  /// has nothing to ask the user about.
+  @Test func theServerStaysOutOfTheDocumentsFolder() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("dth-home-\(UUID().uuidString)", isDirectory: true)
+    let models = home.appendingPathComponent("Documents/Models", isDirectory: true)
+    try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: models.appendingPathComponent("stray.ckpt"))
+    defer { try? FileManager.default.removeItem(at: home) }
+    try put("here.ckpt")
+    let reply = try await withServer(home: home) { try await echo() }
+    #expect(reply.files.filter { $0 == "here.ckpt" }.count == 1)
+    #expect(!reply.files.contains("stray.ckpt"))
+  }
+
+  @Test func theServerMakesNoDocumentsFolder() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("dth-home-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    try writeBothLists(dth: true)
+    _ = try await withServer(home: home) { try await echo() }
+    #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("Documents").path))
+  }
+
   private func writeBothLists(dth: Bool) throws {
     for file in ["te.ckpt", "vae.ckpt", "only_custom.ckpt", "only_custom_lora_f16.ckpt"] { try put(file) }
     try put("custom.json", "[\(model("only_custom.ckpt"))]")

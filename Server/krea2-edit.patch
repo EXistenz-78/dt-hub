@@ -3474,10 +3474,10 @@ index 0000000..2e54bf8
 +  return rotTensor
 +}
 diff --git a/Apps/gRPCServerCLI/gRPCServerCLI.swift b/Apps/gRPCServerCLI/gRPCServerCLI.swift
-index 9cf1540..231d85c 100644
+index 9cf1540..2db189a 100644
 --- a/Apps/gRPCServerCLI/gRPCServerCLI.swift
 +++ b/Apps/gRPCServerCLI/gRPCServerCLI.swift
-@@ -510,6 +510,10 @@ struct gRPCServerCLI: ParsableCommand {
+@@ -510,6 +510,12 @@ struct gRPCServerCLI: ParsableCommand {
        serverLoRALoader = nil
        ModelZoo.externalUrls = [URL(fileURLWithPath: modelsDirectory)]
      }
@@ -3485,6 +3485,8 @@ index 9cf1540..231d85c 100644
 +    ModelZoo.customSpecificationsFileName = "DTH_models.json"
 +    LoRAZoo.customSpecificationsFileName = "DTH_loras.json"
 +    ModelZoo.customSpecificationsFolder = URL(fileURLWithPath: modelsDirectory)
++    // And its own models folder is the one it was given, not Documents/Models.
++    ModelZoo.internalModelsUrl = URL(fileURLWithPath: modelsDirectory)
  
      if noFlashAttention {
        DeviceCapability.isMFAEnabled.store(0, ordering: .releasing)
@@ -3810,7 +3812,7 @@ index 39804e7..34e1b1e 100644
        return false
      }
 diff --git a/Libraries/GRPC/Server/Sources/ImageGenerationServiceImpl.swift b/Libraries/GRPC/Server/Sources/ImageGenerationServiceImpl.swift
-index 2f1f189..c69a32b 100644
+index 2f1f189..f5d6f8f 100644
 --- a/Libraries/GRPC/Server/Sources/ImageGenerationServiceImpl.swift
 +++ b/Libraries/GRPC/Server/Sources/ImageGenerationServiceImpl.swift
 @@ -471,6 +471,20 @@ public final class ImageGenerationServiceImpl: ImageGenerationServiceProvider {
@@ -3834,6 +3836,15 @@ index 2f1f189..c69a32b 100644
        let trace = ImageGeneratorTrace(fromBridge: true)
        // Note that the imageGenerator must be local image generator, otherwise it throws.
        let (images, audio, scaleFactor) = try self.imageGenerator.generate(
+@@ -707,6 +721,8 @@ public final class ImageGenerationServiceImpl: ImageGenerationServiceProvider {
+           fileUrls.append(contentsOf: urls)
+         }
+         if let externalUrl = ModelZoo.externalUrls.first,
++          externalUrl.standardizedFileURL.path
++            != URL(fileURLWithPath: internalFilePath).standardizedFileURL.path,
+           let urls = try? fileManager.contentsOfDirectory(
+             at: externalUrl, includingPropertiesForKeys: [.fileSizeKey],
+             options: [.skipsHiddenFiles, .skipsPackageDescendants, .skipsSubdirectoryDescendants])
 diff --git a/Libraries/ImageGenerator/Sources/ImageGeneratorUtils.swift b/Libraries/ImageGenerator/Sources/ImageGeneratorUtils.swift
 index 3410b5d..5eea718 100644
 --- a/Libraries/ImageGenerator/Sources/ImageGeneratorUtils.swift
@@ -6289,7 +6300,7 @@ index fe6a476..893f010 100644
        return " (Ideogram 4)"
      case .krea2:
 diff --git a/Libraries/ModelZoo/Sources/ModelZoo.swift b/Libraries/ModelZoo/Sources/ModelZoo.swift
-index de202bf..1991862 100644
+index de202bf..5afe54d 100644
 --- a/Libraries/ModelZoo/Sources/ModelZoo.swift
 +++ b/Libraries/ModelZoo/Sources/ModelZoo.swift
 @@ -77,6 +77,8 @@ public struct ModelZoo: DownloadZoo {
@@ -6388,7 +6399,43 @@ index de202bf..1991862 100644
        if builtinModels.contains(specification.file) {
          availableSpecifications = availableSpecifications.filter { $0.file != specification.file }
        }
-@@ -2944,8 +3000,8 @@ public struct ModelZoo: DownloadZoo {
+@@ -2410,10 +2466,21 @@ public struct ModelZoo: DownloadZoo {
+     return nil
+   }
+ 
++  /// The folder used besides `externalUrls`. Unset, it is Documents/Models; a server that is given its models folder
++  /// sets it to that one, so the Documents folder is never touched (macOS asks the user before it is).
++  public static var internalModelsUrl: URL? = nil
++
++  private static func ownModelsUrl() -> URL {
++    let url =
++      internalModelsUrl
++      ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
++      .appendingPathComponent("Models")
++    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
++    return url
++  }
++
+   private static func filePathForOtherModelDownloaded(_ name: String) -> String {
+-    let urls = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+-    let modelZooUrl = urls.first!.appendingPathComponent("Models")
+-    try? FileManager.default.createDirectory(at: modelZooUrl, withIntermediateDirectories: true)
++    let modelZooUrl = ownModelsUrl()
+     if isExternalUrlsPreferred, let externalUrl = externalUrls.first {
+       return externalUrl.appendingPathComponent(name).path
+     }
+@@ -2729,9 +2796,7 @@ public struct ModelZoo: DownloadZoo {
+   }
+ 
+   public static func internalFilePathForModelDownloaded(_ name: String) -> String {
+-    let urls = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+-    let modelZooUrl = urls.first!.appendingPathComponent("Models")
+-    try? FileManager.default.createDirectory(at: modelZooUrl, withIntermediateDirectories: true)
++    let modelZooUrl = ownModelsUrl()
+     return modelZooUrl.appendingPathComponent(name).path
+   }
+ 
+@@ -2944,8 +3009,8 @@ public struct ModelZoo: DownloadZoo {
        return .u(conditionScale: 1)
      case .sd3, .sd3Large, .auraflow, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1,
        .hiDreamO1, .qwenImage, .qwenImage2_1, .wan22_5b, .zImage, .flux2, .flux2_9b, .flux2_4b,
@@ -6399,7 +6446,7 @@ index de202bf..1991862 100644
        .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
        return .u(conditionScale: 1000)
      }
-@@ -2960,11 +3016,12 @@ public struct ModelZoo: DownloadZoo {
+@@ -2960,11 +3025,12 @@ public struct ModelZoo: DownloadZoo {
      case .kandinsky21, .sdxlBase, .sdxlRefiner, .v1, .v2, .ssd1b, .wurstchenStageC,
        .wurstchenStageB, .sd3, .sd3Large, .pixart, .auraflow, .flux1, .hunyuanVideo, .wan21_1_3b,
        .wan21_14b, .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1, .wan22_5b, .zImage,
@@ -6414,7 +6461,7 @@ index de202bf..1991862 100644
        return .timestep
      case .svdI2v:
        return .noise
-@@ -2999,9 +3056,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -2999,9 +3065,9 @@ public struct ModelZoo: DownloadZoo {
        return .rf(.init(sigmaMin: 0, sigmaMax: 1, conditionScale: 1))
      case .sd3, .sd3Large, .auraflow, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1,
        .hiDreamO1, .qwenImage, .wan22_5b, .zImage, .flux2, .flux2_9b, .flux2_4b, .flux3_5b, .fibo2,
@@ -6426,7 +6473,7 @@ index de202bf..1991862 100644
        .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
        return .rf(.init(sigmaMin: 0, sigmaMax: 1, conditionScale: 1_000))
      }
-@@ -3025,7 +3082,7 @@ public struct ModelZoo: DownloadZoo {
+@@ -3025,7 +3091,7 @@ public struct ModelZoo: DownloadZoo {
      case .hiDreamI1:
        return 128
      case .hiDreamO1, .hunyuanVideo, .qwenImage, .qwenImage2_1, .zImage, .ernieImage, .flux2,
@@ -6435,7 +6482,7 @@ index de202bf..1991862 100644
        return 0
      case .wan21_1_3b, .wan21_14b, .wan22_5b, .flux2_9b, .flux2_4b, .cosmos2_5_2b,
        .cosmos2_5_2_9b,
-@@ -3094,8 +3151,14 @@ public struct ModelZoo: DownloadZoo {
+@@ -3094,8 +3160,14 @@ public struct ModelZoo: DownloadZoo {
        return (nil, nil, 1.5305, 0.0609, nil, nil)
      case .flux1, .hiDreamI1, .zImage:
        return (nil, nil, 0.3611, 0.11590, nil, nil)
@@ -6450,7 +6497,7 @@ index de202bf..1991862 100644
      case .hunyuanVideo:
        return (nil, nil, 0.476986, nil, nil, nil)
      case .qwenImage2_1:
-@@ -3471,11 +3534,11 @@ public struct ModelZoo: DownloadZoo {
+@@ -3471,11 +3543,11 @@ public struct ModelZoo: DownloadZoo {
      case .v1, .v2, .kandinsky21, .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageC,
        .wurstchenStageB, .sd3, .pixart, .auraflow, .flux1, .sd3Large, .hunyuanVideo, .wan21_1_3b,
        .wan21_14b, .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1, .wan22_5b, .zImage,
@@ -6464,7 +6511,7 @@ index de202bf..1991862 100644
        return nil
      }
    }
-@@ -3488,8 +3551,8 @@ public struct ModelZoo: DownloadZoo {
+@@ -3488,8 +3560,8 @@ public struct ModelZoo: DownloadZoo {
      case .v1, .v2, .svdI2v, .ssd1b, .sdxlBase, .sdxlRefiner, .pixart, .auraflow, .kandinsky21,
        .wurstchenStageC, .wurstchenStageB, .sd3, .sd3Large, .flux1, .hiDreamI1, .hiDreamO1, .zImage,
        .ernieImage, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .qwenImage, .qwenImage2_1, .wan22_5b,
@@ -6475,7 +6522,7 @@ index de202bf..1991862 100644
        .ideogram4,
        .krea2:
        return 24_000
-@@ -3560,8 +3623,8 @@ public struct ModelZoo: DownloadZoo {
+@@ -3560,8 +3632,8 @@ public struct ModelZoo: DownloadZoo {
        .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .zImage,
        .ernieImage,
        .flux2, .flux2_9b,
@@ -6486,7 +6533,7 @@ index de202bf..1991862 100644
        return 30
      }
    }
-@@ -3585,9 +3648,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -3585,9 +3657,9 @@ public struct ModelZoo: DownloadZoo {
        case .v1, .v2, .kandinsky21, .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageC,
          .wurstchenStageB, .sd3, .pixart, .auraflow, .sd3Large, .wan21_1_3b, .wan21_14b, .qwenImage,
          .qwenImage2_1, .wan22_5b, .zImage, .ernieImage, .flux2, .flux2_9b, .flux2_4b, .flux3_5b, .fibo2, .minimaxH3Image,
@@ -6498,7 +6545,7 @@ index de202bf..1991862 100644
          .longcatVideoAvatar1_5:
          return nil
        case .minimaxH3:
-@@ -3688,7 +3751,7 @@ public struct ModelZoo: DownloadZoo {
+@@ -3688,7 +3760,7 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 13 * 1_024 * 1_024 * 1_024 + 512 * 1_024 * 1_024
        case .hiDreamO1:
          return false
@@ -6507,7 +6554,7 @@ index de202bf..1991862 100644
          return fileSize < 5 * 1_024 * 1_024 * 1_024
        case .ernieImage:
          return fileSize < 9 * 1_024 * 1_024 * 1_024
-@@ -3714,6 +3777,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -3714,6 +3786,9 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 9 * 1_024 * 1_024 * 1_024
        case .krea2:
          return fileSize < 9 * 1_024 * 1_024 * 1_024
@@ -6517,7 +6564,7 @@ index de202bf..1991862 100644
        case .minimaxH3, .minimaxH3Image:
          return fileSize < 28 * 1_024 * 1_024 * 1_024
        }
-@@ -3776,7 +3842,7 @@ public struct ModelZoo: DownloadZoo {
+@@ -3776,7 +3851,7 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 17 * 1_024 * 1_024 * 1_024
        case .hiDreamO1:
          return false
@@ -6526,7 +6573,7 @@ index de202bf..1991862 100644
          return fileSize < 8 * 1_024 * 1_024 * 1_024
        case .ernieImage:
          return fileSize < 9 * 1_024 * 1_024 * 1_024
-@@ -3802,6 +3868,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -3802,6 +3877,9 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 18 * 1_024 * 1_024 * 1_024
        case .krea2:
          return fileSize < 13 * 1_024 * 1_024 * 1_024
@@ -6536,7 +6583,7 @@ index de202bf..1991862 100644
        case .minimaxH3, .minimaxH3Image:
          return fileSize < 36 * 1_024 * 1_024 * 1_024
        }
-@@ -3947,10 +4016,10 @@ extension ModelZoo {
+@@ -3947,10 +4025,10 @@ extension ModelZoo {
    public static func isCLIPSkipAvailable(_ version: ModelVersion) -> Bool {
      switch version {
      case .pixart, .auraflow, .wan21_14b, .wan21_1_3b, .qwenImage, .qwenImage2_1, .svdI2v, .wan22_5b,
