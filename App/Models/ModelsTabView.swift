@@ -12,9 +12,31 @@ struct ModelsTabView: View {
   private var state: ModelsListState { generation.modelsList }
 
   var body: some View {
+    HStack(spacing: DS.rowGap) {
+      models
+      // Only for the server DT Hub starts: its LoRA cards are in a folder of this Mac.
+      if let folder = connection.localModelsFolder {
+        LoRACardView(folder: folder, generation: generation, connection: connection)
+      }
+    }
+    // The tab frame leaves 4 points at the top and sides of its content, none at the bottom.
+    .padding(.bottom, 4)
+    // The lists a version before kept by model become shared once the catalog says each model's original files.
+    .task(id: connection.monitor.catalog.models) { generation.modelSwaps.share(connection.monitor.catalog.models) }
+  }
+
+  private var models: some View {
     @Bindable var state = generation.modelsList
-    VStack(spacing: 0) {
+    return VStack(spacing: 0) {
       DSPanelHeader(icon: "document.badge.gearshape.fill", title: String(localized: "tab.models"))
+        .overlay(alignment: .trailing) {
+          // The server's built-in cards come before the public lists, so the update waits for its answer.
+          if connection.localModelsFolder != nil {
+            CardsUpdateButton(kind: .models, connection: connection)
+              .disabled(connection.monitor.status != .connected)
+              .padding(.trailing, DS.panelPadding)
+          }
+        }
       VStack(alignment: .leading, spacing: DS.rowGap) {
         TextField("models.search", text: $state.query)
           .textFieldStyle(.roundedBorder)
@@ -26,10 +48,6 @@ struct ModelsTabView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .dsPanel()
-    // The tab frame leaves 4 points at the top and sides of its content, none at the bottom.
-    .padding(.bottom, 4)
-    // The lists a version before kept by model become shared once the catalog says each model's original files.
-    .task(id: connection.monitor.catalog.models) { generation.modelSwaps.share(connection.monitor.catalog.models) }
   }
 
   @ViewBuilder private var list: some View {

@@ -102,6 +102,7 @@ final class GenerationController {
   @ObservationIgnored let modelSwaps: ModelSwapStore
   /// What is open in the Models tab.
   @ObservationIgnored let modelsList = ModelsListState()
+  @ObservationIgnored let lorasList = LoRAListState()
   @ObservationIgnored private var pendingSave: Task<Void, Never>?
   @ObservationIgnored var preparation: Task<Void, Never>?
 

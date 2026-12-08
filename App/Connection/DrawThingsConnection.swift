@@ -91,15 +91,31 @@ final class DrawThingsConnection {
   private func startManagedServer(_ settings: ManagedServerSettings) async {
     let folder = settings.modelsFolder.trimmingCharacters(in: .whitespacesAndNewlines)
     if !folder.isEmpty {
-      let sources = DTHSources(
-        folder: URL(fileURLWithPath: folder, isDirectory: true),
-        appFolder: URL(fileURLWithPath: CLILocator.drawThingsAppModelsFolder(), isDirectory: true),
-        supportFolder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-          .appendingPathComponent("DT Hub", isDirectory: true))
+      let sources = cardSources(URL(fileURLWithPath: folder, isDirectory: true))
       cardsReport = await Task.detached { DTHImport.createIfMissing(sources) }.value
       reportCardProblems()
     }
     await managedServer.start(settings)
+  }
+
+  /// Where the cards of a models folder come from, at its first launch and at every Update.
+  private func cardSources(_ folder: URL) -> DTHSources {
+    DTHSources(
+      folder: folder,
+      appFolder: URL(fileURLWithPath: CLILocator.drawThingsAppModelsFolder(), isDirectory: true),
+      supportFolder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("DT Hub", isDirectory: true))
+  }
+
+  /// The Update of the Models tab, for the server DT Hub starts.
+  func updateCards(_ kind: DTHCardKind) async throws -> DTHUpdate.Outcome {
+    guard let folder = localModelsFolder, let backend = makeBackend() as? DrawThingsBackend else {
+      throw BackendError.unreachable("")
+    }
+    defer { Task { await backend.shutdown() } }
+    let outcome = try await backend.updateCards(kind, sources: cardSources(folder))
+    await monitor.refresh()
+    return outcome
   }
 
   private func reportCardProblems() {
