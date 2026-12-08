@@ -40,6 +40,16 @@ public struct DTHCardsFile: Sendable {
 
   public func read() throws -> [String: Data]? { try Self.read(url) }
 
+  private static let lock = NSRecursiveLock()
+
+  /// Every read-change-write of a `DTH_` file goes through here: the import, the update, a removal and the copies of the
+  /// server's cards write the same files from different threads.
+  public static func exclusively<T>(_ body: () throws -> T) rethrows -> T {
+    lock.lock()
+    defer { lock.unlock() }
+    return try body()
+  }
+
   /// Writes the cards in the order of their files, keeping the previous content as `<name>.bak`.
   public func write(_ cards: [String: Data]) throws {
     let list = try cards.keys.sorted().map { try JSONSerialization.jsonObject(with: cards[$0]!) }

@@ -57,6 +57,12 @@ public enum ModelRemoval {
     _ plan: Plan, in folder: URL, fileManager: FileManager = .default,
     trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
   ) throws {
+    try DTHCardsFile.exclusively { try remove(plan, in: folder, fileManager: fileManager, trash: trash) }
+  }
+
+  private static func remove(
+    _ plan: Plan, in folder: URL, fileManager: FileManager, trash: (URL) throws -> Void
+  ) throws {
     let list = DTHCardsFile(folder: folder, kind: .models)
     var cards = try read(list.url)
     func discard(_ file: String) throws {

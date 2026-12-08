@@ -35,14 +35,17 @@ public enum DTHImport {
   private struct Pending: Codable, Equatable {
     /// Files just created, still waiting for the cards of the server and of the public lists.
     var completion: Set<String> = []
-    /// Files created while an original could not be read.
-    var originals: Set<String> = []
   }
 
   /// Creates the `DTH_` files that are missing from the Draw Things files and the old caches; an existing one, whatever
-  /// it holds, is left alone, unless one of its originals could not be read when it was made. Does nothing when the
-  /// folder cannot be listed (a disk that is not there).
+  /// it holds, is left alone, and none of its originals is opened. An original that cannot be read is reported and not
+  /// tried again: the update of the Models tab reads it later. Does nothing when the folder cannot be listed (a disk
+  /// that is not there).
   public static func createIfMissing(_ sources: DTHSources) -> DTHImportReport {
+    DTHCardsFile.exclusively { create(sources) }
+  }
+
+  private static func create(_ sources: DTHSources) -> DTHImportReport {
     var report = DTHImportReport()
     let manager = FileManager.default
     guard let names = try? manager.contentsOfDirectory(atPath: sources.folder.path) else { return report }
@@ -51,18 +54,7 @@ public enum DTHImport {
     for kind in DTHCardKind.allCases {
       let file = DTHCardsFile(folder: sources.folder, kind: kind)
       if manager.fileExists(atPath: file.url.path) {
-        guard let existing = try? file.read() else {
-          report.unreadable.append(file.url)
-          continue
-        }
-        guard pending.originals.contains(kind.fileName) else { continue }
-        let found = imported(kind, from: sources, onDisk: onDisk)
-        report.unreadable += found.unreadable
-        // The folder's own original wins over every other source: without it, wait.
-        if found.unreadable.contains(sources.folder.appendingPathComponent(kind.originalName)) { continue }
-        let merged = existing.merging(found.cards) { _, original in original }
-        guard (try? file.write(merged)) != nil else { continue }
-        if found.unreadable.isEmpty { pending.originals.remove(kind.fileName) }
+        if (try? file.read()) == nil { report.unreadable.append(file.url) }
         continue
       }
       let found = imported(kind, from: sources, onDisk: onDisk)
@@ -70,7 +62,6 @@ public enum DTHImport {
       do {
         try file.write(found.cards)
         pending.completion.insert(kind.fileName)
-        if !found.unreadable.isEmpty { pending.originals.insert(kind.fileName) }
       } catch {
         report.unsaved[kind] = found.cards
       }
@@ -122,6 +113,12 @@ public enum DTHImport {
   static func complete(
     folder: URL, files: [String], server: [DTHCardKind: [String: Data]], lists: [String: Data]
   ) throws {
+    try DTHCardsFile.exclusively { try fill(folder: folder, files: files, server: server, lists: lists) }
+  }
+
+  private static func fill(
+    folder: URL, files: [String], server: [DTHCardKind: [String: Data]], lists: [String: Data]
+  ) throws {
     var pending = self.pending(folder)
     for kind in DTHCardKind.allCases where pending.completion.contains(kind.fileName) {
       let file = DTHCardsFile(folder: folder, kind: kind)
@@ -158,6 +155,10 @@ public enum DTHImport {
   /// Brings the copies of the server's cards up to date with what it says now: a newer server may describe a built-in
   /// model differently, and removing a model reads its files from these cards.
   static func refresh(folder: URL, server: [DTHCardKind: [String: Data]]) throws {
+    try DTHCardsFile.exclusively { try updateCopies(folder: folder, server: server) }
+  }
+
+  private static func updateCopies(folder: URL, server: [DTHCardKind: [String: Data]]) throws {
     for kind in DTHCardKind.allCases {
       let file = DTHCardsFile(folder: folder, kind: kind)
       guard var cards = try file.read() else { continue }

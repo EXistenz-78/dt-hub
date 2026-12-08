@@ -193,22 +193,24 @@ struct DTHImportTests {
     #expect(try names(.loras) == ["l_lora_f16.ckpt": "s"])
   }
 
-  @Test func anOriginalUnreadableAtTheFirstLaunchIsImportedLater() throws {
+  @Test func anOriginalUnreadableAtTheFirstLaunchIsNotReadAgain() throws {
     try models("a.ckpt", "b.ckpt")
     let original = folder.appendingPathComponent("custom.json")
     try put(original, "{")
     try cache("custom-models.json", [("a.ckpt", "cache")])
-    _ = DTHImport.createIfMissing(sources)
-    try DTHImport.complete(folder: folder, files: ["b.ckpt"], server: [:], lists: ["b.ckpt": data("b.ckpt", "list")])
     #expect(DTHImport.createIfMissing(sources).unreadable.map(\.lastPathComponent) == ["custom.json"])
+    let made = try Data(contentsOf: DTHCardsFile(folder: folder, kind: .models).url)
     try put(original, "[\(card("a.ckpt", "mine")),\(card("b.ckpt", "mine"))]")
     #expect(DTHImport.createIfMissing(sources) == DTHImportReport())
-    #expect(try names(.models) == ["a.ckpt": "mine", "b.ckpt": "mine"])
-    // Once read, the original is not opened again.
-    try put(original, "[\(card("a.ckpt", "later"))]")
+    #expect(try Data(contentsOf: DTHCardsFile(folder: folder, kind: .models).url) == made)
+  }
+
+  @Test func laterLaunchesDoNotOpenTheAppFolder() throws {
+    try models("a.ckpt")
     _ = DTHImport.createIfMissing(sources)
-    #expect(try names(.models) == ["a.ckpt": "mine", "b.ckpt": "mine"])
-    #expect(!FileManager.default.fileExists(atPath: marker.path))
+    try put(app.appendingPathComponent("custom.json"), "{")
+    try put(app.appendingPathComponent("custom_lora.json"), "{")
+    #expect(DTHImport.createIfMissing(sources) == DTHImportReport())
   }
 
   /// A copy of the server's own card must not outlive a server that describes the model better.

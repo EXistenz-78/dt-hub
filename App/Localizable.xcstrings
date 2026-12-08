@@ -14304,13 +14304,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These files could not be read or written:\n%@\n\nDT Hub did not change them. Some models or LoRAs may lack their description."
+            "value": "These files could not be read or written:\n%@\n\nDT Hub did not change them. Some models or LoRAs may lack their description: Update, in the Models tab, adds the missing ones."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non è stato possibile leggere o scrivere questi file:\n%@\n\nDT Hub non li ha modificati. Alcuni modelli o LoRA possono restare senza scheda."
+            "value": "Non è stato possibile leggere o scrivere questi file:\n%@\n\nDT Hub non li ha modificati. Alcuni modelli o LoRA possono restare senza scheda: Update, nella scheda Modelli, aggiunge quelle mancanti."
           }
         }
       }

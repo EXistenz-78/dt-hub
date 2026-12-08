@@ -17,6 +17,24 @@ struct DTHCardsTests {
     data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }?["name"] as? String
   }
 
+  @Test func concurrentChangesKeepEveryCard() async throws {
+    try write("[]")
+    let list = file
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for index in 0..<50 {
+        group.addTask {
+          try DTHCardsFile.exclusively {
+            var cards = try list.read() ?? [:]
+            cards["\(index).ckpt"] = Data(#"{"file":"\#(index).ckpt"}"#.utf8)
+            try list.write(cards)
+          }
+        }
+      }
+      try await group.waitForAll()
+    }
+    #expect(try list.read()?.count == 50)
+  }
+
   @Test func theNamesOfTheFiles() {
     #expect(DTHCardKind.models.fileName == "DTH_models.json" && DTHCardKind.models.originalName == "custom.json")
     #expect(DTHCardKind.loras.fileName == "DTH_loras.json" && DTHCardKind.loras.originalName == "custom_lora.json")
