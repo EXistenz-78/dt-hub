@@ -5,6 +5,7 @@ import SwiftUI
 /// The Advanced cards behind a switch (decided with the user, 1 October 2026): off, only the
 /// switch and how many advanced values are changed; on, the cards that apply to the chosen
 /// model, two per row, and a warning for changed values the model does not use (spec §6).
+/// A model with another text encoder or VAE to choose has a card for them, first.
 struct AdvancedSection: View {
   @Bindable var controller: GenerationController
   let connection: DrawThingsConnection
@@ -12,6 +13,29 @@ struct AdvancedSection: View {
   private var model: CatalogModel? { controller.selectedModel() }
   private var advanced: AdvancedParameters { controller.parameters.advanced }
   private var isOn: Binding<Bool> { controller.cards.binding("advanced", default: false) }
+
+  private enum Item {
+    case modelFiles(CatalogModel, [ModelPart])
+    case settings(AdvancedCard)
+  }
+
+  private var items: [Item] {
+    var items = visibleCards.map(Item.settings)
+    if let model {
+      let parts = controller.modelSwaps.partsWithAlternatives(of: model)
+      if !parts.isEmpty { items.insert(.modelFiles(model, parts), at: 0) }
+    }
+    return items
+  }
+
+  @ViewBuilder private func view(_ item: Item) -> some View {
+    switch item {
+    case .modelFiles(let model, let parts):
+      ModelFilesCardView(model: model, parts: parts, controller: controller)
+    case .settings(let card):
+      AdvancedCardView(card: card, controller: controller, connection: connection)
+    }
+  }
 
   private var visibleCards: [AdvancedCard] {
     AdvancedCard.allCases.filter { card in
@@ -42,12 +66,12 @@ struct AdvancedSection: View {
 
       if isOn.wrappedValue {
         hiddenValuesWarning
-        let cards = visibleCards
+        let cards = items
         ForEach(Array(stride(from: 0, to: cards.count, by: 2)), id: \.self) { index in
           DSCardRow {
-            AdvancedCardView(card: cards[index], controller: controller, connection: connection)
+            view(cards[index])
             if index + 1 < cards.count {
-              AdvancedCardView(card: cards[index + 1], controller: controller, connection: connection)
+              view(cards[index + 1])
             } else {
               Color.clear
             }
@@ -55,6 +79,8 @@ struct AdvancedSection: View {
         }
       }
     }
+    // Lists an earlier version kept by model are offered here too, even if the Models tab was never opened.
+    .task(id: connection.monitor.catalog.models) { controller.modelSwaps.share(connection.monitor.catalog.models) }
   }
 
   /// Changed values the chosen model does not use: kept, not sent, one click to reset.

@@ -52,6 +52,23 @@
         }
       }
     },
+    "advanced.card.modelFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VAE and encoder"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VAE ed Encoder"
+          }
+        }
+      }
+    },
     "advanced.card.output": {
       "extractionState": "manual",
       "localizations": {

@@ -64,6 +64,14 @@ public final class ModelSwapStore {
 
   public func selected(_ model: String, _ part: ModelPart) -> String? { models[model]?[part]?.selected }
 
+  /// The parts of a model with something to choose besides the original.
+  public func partsWithAlternatives(of model: CatalogModel) -> [ModelPart] {
+    ModelPart.allCases.filter { part in
+      let original = part == .textEncoder ? model.details.textEncoder : model.details.autoencoder
+      return !added(model.file, part, original: original).isEmpty
+    }
+  }
+
   /// Adds a file to the alternatives and chooses it for this model. The original file is not added: giving it goes back
   /// to it.
   public func add(_ file: String, to model: String, _ part: ModelPart, original: String?) {

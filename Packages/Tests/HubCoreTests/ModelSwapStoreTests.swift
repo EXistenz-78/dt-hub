@@ -14,6 +14,19 @@ struct ModelSwapStoreTests {
     file: "m.ckpt", name: "M", family: "f", details: ModelDetails(textEncoder: "te.ckpt", autoencoder: "vae.ckpt"))
   private let files: Set<String> = ["m.ckpt", "te.ckpt", "vae.ckpt", "te_i8x.ckpt", "other_vae.ckpt"]
 
+  @Test func onlyThePartsWithAlternativesAreOffered() {
+    let s = store()
+    #expect(s.partsWithAlternatives(of: model) == [])
+    // Added from another model with the same VAE: offered here too, whether chosen or not.
+    s.add("other_vae.ckpt", to: "sibling.ckpt", .vae, original: "vae.ckpt")
+    #expect(s.partsWithAlternatives(of: model) == [.vae])
+    s.add("te_i8x.ckpt", to: "m.ckpt", .textEncoder, original: "te.ckpt")
+    s.revert("m.ckpt", .textEncoder)
+    #expect(s.partsWithAlternatives(of: model) == [.textEncoder, .vae])
+    s.remove("other_vae.ckpt", from: "m.ckpt", .vae, original: "vae.ckpt")
+    #expect(s.partsWithAlternatives(of: model) == [.textEncoder])
+  }
+
   @Test func addingAFileChoosesItAndOriginalKeepsTheList() {
     let s = store()
     s.add("te_i8x.ckpt", to: "m.ckpt", .textEncoder, original: "te.ckpt")
