@@ -143,7 +143,9 @@ struct ModelCardView: View {
       used.insert(other.file)
       used.formUnion([other.details.textEncoder, other.details.autoencoder].compactMap { $0 })
       used.formUnion(other.details.extraEncoders)
-      for part in ModelPart.allCases { used.formUnion(generation.modelSwaps.added(other.file, part)) }
+      let swaps = generation.modelSwaps
+      used.formUnion(swaps.added(other.file, .textEncoder, original: other.details.textEncoder))
+      used.formUnion(swaps.added(other.file, .vae, original: other.details.autoencoder))
     }
     return used
   }

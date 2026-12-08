@@ -28,6 +28,8 @@ struct ModelsTabView: View {
     .dsPanel()
     // The tab frame leaves 4 points at the top and sides of its content, none at the bottom.
     .padding(.bottom, 4)
+    // The lists a version before kept by model become shared once the catalog says each model's original files.
+    .task(id: connection.monitor.catalog.models) { generation.modelSwaps.share(connection.monitor.catalog.models) }
   }
 
   @ViewBuilder private var list: some View {

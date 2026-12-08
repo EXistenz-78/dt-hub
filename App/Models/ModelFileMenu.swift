@@ -3,8 +3,8 @@ import HubCore
 import HubKit
 import SwiftUI
 
-/// The button of a text encoder or VAE row and its panel: the original, the files the user gave this model (each with
-/// the trash, which only takes it off the list) and "Add a file…", which lists the server's files to pick from.
+/// The button of a text encoder or VAE row and its panel: the original, the alternatives of every model with that
+/// original (each with the trash, which only takes it off the list, for all of them) and "Add a file…", which lists the server's files to pick from.
 struct ModelFileMenu: View {
   let model: CatalogModel
   let part: ModelPart
@@ -52,11 +52,13 @@ struct ModelFileMenu: View {
       choice(original ?? String(localized: "models.engineDefault"), isChosen: chosen == nil, note: "models.original") {
         store.revert(model.file, part)
       }
-      ForEach(store.added(model.file, part), id: \.self) { file in
+      ForEach(store.added(model.file, part, original: original), id: \.self) { file in
         HStack(spacing: DS.controlGap) {
-          choice(file, isChosen: chosen == file, note: nil) { store.select(file, for: model.file, part) }
+          choice(file, isChosen: chosen == file, note: nil) {
+            store.select(file, for: model.file, part, original: original)
+          }
           DSIconButton(String(localized: "models.removeFile"), systemImage: "trash", tint: DS.remove) {
-            store.remove(file, from: model.file, part)
+            store.remove(file, from: model.file, part, original: original)
           }
         }
       }
