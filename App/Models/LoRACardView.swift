@@ -23,15 +23,14 @@ struct LoRACardView: View {
     @Bindable var state = generation.lorasList
     VStack(spacing: 0) {
       DSPanelHeader(icon: "puzzlepiece.extension.fill", title: String(localized: "loras.title"))
-        .overlay(alignment: .trailing) {
-          CardsUpdateButton(kind: .loras, connection: connection) { generation.lorasList.reload(folder: folder) }
-            .padding(.trailing, DS.panelPadding)
-        }
       VStack(alignment: .leading, spacing: DS.rowGap) {
-        TextField("models.search", text: $state.query)
-          .textFieldStyle(.roundedBorder)
-          .frame(maxWidth: 320)
-          .frame(maxWidth: .infinity, alignment: .trailing)
+        HStack(spacing: DS.controlGap) {
+          CardsUpdateButton(kind: .loras, connection: connection) { generation.lorasList.reload(folder: folder) }
+          TextField("models.search", text: $state.query)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 320)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
         list
       }
       .padding(DS.panelPadding)

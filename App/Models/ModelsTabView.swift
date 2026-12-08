@@ -29,19 +29,18 @@ struct ModelsTabView: View {
     @Bindable var state = generation.modelsList
     return VStack(spacing: 0) {
       DSPanelHeader(icon: "document.badge.gearshape.fill", title: String(localized: "tab.models"))
-        .overlay(alignment: .trailing) {
+      VStack(alignment: .leading, spacing: DS.rowGap) {
+        HStack(spacing: DS.controlGap) {
           // The server's built-in cards come before the public lists, so the update waits for its answer.
           if connection.localModelsFolder != nil {
             CardsUpdateButton(kind: .models, connection: connection)
               .disabled(connection.monitor.status != .connected)
-              .padding(.trailing, DS.panelPadding)
           }
+          TextField("models.search", text: $state.query)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 320)
         }
-      VStack(alignment: .leading, spacing: DS.rowGap) {
-        TextField("models.search", text: $state.query)
-          .textFieldStyle(.roundedBorder)
-          .frame(maxWidth: 320)
-          .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         list
       }
       .padding(DS.panelPadding)

@@ -17,8 +17,8 @@ Solo il server avviato da DT Hub. Con DT+ o un server esterno la scheda Modelli 
 Due card affiancate nella scheda Modelli (mia proposta).
 
 ```
-┌ Modelli ───────── [Update] ┐  ┌ LoRA ──────────── [Update] ┐
-│ [cerca]                    │  │ [cerca]                    │
+┌ Modelli ───────────────────┐  ┌ LoRA ──────────────────────┐
+│          [Update] [cerca]  │  │          [Update] [cerca]  │
 │ ▸ Krea 2 · 3               │  │ ▾ Krea 2 · 125             │
 │ ▾ Qwen Image 2.1 · 2       │  │    nome del lora        🗑 │
 │    scheda modello          │  │ ▸ Z-Image · 51             │
