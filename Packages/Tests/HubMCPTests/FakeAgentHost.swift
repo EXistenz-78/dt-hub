@@ -121,6 +121,14 @@ final class FakeAgentHost: AgentHost {
     calls.append("recallResult \(id) \(prompt) \(parameters)")
   }
   func setStrength(_ value: Double) throws(AgentError) { calls.append("setStrength \(value)") }
+  /// An LTX-like model at 24 fps: counts are 8k + 1.
+  func setFrames(_ frames: Int) throws(AgentError) -> AgentVideo {
+    calls.append("setFrames \(frames)")
+    let taken = 8 * Int((Double(frames - 1) / 8).rounded()) + 1
+    return AgentVideo(
+      frames: taken, framesPerSecond: 24, seconds: (Double(taken) / 24 * 100).rounded() / 100,
+      validFrames: "8k + 1, from 9 to 257")
+  }
   func loadPreset(named: String) -> String? { calls.append("loadPreset \(named)"); return nil }
   func savePreset(named: String) throws(AgentError) { calls.append("savePreset \(named)") }
 

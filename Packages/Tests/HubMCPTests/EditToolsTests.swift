@@ -1,4 +1,5 @@
 import Foundation
+import HubKit
 import MCP
 import Testing
 
@@ -139,6 +140,47 @@ struct EditToolsTests {
     h.host.knownLoRAs = ["a.safetensors"]
     let r = await h.registry.call("add_lora", arguments: ["file": .string("a.safetensors"), "weight": .double(weight)])
     #expect(!r.isError)
+  }
+
+  @Test func setFramesSetsTheLengthOfTheClip() async {
+    let h = harness()
+    let r = await h.registry.call("set_frames", arguments: ["frames": .int(121)])
+    #expect(!r.isError)
+    #expect(h.host.calls == ["setFrames 121"])
+    #expect(text(r).contains("121 frames"))
+    #expect(text(r).contains("5.0 s"))
+    #expect(!text(r).contains("closest"))
+  }
+
+  @Test func setFramesSaysWhenTheModelTookAnotherCount() async {
+    let h = harness()
+    let r = await h.registry.call("set_frames", arguments: ["frames": .int(100)])
+    #expect(text(r).contains("97 frames"))
+    #expect(text(r).contains("closest valid count to 100"))
+    #expect(text(r).contains("8k + 1"))
+  }
+
+  @Test func setFramesRefusesWhatIsNotAPositiveWholeNumber() async {
+    let h = harness()
+    #expect(await h.registry.call("set_frames", arguments: [:]).isError)
+    #expect(await h.registry.call("set_frames", arguments: ["frames": .int(0)]).isError)
+    #expect(await h.registry.call("set_frames", arguments: ["frames": .double(12.5)]).isError)
+    #expect(h.host.calls.isEmpty)
+  }
+
+  @Test func setFramesNeedsTheModifyMode() async {
+    let h = harness(mode: .readOnly)
+    #expect(await h.registry.call("set_frames", arguments: ["frames": .int(121)]).isError)
+    #expect(h.host.calls.isEmpty)
+  }
+
+  @Test func theVideoReadingComesFromTheFamily() throws {
+    let info = try #require(VideoFamilies.info(for: "ltx2.3"))
+    let video = AgentVideo(info: info, frames: 121)
+    #expect(video.frames == 121)
+    #expect(video.framesPerSecond == info.framesPerSecond)
+    #expect(video.seconds == (121 / info.framesPerSecond * 100).rounded() / 100)
+    #expect(video.validFrames == "8k + 1, from \(info.snap(0)) to \(info.snap(100_000))")
   }
 
   @Test func setStrengthOutOfRangeIsRejected() async {

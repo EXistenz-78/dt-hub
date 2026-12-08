@@ -202,6 +202,22 @@ enum EditTools {
         return [.text("Strength \(value).")]
       },
       ToolSpec(
+        name: "set_frames",
+        description:
+          "Sets how many frames the clip has, with a video model (get_app_state gives video: frames, frames per second, "
+          + "seconds and the valid counts). Another number becomes the closest valid one.",
+        schema: ToolSpec.schema([("frames", "integer", "Frames of the clip; seconds times the model's frames per second.")], required: ["frames"]),
+        level: .edit
+      ) { ctx, args in
+        guard case .int(let frames)? = args["frames"], frames > 0 else { throw ToolFailure("'frames' must be a whole number above 0.") }
+        let video = try ctx.host.setFrames(frames)
+        var text = "\(video.frames) frames (\(String(format: "%.1f", video.seconds)) s at \(Int(video.framesPerSecond)) fps)."
+        if video.frames != frames {
+          text += " It is the closest valid count to \(frames): this model takes \(video.validFrames)."
+        }
+        return [.text(text)]
+      },
+      ToolSpec(
         name: "load_preset", description: "Loads a saved preset into the tab (parameters, and its model when it names one).",
         schema: ToolSpec.schema([("name", "string", "A name from list_presets.")], required: ["name"]), level: .edit
       ) { ctx, args in

@@ -87,6 +87,9 @@ final class AppAgentHost: AgentHost {
       "scheduler": .string(p.scheduler.displayName ?? "Own"), "batchSize": .int(p.batchSize),
       "batchCount": .int(p.batchCount), "highRes": .bool(p.highRes),
     ]
+    state.video = VideoFamilies.info(for: currentFamily).map {
+      AgentVideo(info: $0, frames: $0.snap(p.video.numFrames))
+    }
     state.loras = p.loras.map { AgentLoRAUse(file: $0.file, weight: $0.weight) }
     state.moodboardCount = generation.control.moodboardURLs.count
     state.hasStartImage = generation.control.inputs.image != nil
@@ -442,6 +445,15 @@ final class AppAgentHost: AgentHost {
   func setStrength(_ value: Double) throws(AgentError) {
     guard generation.control.inputs.image != nil else { throw .invalid("There is no start image; set one first.") }
     generation.setStrength(value)
+  }
+
+  func setFrames(_ frames: Int) throws(AgentError) -> AgentVideo {
+    guard let info = VideoFamilies.info(for: currentFamily) else {
+      throw .invalid("The chosen model makes no video; pick a video model first (set_model).")
+    }
+    let taken = info.snap(frames)
+    generation.parameters.video.numFrames = taken
+    return AgentVideo(info: info, frames: taken)
   }
 
   func loadPreset(named name: String) -> String? {

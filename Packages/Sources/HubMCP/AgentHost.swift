@@ -1,3 +1,4 @@
+import HubKit
 import Foundation
 
 /// A value an agent sets in a field of the Generation tab.
@@ -209,7 +210,33 @@ public struct AgentState: Equatable, Sendable, Codable {
   public var memory: AgentMemoryReading?
   /// Other files than the chosen model's own, picked by the user in DT Hub ("textEncoder", "vae"); nil with none.
   public var modelFiles: [String: String]?
+  /// The length of the clip; nil when the chosen model makes still pictures.
+  public var video: AgentVideo?
   public init() {}
+}
+
+/// The length of a video model's clip, set with `set_frames`.
+public struct AgentVideo: Equatable, Sendable, Codable {
+  public var frames: Int
+  public var framesPerSecond: Double
+  /// Frames over frames per second, with two decimals.
+  public var seconds: Double
+  /// The counts the model takes, as "8k + 1, from 9 to 257".
+  public var validFrames: String
+
+  public init(frames: Int, framesPerSecond: Double, seconds: Double, validFrames: String) {
+    self.frames = frames
+    self.framesPerSecond = framesPerSecond
+    self.seconds = seconds
+    self.validFrames = validFrames
+  }
+
+  public init(info: VideoFamilyInfo, frames: Int) {
+    self.init(
+      frames: frames, framesPerSecond: info.framesPerSecond,
+      seconds: (info.seconds(forFrames: frames) * 100).rounded() / 100,
+      validFrames: "\(info.frameStep)k + \(info.frameOffset), from \(info.snap(0)) to \(info.snap(100_000))")
+  }
 }
 
 /// The memory of the Mac, in GB with one decimal. Unified memory: the image server, DT Hub (with its language models)
@@ -357,6 +384,8 @@ public protocol AgentHost: AnyObject {
   /// Puts back the prompt (with the negative prompt) and/or the model and parameters of a result of this session.
   func recallResult(id: String, prompt: Bool, parameters: Bool) throws(AgentError)
   func setStrength(_ value: Double) throws(AgentError)
+  /// Sets the frames of the clip to the closest count the video model takes; returns what was set.
+  func setFrames(_ frames: Int) throws(AgentError) -> AgentVideo
   /// Changes Advanced values by name; returns the names applied. An unknown name or a value of the wrong type throws.
   func setAdvanced(_ values: [String: AgentValue]) throws(AgentError) -> [String]
   func setIncremental(_ on: Bool)
