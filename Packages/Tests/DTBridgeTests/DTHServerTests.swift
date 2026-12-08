@@ -70,6 +70,32 @@ struct DTHServerTests {
 
   private func described(_ data: Data) -> Set<String> { Set(LiveModelList.parse(data).keys) }
 
+  @Test func updateAddsTheServersCardBeforeTheLists() async throws {
+    let built = "z_image_turbo_1.0_q8p.ckpt"
+    for file in [built, "qwen_3_vl_4b_instruct_q8p.ckpt", "flux_1_vae_f16.ckpt", "listed.ckpt"] { try put(file) }
+    try put("DTH_models.json", "[]")
+    let published = #"[{"file":"\#(built)","name":"From the list"},{"file":"listed.ckpt","name":"Listed"}]"#
+    let list = LiveModelList(
+      cacheURL: folder.appendingPathComponent("list-cache.json"), download: { _ in Data(published.utf8) })
+    let sources = DTHSources(
+      folder: folder, appFolder: folder.appendingPathComponent("app"), supportFolder: folder.appendingPathComponent("support"))
+    try await withServer {
+      _ = try await echo()
+      let backend = DrawThingsBackend(
+        host: "127.0.0.1", port: Self.port, useTLS: true, sharedSecret: nil, communityModels: list) {}
+      let outcome = try await backend.updateCards(.models, sources: sources)
+      await backend.shutdown()
+      #expect(outcome.added == 2)
+      let cards = try DTHCardsFile(folder: folder, kind: .models).read() ?? [:]
+      func card(_ file: String) -> [String: Any] {
+        cards[file].flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+      }
+      #expect(card(built)["dth_source"] as? String == "server")
+      #expect(card(built)["name"] as? String != "From the list")
+      #expect(card("listed.ckpt")["name"] as? String == "Listed")
+    }
+  }
+
   private func writeBothLists(dth: Bool) throws {
     for file in ["te.ckpt", "vae.ckpt", "only_custom.ckpt", "only_custom_lora_f16.ckpt"] { try put(file) }
     try put("custom.json", "[\(model("only_custom.ckpt"))]")

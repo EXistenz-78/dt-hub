@@ -58,6 +58,13 @@ public actor CachedDownload {
     return known
   }
 
+  /// Like `data()`, but asking the site now, even after a download that worked or one that just failed.
+  public func refreshed() async -> Data? {
+    downloaded = false
+    lastAttempt = nil
+    return await data()
+  }
+
   /// One GET, with no cookies and no cache, given up after five seconds: nothing must wait long on it.
   public static let fetch: @Sendable (URL) async throws -> Data = { url in
     let configuration = URLSessionConfiguration.ephemeral

@@ -54,6 +54,12 @@ public actor LiveModelList {
     return specs
   }
 
+  /// The list asked to the site again: what the Update of the Models tab reads.
+  public func refreshedSpecs() async -> [String: Data] {
+    _ = await source.refreshed()
+    return await specs()
+  }
+
   /// A JSON array of specification objects; those without a `file` are skipped.
   static func parse(_ data: Data) -> [String: Data] {
     guard !data.isEmpty, let array = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [:] }

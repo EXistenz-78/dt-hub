@@ -44,6 +44,28 @@ struct LiveModelListTests {
     spec.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }?["name"] as? String
   }
 
+  @Test func refreshedDownloadsAgain() async {
+    let list = list()
+    download.set(Self.two)
+    _ = await list.specs()
+    download.set(#"[{"file":"new.ckpt","name":"New"}]"#)
+    let specs = await list.refreshedSpecs()
+    #expect(download.calls == 2)
+    #expect(Array(specs.keys) == ["new.ckpt"])
+  }
+
+  @Test func refreshedKeepsTheSavedCopyWhenTheDownloadFails() async {
+    download.set(Self.two)
+    _ = await list().specs()
+    download.fail()
+    let list = list()
+    _ = await list.specs()
+    // Not "tried a moment ago": Update asks now.
+    let specs = await list.refreshedSpecs()
+    #expect(download.calls == 3)
+    #expect(specs.count == 2)
+  }
+
   @Test func theListIsDownloadedSavedAndReadByFile() async throws {
     download.set(Self.two)
     let specs = await list().specs()

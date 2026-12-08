@@ -75,6 +75,26 @@ public actor DrawThingsBackend: GenerationBackend {
     self.onNewClient = onNewClient
   }
 
+  /// The Update of the Models tab. Models ask the server for its built-in cards and the public lists (Community, then
+  /// Official, then Uncurated) as they are now; LoRAs need neither.
+  public func updateCards(_ kind: DTHCardKind, sources: DTHSources) async throws -> DTHUpdate.Outcome {
+    guard kind == .models else { return try DTHUpdate.run(kind, sources: sources, server: [:], lists: [:]) }
+    let service = currentService()
+    let reply: EchoReply
+    do {
+      reply = try await service.echo(name: "DT Hub")
+    } catch {
+      discard(service)
+      throw BackendError.unreachable(error.localizedDescription)
+    }
+    var lists: [String: Data] = [:]
+    for list in [communityModels, officialModels, uncuratedModels] {
+      guard let list else { continue }
+      lists.merge(await list.refreshedSpecs()) { first, _ in first }
+    }
+    return try DTHUpdate.run(kind, sources: sources, server: LiveModelList.parse(reply.override.models), lists: lists)
+  }
+
   public func fetchCatalog() async throws -> ModelCatalog {
     let service = currentService()
     let reply: EchoReply
