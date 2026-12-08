@@ -27,23 +27,21 @@ public actor DrawThingsBackend: GenerationBackend {
   private let uncuratedModels: LiveModelList?
   /// What the cloud has: with DT+ the menu lists only its models, and its LoRAs join the local ones.
   private let cloud: CloudCatalog?
-  /// Where the specifications of the models the user imported are read from: the server DT Hub starts does not send
-  /// them.
-  private let customModels: CustomModelSource?
+  /// The `DTH_` cards of the server DT Hub starts; nil for any other server.
+  private let localCards: LocalCards?
 
   /// - Parameters:
   ///   - useTLS: the Draw Things API server uses TLS by default (spec §5).
   ///   - sharedSecret: sent with every request when the server requires one.
-  ///   - customModels: where to read the specifications of imported models from, for a server that does not send them
-  ///     (the one DT Hub starts).
+  ///   - localCards: the cards of the models folder, for the server DT Hub starts.
   public init(
     host: String, port: Int, useTLS: Bool, sharedSecret: String?, includeRemoteModels: Bool = false,
-    customModels: CustomModelSource? = nil, wantsFloat: @escaping @Sendable () -> Bool = { false }
+    localCards: LocalCards? = nil, wantsFloat: @escaping @Sendable () -> Bool = { false }
   ) {
     self.init(
       host: host, port: port, useTLS: useTLS, sharedSecret: sharedSecret, communityModels: .community,
       includeRemoteModels: includeRemoteModels, uncuratedModels: .uncurated, officialModels: .official, cloud: .shared,
-      customModels: customModels, wantsFloat: wantsFloat) {}
+      localCards: localCards, wantsFloat: wantsFloat) {}
   }
 
   /// The ceiling of a request or reply: 1 GiB. The default (256 MiB) stops an image-to-image or an
@@ -53,7 +51,7 @@ public actor DrawThingsBackend: GenerationBackend {
   init(
     host: String, port: Int, useTLS: Bool, sharedSecret: String?, communityModels: LiveModelList? = nil,
     includeRemoteModels: Bool = false, uncuratedModels: LiveModelList? = nil, officialModels: LiveModelList? = nil,
-    cloud: CloudCatalog? = nil, customModels: CustomModelSource? = nil,
+    cloud: CloudCatalog? = nil, localCards: LocalCards? = nil,
     wantsFloat: @escaping @Sendable () -> Bool = { false },
     onNewClient: @escaping @Sendable () -> Void
   ) {
@@ -62,7 +60,7 @@ public actor DrawThingsBackend: GenerationBackend {
     self.uncuratedModels = uncuratedModels
     self.officialModels = officialModels
     self.cloud = cloud
-    self.customModels = customModels
+    self.localCards = localCards
     endpoint = ServerEndpoint(host: host, port: port)
     options = ConnectionOptions(
       security: useTLS ? .tls() : .plaintext,
@@ -91,7 +89,9 @@ public actor DrawThingsBackend: GenerationBackend {
     // right specification.
     installedFiles = Set(reply.files)
     let live: [String: Data] = await communityModels?.specs() ?? [:]
-    if !live.isEmpty {
+    if let localCards {
+      await registerLocalCards(localCards, reply: reply, community: live, on: service)
+    } else if !live.isEmpty {
       await service.modelSpecs.register(Self.specs(toRegisterFor: reply.files, live: live))
     }
     // The bundled video specs, only for the files nobody (the server, the lists) describes.
@@ -101,14 +101,6 @@ public actor DrawThingsBackend: GenerationBackend {
     }
     let bundled = Self.bundledSpecs(toRegisterFor: reply.files, described: described)
     if !bundled.isEmpty { await service.modelSpecs.register(bundled) }
-    // The imported models the server did not describe: their specification is in a custom.json.
-    if let customModels {
-      var described: Set<String> = []
-      for file in reply.files where await service.modelSpecs.spec(for: file) != nil { described.insert(file) }
-      let custom = CustomModelFiles.specs(for: reply.files, described: described, source: customModels)
-      let undescribed = custom.values.compactMap { ModelSpec(json: $0) }
-      if !undescribed.isEmpty { await service.modelSpecs.register(undescribed) }
-    }
     var specs: [String: ModelSpecInfo] = [:]
     for file in reply.files {
       var json = originals.spec(for: file)
@@ -116,9 +108,8 @@ public actor DrawThingsBackend: GenerationBackend {
       if let json { specs[file] = CatalogBuilder.specInfo(json: json, file: file) }
     }
     var loraMetadata = reply.override.loras
-    if let customModels {
-      loraMetadata = CustomModelFiles.loraMetadata(
-        merging: loraMetadata, candidates: reply.files.filter { $0.contains("_lora_") }, source: customModels.loras)
+    if let localCards {
+      loraMetadata = LocalCards.loraMetadata(echo: loraMetadata, cards: localCards.cards(.loras))
     }
     let catalog = CatalogBuilder.build(files: reply.files, modelSpecs: specs, loraMetadata: loraMetadata)
     guard includeRemoteModels else { return catalog }
@@ -139,18 +130,41 @@ public actor DrawThingsBackend: GenerationBackend {
     return CatalogBuilder.addingRemoteModels(to: catalog, live: remote, sources: sources)
   }
 
-  /// The imported LoRAs of the job that nothing describes (the gRPCServerCLI does not send them): their entry of the
-  /// models folder's `custom_lora.json`, so the request carries it whole, with its `modifier`.
-  /// The LoRAs the user marked as edit (`edit`) are always registered again, with `modifier: kontext` when their entry has
-  /// none: the category can change between two jobs, and a spec registered before would otherwise stay.
-  private func registerCustomLoRASpecs(_ files: [String], edit: Set<String> = [], on service: DrawThingsService) async {
-    guard let customModels, let folderFile = customModels.folderFile, !files.isEmpty else { return }
-    var undescribed: [String] = []
-    for file in files where edit.contains(file) { undescribed.append(file) }
-    for file in files where !edit.contains(file) {
-      if await service.modelSpecs.spec(for: file) == nil { undescribed.append(file) }
+  /// The server DT Hub starts: its models are described by the `DTH_` cards, not by the public lists. The first launch
+  /// also completes the cards here, with the server's answer.
+  private func registerLocalCards(
+    _ localCards: LocalCards, reply: EchoReply, community: [String: Data], on service: DrawThingsService
+  ) async {
+    let server = LiveModelList.parse(reply.override.models)
+    if DTHImport.isPending(localCards.folder) {
+      try? DTHImport.complete(
+        folder: localCards.folder, files: reply.files,
+        server: [.models: server, .loras: LiveModelList.parse(reply.override.loras)],
+        lists: await publicLists(community: community))
     }
-    let specs = CustomModelFiles.loraSpecs(for: undescribed, besides: folderFile, edit: edit).values.compactMap { ModelSpec(json: $0) }
+    // A swapped model keeps what its job registered.
+    let files = reply.files.filter { originals.spec(for: $0) == nil }
+    await service.modelSpecs.register(
+      LocalCards.registrations(files: files, cards: localCards.cards(.models), server: server))
+  }
+
+  /// Community, then the Official and Uncurated lists if they are already on disk (they are only downloaded for DT+).
+  private func publicLists(community: [String: Data]) async -> [String: Data] {
+    guard !community.isEmpty else { return [:] }
+    func saved(_ name: String, _ parse: (Data) -> [String: Data]) -> [String: Data] {
+      (try? Data(contentsOf: CachedDownload.supportFile(name))).map(parse) ?? [:]
+    }
+    return community
+      .merging(saved("official-models-list.json", LiveModelList.parseOfficial)) { first, _ in first }
+      // Uncurated: its cache keeps an old name.
+      .merging(saved("community-models-list.json", LiveModelList.parse)) { first, _ in first }
+  }
+
+  /// The LoRAs of a job with their local cards. Registered again every time: the user's edit category can change
+  /// between two jobs.
+  private func registerLocalLoRASpecs(_ files: [String], edit: Set<String>, on service: DrawThingsService) async {
+    guard let localCards, !files.isEmpty else { return }
+    let specs = localCards.loraSpecs(for: files, edit: edit)
     if !specs.isEmpty { await service.modelSpecs.register(specs) }
   }
 
@@ -215,7 +229,7 @@ public actor DrawThingsBackend: GenerationBackend {
         do {
           let service = await self.currentService()
           await self.registerRemoteSpec(for: job.model, loras: job.parameters.loras.map(\.file), on: service)
-          await self.registerCustomLoRASpecs(
+          await self.registerLocalLoRASpecs(
             job.parameters.loras.map(\.file), edit: Set(job.editLoRAFiles ?? []), on: service)
           for entry in Self.swapRegistrations(for: job) {
             await self.registerModelSwap(entry.swap, for: entry.model, on: service)

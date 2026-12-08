@@ -67,13 +67,17 @@ public enum DTHImport {
     return report
   }
 
+  static func isPending(_ folder: URL) -> Bool {
+    FileManager.default.fileExists(atPath: folder.appendingPathComponent(pendingMarker).path)
+  }
+
   /// The second half of the first launch, once the server has answered: the files still without a card take the
   /// server's, then (models only) the public lists'. The marker stays while there are no lists, to try again.
   static func complete(
     folder: URL, files: [String], server: [DTHCardKind: [String: Data]], lists: [String: Data]
   ) throws {
     let marker = folder.appendingPathComponent(pendingMarker)
-    guard FileManager.default.fileExists(atPath: marker.path) else { return }
+    guard isPending(folder) else { return }
     for kind in DTHCardKind.allCases {
       let file = DTHCardsFile(folder: folder, kind: kind)
       guard var cards = try file.read() else { continue }
