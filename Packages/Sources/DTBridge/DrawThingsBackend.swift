@@ -136,12 +136,12 @@ public actor DrawThingsBackend: GenerationBackend {
     _ localCards: LocalCards, reply: EchoReply, community: [String: Data], on service: DrawThingsService
   ) async {
     let server = LiveModelList.parse(reply.override.models)
+    let said: [DTHCardKind: [String: Data]] = [.models: server, .loras: LiveModelList.parse(reply.override.loras)]
     if DTHImport.isPending(localCards.folder) {
       try? DTHImport.complete(
-        folder: localCards.folder, files: reply.files,
-        server: [.models: server, .loras: LiveModelList.parse(reply.override.loras)],
-        lists: await publicLists(community: community))
+        folder: localCards.folder, files: reply.files, server: said, lists: await publicLists(community: community))
     }
+    try? DTHImport.refresh(folder: localCards.folder, server: said)
     // A swapped model keeps what its job registered.
     let files = reply.files.filter { originals.spec(for: $0) == nil }
     await service.modelSpecs.register(

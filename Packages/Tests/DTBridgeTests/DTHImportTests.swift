@@ -175,4 +175,55 @@ struct DTHImportTests {
     #expect(lora["name"] as? String == "l_lora_f16.ckpt" && lora["prefix"] as? String == "")
     #expect(lora["upcast_attention"] == nil)
   }
+
+  private func field(_ key: String, _ file: String) throws -> String? {
+    let data = try #require(try DTHCardsFile(folder: folder, kind: .models).read()?[file])
+    return (try JSONSerialization.jsonObject(with: data) as? [String: Any])?[key] as? String
+  }
+
+  @Test func aRecreatedFileDoesNotReopenTheOtherOne() throws {
+    try models("a.ckpt", "l_lora_f16.ckpt")
+    try put(folder.appendingPathComponent("DTH_models.json"), "[]")
+    _ = DTHImport.createIfMissing(sources)
+    try DTHImport.complete(
+      folder: folder, files: ["a.ckpt", "l_lora_f16.ckpt"],
+      server: [.models: ["a.ckpt": data("a.ckpt", "s")], .loras: ["l_lora_f16.ckpt": data("l_lora_f16.ckpt", "s")]],
+      lists: ["a.ckpt": data("a.ckpt", "list")])
+    #expect(try names(.models) == [:])
+    #expect(try names(.loras) == ["l_lora_f16.ckpt": "s"])
+  }
+
+  @Test func anOriginalUnreadableAtTheFirstLaunchIsImportedLater() throws {
+    try models("a.ckpt", "b.ckpt")
+    let original = folder.appendingPathComponent("custom.json")
+    try put(original, "{")
+    try cache("custom-models.json", [("a.ckpt", "cache")])
+    _ = DTHImport.createIfMissing(sources)
+    try DTHImport.complete(folder: folder, files: ["b.ckpt"], server: [:], lists: ["b.ckpt": data("b.ckpt", "list")])
+    #expect(DTHImport.createIfMissing(sources).unreadable.map(\.lastPathComponent) == ["custom.json"])
+    try put(original, "[\(card("a.ckpt", "mine")),\(card("b.ckpt", "mine"))]")
+    #expect(DTHImport.createIfMissing(sources) == DTHImportReport())
+    #expect(try names(.models) == ["a.ckpt": "mine", "b.ckpt": "mine"])
+    // Once read, the original is not opened again.
+    try put(original, "[\(card("a.ckpt", "later"))]")
+    _ = DTHImport.createIfMissing(sources)
+    #expect(try names(.models) == ["a.ckpt": "mine", "b.ckpt": "mine"])
+    #expect(!FileManager.default.fileExists(atPath: marker.path))
+  }
+
+  /// A copy of the server's own card must not outlive a server that describes the model better.
+  @Test func serverCardsAreMarkedAndFollowTheServer() throws {
+    try models("seed.ckpt", "listed.ckpt")
+    _ = DTHImport.createIfMissing(sources)
+    try DTHImport.complete(
+      folder: folder, files: ["seed.ckpt", "listed.ckpt"], server: [.models: ["seed.ckpt": data("seed.ckpt", "old")]],
+      lists: ["listed.ckpt": data("listed.ckpt", "list")])
+    #expect(try field("dth_source", "seed.ckpt") == "server")
+    #expect(try field("dth_source", "listed.ckpt") == nil)
+    try DTHImport.refresh(
+      folder: folder,
+      server: [.models: ["seed.ckpt": data("seed.ckpt", "new"), "listed.ckpt": data("listed.ckpt", "new")]])
+    #expect(try names(.models) == ["seed.ckpt": "new", "listed.ckpt": "list"])
+    #expect(try field("dth_source", "seed.ckpt") == "server")
+  }
 }

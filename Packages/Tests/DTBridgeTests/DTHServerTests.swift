@@ -90,6 +90,25 @@ struct DTHServerTests {
     #expect(!described(reply.override.loras).contains("only_custom_lora_f16.ckpt"))
   }
 
+  /// A card DT Hub copied from the server gives way to the server's built-in one; any other card replaces it.
+  @Test func aCopyOfTheServersCardNeverCoversTheBuiltIn() async throws {
+    let copied = "z_image_turbo_1.0_q8p.ckpt", own = "z_image_turbo_1.0_q6p.ckpt"
+    for file in ["te.ckpt", "vae.ckpt", "qwen_3_vl_4b_instruct_q8p.ckpt", "flux_1_vae_f16.ckpt", copied, own] {
+      try put(file)
+    }
+    func stale(_ file: String, _ extra: String) -> String {
+      model(file).replacingOccurrences(of: #""name":"\#(file)""#, with: #""name":"mine"\#(extra)"#)
+    }
+    try put("DTH_models.json", "[\(stale(copied, #","dth_source":"server""#)),\(stale(own, ""))]")
+    let reply = try await withServer { try await echo() }
+    let cards = LiveModelList.parse(reply.override.models)
+    func name(_ file: String) throws -> String? {
+      (try JSONSerialization.jsonObject(with: try #require(cards[file])) as? [String: Any])?["name"] as? String
+    }
+    #expect(try name(copied) == "Z Image Turbo 1.0")
+    #expect(try name(own) == "mine")
+  }
+
   /// The whole first launch against the server: import, then completion with the server's answer.
   @Test func theBackendCompletesTheCardsAtTheFirstLaunch() async throws {
     try writeBothLists(dth: false)
@@ -105,6 +124,27 @@ struct DTHServerTests {
     }
     #expect(cards["only_custom.ckpt"] != nil)
     #expect(catalog.models.contains { $0.file == "only_custom.ckpt" && $0.name == "only_custom.ckpt" })
+  }
+
+  /// The copies are brought up to date at every catalog: with the same server, nothing must be rewritten.
+  @Test func theSameServerLeavesItsCopiesAlone() async throws {
+    let builtIn = "z_image_1.0_q8p.ckpt"
+    for file in [builtIn, "qwen_3_vl_4b_instruct_q8p.ckpt", "flux_1_vae_f16.ckpt"] { try put(file) }
+    let sources = DTHSources(
+      folder: folder, appFolder: folder.appendingPathComponent("no-app"), supportFolder: folder.appendingPathComponent("no-support"))
+    _ = DTHImport.createIfMissing(sources)
+    let url = DTHCardsFile(folder: folder, kind: .models).url
+    let (first, second) = try await withServer {
+      _ = try await echo()
+      let backend = DrawThingsBackend(
+        host: "127.0.0.1", port: Self.port, useTLS: true, sharedSecret: nil, localCards: LocalCards(folder: folder)) {}
+      _ = try await backend.fetchCatalog()
+      let first = try FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int
+      #expect(LocalCards(folder: folder).cards(.models)[builtIn] != nil)
+      _ = try await backend.fetchCatalog()
+      return (first, try FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int)
+    }
+    #expect(first == second)
   }
 
   @Test(.enabled(if: sampleCards != nil))

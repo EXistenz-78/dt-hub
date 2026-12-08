@@ -15,6 +15,8 @@ This is a custom build of `gRPCServerCLI` (the Draw Things image server), so tha
 
 This build reads the descriptions of imported models and LoRAs only from `DTH_models.json` and `DTH_loras.json` in the models folder, **never from Draw Things' `custom.json` or `custom_lora.json`**. DT Hub makes the two files before it starts the server. If you run this program on its own, without them it knows only the models built into the engine: copy your `custom.json` / `custom_lora.json` under those names.
 
+A card with `"dth_source": "server"` is a copy DT Hub took from the server itself: for a model built into the engine the server ignores it and uses its own, newer description.
+
 ## Ming-Image (new)
 
 [Ming-Image 0.1 Design](https://huggingface.co/inclusionAI/Ming-Image-0.1-Design) (inclusionAI, MIT) is a 6B design model (posters, UI, lettering, logos) with a Ling MoE text encoder, a Qwen2.5 vision tower for editing and a 4-channel VAE that can give a transparent background. The patch adds `ModelVersion.mingImage` and everything to run it: the text encoder (with the MoE routing), the DiT conditioning (Z-Image's graph), the 4-channel VAE, editing with reference pictures (the canvas and the Moodboard: the vision tower reads them for the text side, the VAE adds them to the image tokens), the converters for the ComfyUI files of [Comfy-Org/Ming-Image](https://huggingface.co/Comfy-Org/Ming-Image) and its 8-bit S rule. Each part was checked against a PyTorch reference written from inclusionAI's code.
