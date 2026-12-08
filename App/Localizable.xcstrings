@@ -4988,13 +4988,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "custom.json cannot be read: nothing was changed."
+            "value": "DTH_models.json or custom.json cannot be read: nothing was changed."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "custom.json non è leggibile: non è stato modificato nulla."
+            "value": "DTH_models.json o custom.json non è leggibile: non è stato modificato nulla."
           }
         }
       }
@@ -14287,13 +14287,47 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS has not given DT Hub access to the models folder or to its custom.json / custom_lora.json files. Without it the LoRAs show their file names, with no trigger words, and models may be missing. Allow DT Hub in System Settings › Privacy & Security (Files & Folders, or Full Disk Access), then restart DT Hub."
+            "value": "macOS has not given DT Hub access to the models folder or to its DTH_models.json / DTH_loras.json files. Without it the LoRAs show their file names, with no trigger words, and models may be missing. Allow DT Hub in System Settings › Privacy & Security (Files & Folders, or Full Disk Access), then restart DT Hub."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS non ha dato a DT Hub l'accesso alla cartella dei modelli o ai suoi file custom.json / custom_lora.json. Senza, i LoRA mostrano il nome del file, senza trigger, e alcuni modelli possono mancare. Consenti DT Hub in Impostazioni di Sistema › Privacy e sicurezza (Cartelle e file, oppure Accesso completo al disco), poi riavvia DT Hub."
+            "value": "macOS non ha dato a DT Hub l'accesso alla cartella dei modelli o ai suoi file DTH_models.json / DTH_loras.json. Senza, i LoRA mostrano il nome del file, senza trigger, e alcuni modelli possono mancare. Consenti DT Hub in Impostazioni di Sistema › Privacy e sicurezza (Cartelle e file, oppure Accesso completo al disco), poi riavvia DT Hub."
+          }
+        }
+      }
+    },
+    "alert.cards.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files could not be read or written:\n%@\n\nDT Hub did not change them. Some models or LoRAs may lack their description."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato possibile leggere o scrivere questi file:\n%@\n\nDT Hub non li ha modificati. Alcuni modelli o LoRA possono restare senza scheda."
+          }
+        }
+      }
+    },
+    "alert.cards.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model descriptions"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schede dei modelli"
           }
         }
       }

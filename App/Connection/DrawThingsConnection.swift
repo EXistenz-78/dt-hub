@@ -75,11 +75,42 @@ final class DrawThingsConnection {
       // that is when macOS asks for the permission, and the server DT Hub starts works under it.
       if managed.mode == .managed {
         await checkModelsFolderAccess()
-        await managedServer.start(managed)
+        await startManagedServer(managed)
       }
       await monitor.replaceBackend(makeBackend())
       await monitor.run()
     }
+  }
+
+  /// What the last preparation of the `DTH_` files could not read or write.
+  @ObservationIgnored private var cardsReport = DTHImportReport()
+  @ObservationIgnored private var cardsAlertShown = false
+
+  /// The server reads only the `DTH_` files of its folder, so they are made before it starts (once per folder: later
+  /// launches leave them, and the Draw Things files, alone).
+  private func startManagedServer(_ settings: ManagedServerSettings) async {
+    let folder = settings.modelsFolder.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !folder.isEmpty {
+      let sources = DTHSources(
+        folder: URL(fileURLWithPath: folder, isDirectory: true),
+        appFolder: URL(fileURLWithPath: CLILocator.drawThingsAppModelsFolder(), isDirectory: true),
+        supportFolder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+          .appendingPathComponent("DT Hub", isDirectory: true))
+      cardsReport = await Task.detached { DTHImport.createIfMissing(sources) }.value
+      reportCardProblems()
+    }
+    await managedServer.start(settings)
+  }
+
+  private func reportCardProblems() {
+    let unsaved = DTHCardKind.allCases.filter { cardsReport.unsaved[$0] != nil }.map(\.fileName)
+    let files = cardsReport.unreadable.map(\.path) + unsaved
+    guard !files.isEmpty, !cardsAlertShown else { return }
+    cardsAlertShown = true
+    let alert = NSAlert()
+    alert.messageText = String(localized: "alert.cards.title")
+    alert.informativeText = String(format: String(localized: "alert.cards.text"), files.joined(separator: "\n"))
+    alert.runModal()
   }
 
   /// True when macOS refused DT Hub the models folder (or a file in it): without it the server lists no LoRA name and
@@ -87,7 +118,7 @@ final class DrawThingsConnection {
   private(set) var modelsFolderDenied = false
   @ObservationIgnored private var deniedAlertShown = false
 
-  /// Reads the models folder and its `custom.json` / `custom_lora.json` from DT Hub, off the main thread (macOS may be
+  /// Reads the models folder and its `DTH_` files from DT Hub, off the main thread (macOS may be
   /// waiting for the user's answer). On a refusal, says so once and offers System Settings.
   func checkModelsFolderAccess() async {
     let folder = managed.modelsFolder.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -193,7 +224,7 @@ final class DrawThingsConnection {
     }
     // The mode was changed while the server was parked: there is nothing to bring back.
     guard managed.mode == .managed else { return }
-    await managedServer.start(managed)
+    await startManagedServer(managed)
     for _ in 0..<300 {
       if Task.isCancelled || release != releases { return }
       switch managedServer.state {
@@ -210,7 +241,7 @@ final class DrawThingsConnection {
   func restartManagedServer() async {
     guard managed.mode == .managed else { return }
     releasedForLanguageModel = false
-    await managedServer.start(managed)
+    await startManagedServer(managed)
   }
 
   /// The mode a click on the status dot would switch to.
@@ -241,7 +272,7 @@ final class DrawThingsConnection {
     managedStore.save(newManaged)
     if newManaged.mode == .managed {
       await checkModelsFolderAccess()
-      await managedServer.start(newManaged)
+      await startManagedServer(newManaged)
     } else {
       await managedServer.stopAndWait()
     }
@@ -267,12 +298,9 @@ final class DrawThingsConnection {
     return DrawThingsBackend(
       host: effective.trimmedHost, port: effective.port, useTLS: effective.useTLS,
       sharedSecret: managed.mode == .managed ? nil : secretStore.read(), includeRemoteModels: dtPlus && canUseDTPlus,
-      customModels: customModels, wantsFloat: { OutputSettingsStore().savesFloatTIFF() })
+      localCards: localCards, wantsFloat: { OutputSettingsStore().savesFloatTIFF() })
   }
 
-  /// The server DT Hub starts does not send the specifications of the models the user imported: they are read from the
-  /// custom.json of its models folder and, for a model nothing else describes, of the Draw Things app (macOS asks the
-  /// user for that, so DT Hub keeps what it read in its own folder). The app's server sends them itself.
   /// The server's models folder when it is on this Mac and known: the server DT Hub starts. Nil for any other.
   var localModelsFolder: URL? {
     guard managed.mode == .managed else { return nil }
@@ -280,14 +308,8 @@ final class DrawThingsConnection {
     return folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true)
   }
 
-  private var customModels: CustomModelSource? {
-    guard managed.mode == .managed else { return nil }
-    let folder = managed.modelsFolder.trimmingCharacters(in: .whitespacesAndNewlines)
-    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("DT Hub", isDirectory: true)
-    return CustomModelSource(
-      folderFile: folder.isEmpty ? nil : URL(fileURLWithPath: folder).appendingPathComponent("custom.json"),
-      appFile: URL(fileURLWithPath: CLILocator.drawThingsAppModelsFolder()).appendingPathComponent("custom.json"),
-      cacheFile: support.appendingPathComponent("custom-models.json"))
+  /// The `DTH_` cards of the server DT Hub starts; nil for a server someone else runs, and with DT+.
+  private var localCards: LocalCards? {
+    localModelsFolder.map { LocalCards(folder: $0, unsaved: cardsReport.unsaved) }
   }
 }

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HubKit
 
 /// Whether DT Hub can look inside a folder. Tells a folder that is missing (an unmounted disk)
 /// from one macOS does not let DT Hub read, which `try?` would show as empty.
@@ -21,13 +22,13 @@ public enum FolderAccess: Equatable, Sendable {
   }
 
   /// The access to a models folder, looking also at the files DT Hub (or the server it starts) needs there: the folder
-  /// itself, then `custom.json` and `custom_lora.json`. Doing this from DT Hub is what makes macOS ask for the permission
+  /// itself, then `DTH_models.json` and `DTH_loras.json`. Doing this from DT Hub is what makes macOS ask for the permission
   /// (a folder of another app, a removable disk), and what tells a refusal apart from "no such file". A missing file is
   /// no problem; only a refused read is `.denied`.
   public static func accessIncludingModelFiles(of path: String, fileManager: FileManager = .default) -> FolderAccess {
     let folder = access(of: path, fileManager: fileManager)
     guard folder == .readable else { return folder }
-    for name in ["custom.json", "custom_lora.json"] {
+    for name in DTHCardKind.allCases.map(\.fileName) {
       let file = (path as NSString).appendingPathComponent(name)
       guard fileManager.fileExists(atPath: file) else { continue }
       do {

@@ -12,7 +12,7 @@ struct ModelsFolderAccessTests {
 
   @Test func aFolderWithReadableFilesIsReadable() throws {
     let dir = try folder()
-    try Data("[]".utf8).write(to: dir.appendingPathComponent("custom_lora.json"))
+    try Data("[]".utf8).write(to: dir.appendingPathComponent("DTH_loras.json"))
     #expect(FolderAccess.accessIncludingModelFiles(of: dir.path) == .readable)
   }
 
@@ -26,10 +26,19 @@ struct ModelsFolderAccessTests {
 
   @Test func aRefusedFileMakesTheFolderDenied() throws {
     let dir = try folder()
-    let file = dir.appendingPathComponent("custom_lora.json")
+    let file = dir.appendingPathComponent("DTH_loras.json")
     try Data("[]".utf8).write(to: file)
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
     #expect(FolderAccess.accessIncludingModelFiles(of: dir.path) == .denied)
+  }
+
+  @Test func theOriginalsAreNotLookedAt() throws {
+    let dir = try folder()
+    let file = dir.appendingPathComponent("custom.json")
+    try Data("[]".utf8).write(to: file)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+    #expect(FolderAccess.accessIncludingModelFiles(of: dir.path) == .readable)
   }
 }
