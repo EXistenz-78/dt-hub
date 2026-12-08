@@ -66,7 +66,7 @@ struct BPToolsTests {
     #expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(BPTools.declarations)) is [[String: Any]])
     let plugin = BatchPlusPlugin()
     #expect(plugin.manifest.tools?.count == 3)
-    #expect(plugin.manifest.version == "1.3")
+    #expect(plugin.manifest.version == "1.4")
     #expect(plugin.manifest.families == nil)
   }
 
@@ -330,5 +330,37 @@ struct BPToolsTests {
     // Without a host (before start) the plug-in does not claim to do it.
     let object = try #require(reply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
     #expect(object["type"] as? String == "unsupported")
+  }
+
+  // MARK: Pairing
+
+  @Test func pairingChoosesAllCombinationsAndShuffleStillWorks() async {
+    let text = "<a|b|c> x <1|2|3>"
+    var answer = await call("set_batch", ["prompt_text": text, "pairing": "combinations"])
+    #expect(!answer.isError && state.session.pairing == .combinations)
+    #expect(answer.json["passes"] as? Int == 9 && answer.json["pairing"] as? String == "combinations")
+    // `shuffle: false` only switches the shuffle off.
+    answer = await call("set_batch", ["shuffle": false])
+    #expect(state.session.pairing == .combinations)
+    answer = await call("set_batch", ["shuffle": true])
+    #expect(state.session.pairing == .shuffle && answer.json["shuffle"] as? Bool == true)
+    answer = await call("set_batch", ["shuffle": false])
+    #expect(state.session.pairing == .inOrder)
+  }
+
+  @Test func aWrongOrContradictoryPairingChangesNothing() async {
+    var answer = await call("set_batch", ["pairing": "all"])
+    #expect(answer.isError && state.session.pairing == .inOrder)
+    answer = await call("set_batch", ["pairing": "combinations", "shuffle": true])
+    #expect(answer.isError && state.session.pairing == .inOrder)
+  }
+
+  @Test func aLongSeriesOfCombinationsNeedsConfirmationAndTheAnswerListsFiftyPrompts() async {
+    let ten = "<0|1|2|3|4|5|6|7|8|9>"
+    let answer = await call("set_batch", ["prompt_text": "\(ten) x \(ten)", "pairing": "combinations"])
+    #expect(answer.json["passes"] as? Int == 100)
+    #expect((answer.json["prompts"] as? [[String: Any]])?.count == 50)
+    let started = await call("start_batch")
+    #expect(started.isError && sent.contributions.isEmpty)
   }
 }

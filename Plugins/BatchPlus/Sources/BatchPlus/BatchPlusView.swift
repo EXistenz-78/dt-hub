@@ -202,7 +202,9 @@ struct BatchPlusView: View {
         .background(RoundedRectangle(cornerRadius: DS.boxRadius, style: .continuous).fill(Color.primary.opacity(0.06)))
         .frame(minHeight: 200)
       Text(L.text(.promptsHint)).font(.caption).foregroundStyle(.secondary)
-      Text(L.format(.promptsCount, state.promptPasses)).font(.caption).foregroundStyle(.secondary)
+      if !state.hasTooManyCombinations {
+        Text(L.format(.promptsCount, state.promptPasses)).font(.caption).foregroundStyle(.secondary)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
@@ -234,9 +236,17 @@ struct BatchPlusView: View {
       }
       Toggle(L.text(.fixedSeed), isOn: $state.session.fixedSeed).toggleStyle(DSCheckboxToggleStyle())
       if state.session.mode == .prompts {
-        HStack(spacing: DS.controlGap) {
-          Toggle(L.text(.shuffle), isOn: $state.session.shuffle).toggleStyle(DSCheckboxToggleStyle())
-          if state.session.shuffle {
+        Text(L.text(.pairing)).font(.caption).foregroundStyle(.secondary)
+        // The dice sits level with the middle choice, Shuffle.
+        HStack(alignment: .center, spacing: DS.controlGap) {
+          Picker(L.text(.pairing), selection: $state.session.pairing) {
+            Text(L.text(.inOrder)).tag(PromptTemplate.Pairing.inOrder)
+            Text(L.text(.shuffle)).tag(PromptTemplate.Pairing.shuffle)
+            Text(L.text(.combinations)).tag(PromptTemplate.Pairing.combinations)
+          }
+          .pickerStyle(.radioGroup)
+          .labelsHidden()
+          if state.session.pairing == .shuffle {
             Button {
               state.reshuffle()
             } label: {
@@ -247,9 +257,18 @@ struct BatchPlusView: View {
             .accessibilityLabel(L.text(.reshuffle))
           }
         }
-        .onChange(of: state.session.shuffle) { state.reshuffle() }
+        .onChange(of: state.session.pairing) { state.reshuffle() }
+        // Over the ceiling the blocker under the button says it instead.
+        if state.promptPasses >= BatchPlusSession.warnFrom, !state.hasTooManyCombinations {
+          Text(L.format(.passesWarning, state.promptPasses)).font(.caption).foregroundStyle(DS.remove)
+        }
       }
-      previewList
+      // A long preview scrolls, so the button stays in sight.
+      ViewThatFits(in: .vertical) {
+        previewList
+        ScrollView { previewList.frame(maxWidth: .infinity, alignment: .leading) }
+      }
+      .layoutPriority(1)
       HStack(spacing: DS.controlGap) {
         Button(action: send) {
           if state.isSending {

@@ -13,7 +13,7 @@ enum L {
     case increment, passes, fixedSeed, preview, pass
     case shiftAutoNote, passesWarning, previewNote
     case needsNewApp, noParameters, noIncrements, invalidIncrement
-    case promptsHint, promptsCount, promptsFew, shuffle, reshuffle
+    case promptsHint, promptsCount, promptsFew, shuffle, reshuffle, pairing, inOrder, combinations, tooManyCombinations
     case send, sending
     case sent, sentWithConflicts, notAnswered
     case pipelineName, promptTitle
@@ -54,6 +54,8 @@ enum L {
     .noIncrements: "Choose at least an increment, a sampler, a scheduler or a LoRA.", .invalidIncrement: "An increment is not valid.",
     .promptsHint: "You can write separate prompts by enclosing each one between < and >.\nOr create one or more lists of terms inside a prompt. Write each list like this: <term1 | term2 | term3>",
     .promptsCount: "%d pass(es)", .promptsFew: "At least two passes are needed: use a list with two terms or more.", .shuffle: "Shuffle", .reshuffle: "Shuffle again",
+    .pairing: "Pairing", .inOrder: "In order", .combinations: "All combinations",
+    .tooManyCombinations: "More than %d combinations: use fewer lists or terms.",
     .send: "Send the series", .sending: "Sending…",
     .sent: "Sent.", .sentWithConflicts: "Sent. %d conflict(s) waiting in the app.", .notAnswered: "No answer from the app.",
     .pipelineName: "Batch plus", .promptTitle: "Prompt %d",
@@ -77,6 +79,8 @@ enum L {
     .noIncrements: "Scegli almeno un incremento, un sampler, uno scheduler o un LoRA.", .invalidIncrement: "Un incremento non è valido.",
     .promptsHint: "Puoi scrivere prompt separati racchiudendo ognuno tra < e >.\nOppure creare uno o più elenchi di termini in un prompt. Ogni elenco va scritto così <termine1 | termine2 | termine3>",
     .promptsCount: "%d passaggi", .promptsFew: "Servono almeno due passaggi: usa un elenco con due o più termini.", .shuffle: "Mescola", .reshuffle: "Rimescola",
+    .pairing: "Abbinamento", .inOrder: "In ordine", .combinations: "Tutte le combinazioni",
+    .tooManyCombinations: "Più di %d combinazioni: riduci elenchi o termini.",
     .send: "Invia la serie", .sending: "Invio…",
     .sent: "Inviato.", .sentWithConflicts: "Inviato. %d conflitti in attesa nell'app.", .notAnswered: "Nessuna risposta dall'app.",
     .pipelineName: "Batch plus", .promptTitle: "Prompt %d",

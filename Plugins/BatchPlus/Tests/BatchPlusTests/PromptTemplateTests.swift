@@ -5,7 +5,7 @@ import Testing
 @Suite("Prompt template")
 struct PromptTemplateTests {
   func prompts(_ text: String, shuffle: Bool = false, seed: UInt64 = 1) -> [String] {
-    PromptTemplate.prompts(from: text, shuffle: shuffle, seed: seed)
+    PromptTemplate.prompts(from: text, pairing: shuffle ? .shuffle : .inOrder, seed: seed)
   }
 
   @Test func termsOnSeparateLinesAreOneListOfPrompts() {
@@ -79,5 +79,37 @@ struct PromptTemplateTests {
     let numbers = result.map { String($0.split(separator: " ").last!) }
     #expect(Set(numbers) == ["1", "2"])
     #expect(numbers.filter { $0 == "1" }.count == 3)  // each pass of the short list is used the same number of times
+  }
+
+  func combined(_ text: String) -> [String] { PromptTemplate.prompts(from: text, pairing: .combinations, seed: 1) }
+
+  @Test func allCombinationsChangeTheLastListFastest() {
+    let text = "a <A1|A2|A3> in a <B1|B2|B3>."
+    #expect(
+      combined(text) == [
+        "a A1 in a B1.", "a A1 in a B2.", "a A1 in a B3.", "a A2 in a B1.", "a A2 in a B2.", "a A2 in a B3.",
+        "a A3 in a B1.", "a A3 in a B2.", "a A3 in a B3.",
+      ])
+    #expect(PromptTemplate.passCount(text, pairing: .combinations) == 9)
+    #expect(PromptTemplate.passCount(text, pairing: .inOrder) == 3)
+  }
+
+  @Test func combinationsOfListsOfDifferentLengthsAndOfOneList() {
+    #expect(combined("<a|b> x <1|2|3> y <u|v>").count == 12)
+    #expect(combined("<a|b> x <1|2|3> y <u|v>")[1] == "a x 1 y v")
+    #expect(combined("<a|b|c>") == ["a", "b", "c"])
+    #expect(combined("no list") == ["no list"])
+  }
+
+  @Test func tooManyCombinationsAreCountedButNotWritten() {
+    let ten = "<0|1|2|3|4|5|6|7|8|9>"
+    let atLimit = [ten, ten, ten].joined(separator: " x ")
+    #expect(combined(atLimit).count == PromptTemplate.maxCombinations)
+    let over = [ten, ten, ten, "<a|b>"].joined(separator: " x ")
+    #expect(PromptTemplate.passCount(over, pairing: .combinations) == 2000)
+    #expect(combined(over).isEmpty)
+    let huge = Array(repeating: ten, count: 40).joined(separator: " x ")
+    #expect(PromptTemplate.passCount(huge, pairing: .combinations) == Int.max)
+    #expect(combined(huge).isEmpty)
   }
 }

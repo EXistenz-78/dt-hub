@@ -50,8 +50,8 @@ struct BatchPlusSession: Equatable, Codable {
   var count = 3
   var fixedSeed = true
   var promptText = ""
-  /// Prompt mode: each list of terms is used in a random order.
-  var shuffle = false
+  /// Prompt mode: how the lists of terms meet.
+  var pairing: PromptTemplate.Pairing = .inOrder
   /// The samplers chosen to vary, in the order chosen: pass *k* uses the *k*-th one; the passes after the last one keep
   /// the tab's sampler. At most one per pass.
   var samplers: [Int] = []
@@ -72,7 +72,10 @@ struct BatchPlusSession: Equatable, Codable {
     count = (try? c.decodeIfPresent(Int.self, forKey: .count)) ?? 3
     fixedSeed = (try? c.decodeIfPresent(Bool.self, forKey: .fixedSeed)) ?? true
     promptText = (try? c.decodeIfPresent(String.self, forKey: .promptText)) ?? ""
-    shuffle = (try? c.decodeIfPresent(Bool.self, forKey: .shuffle)) ?? false
+    // Before 1.4 there was only a shuffle box.
+    let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
+    let shuffled = (try? legacy?.decodeIfPresent(Bool.self, forKey: .shuffle)) ?? false
+    pairing = (try? c.decodeIfPresent(PromptTemplate.Pairing.self, forKey: .pairing)) ?? (shuffled ? .shuffle : .inOrder)
     samplers = (try? c.decodeIfPresent([Int].self, forKey: .samplers)) ?? []
     // Entry by entry: one that cannot be read does not take the others away. A broken pass stays, empty, so the
     // later ones keep their place.
@@ -84,7 +87,8 @@ struct BatchPlusSession: Equatable, Codable {
     allLoras = all.compactMap(\.value)
   }
 
-  private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, shuffle, schedulers, passLoras, allLoras }
+  private enum CodingKeys: String, CodingKey { case mode, increments, count, fixedSeed, promptText, samplers, pairing, schedulers, passLoras, allLoras }
+  private enum LegacyKeys: String, CodingKey { case shuffle }
 
   /// How many samplers there can be: one per pass.
   var samplerLimit: Int { min(max(count, Self.passRange.lowerBound), Self.passRange.upperBound) }

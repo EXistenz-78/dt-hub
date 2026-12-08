@@ -6,10 +6,21 @@ import Foundation
 /// `<cane|gatto|scoiattolo>` is a list of three terms (the `|` between two terms closes one and opens the next); a `>`
 /// outside a list and a `<` inside a term are plain text (no `><`). Lists written one after the other with only blank
 /// space between them are one list: `<a>` newline `<b>` newline `<c>` is a list of three terms. The text outside the
-/// lists is the same in every prompt. Pass *k* takes the *k*-th term of each list (not every combination). The number of
-/// passes is the length of the longest list; a shorter list keeps its last term for the extra passes, or, with shuffle,
-/// goes on with a new random order.
+/// lists is the same in every prompt. How the lists meet is the `Pairing`. In order and with shuffle, pass *k* takes the
+/// *k*-th term of each list and the number of passes is the length of the longest list; a shorter list keeps its last
+/// term for the extra passes, or, with shuffle, goes on with a new random order. All combinations makes one pass for every
+/// way of taking a term from each list.
 enum PromptTemplate {
+  /// The raw values are the ones the tools use.
+  enum Pairing: String, Codable, CaseIterable {
+    case inOrder = "in_order"
+    case shuffle
+    case combinations
+  }
+
+  /// The most passes of all combinations: they multiply fast, and the preview writes them while the user types.
+  static let maxCombinations = 1000
+
   enum Piece: Equatable {
     case text(String)
     case list([String])
@@ -80,22 +91,38 @@ enum PromptTemplate {
     pieces(text).compactMap { if case .list(let terms) = $0 { terms } else { nil } }
   }
 
-  /// How many passes the text makes: the longest list; 1 without lists.
-  static func passCount(_ text: String) -> Int {
-    max(1, lists(text).map(\.count).max() ?? 1)
+  /// How many passes the text makes: the longest list, or the product of the lists (`Int.max` when it does not fit);
+  /// 1 without lists.
+  static func passCount(_ text: String, pairing: Pairing = .inOrder) -> Int {
+    let counts = lists(text).map(\.count)
+    guard pairing == .combinations else { return max(1, counts.max() ?? 1) }
+    return counts.reduce(1) { total, count in
+      let (product, overflow) = total.multipliedReportingOverflow(by: count)
+      return overflow ? Int.max : product
+    }
   }
 
   // MARK: Writing
 
-  /// One prompt per pass. `seed` makes the shuffle repeatable (the preview shows what will be sent).
-  static func prompts(from text: String, shuffle: Bool, seed: UInt64) -> [String] {
+  /// One prompt per pass. `seed` makes the shuffle repeatable (the preview shows what will be sent). Empty when there are
+  /// more combinations than `maxCombinations`.
+  static func prompts(from text: String, pairing: Pairing, seed: UInt64) -> [String] {
     let pieces = pieces(text)
-    let passes = passCount(text)
+    let passes = passCount(text, pairing: pairing)
+    if pairing == .combinations, passes > maxCombinations { return [] }
     // The term of each list at each pass.
     var sequences: [[String]] = []
     var number = 0
+    // All combinations: how many passes a list keeps each term for; the last list changes at every pass.
+    var repeats = passes
     for case .list(let terms) in pieces {
-      sequences.append(sequence(terms, length: passes, shuffle: shuffle, seed: seed &+ UInt64(number) &* 0x9E37_79B9))
+      if pairing == .combinations {
+        repeats /= terms.count
+        sequences.append((0..<passes).map { terms[$0 / repeats % terms.count] })
+      } else {
+        sequences.append(
+          sequence(terms, length: passes, shuffle: pairing == .shuffle, seed: seed &+ UInt64(number) &* 0x9E37_79B9))
+      }
       number += 1
     }
     return (0..<passes).map { pass in

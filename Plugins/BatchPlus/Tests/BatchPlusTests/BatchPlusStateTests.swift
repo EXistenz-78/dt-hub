@@ -109,7 +109,7 @@ struct BatchPlusStateTests {
   @Test func thePreviewIsWhatWillBeSentAndAFreshShuffleChangesIt() {
     let s = state()
     s.session.mode = .prompts
-    s.session.shuffle = true
+    s.session.pairing = .shuffle
     s.session.promptText = "<a|b|c|d|e|f|g|h> x <1|2|3|4|5|6|7|8>"
     let shown = s.promptItems
     let steps = s.pipeline(italian: false)?["steps"] as? [[String: Any]]
@@ -120,6 +120,24 @@ struct BatchPlusStateTests {
 
   @Test func shuffleIsSavedAndAnOldStateLoadsWithoutIt() throws {
     let old = Data(#"{"mode":"prompts","increments":{},"count":3,"fixedSeed":true,"promptText":"<a|b>","samplers":[]}"#.utf8)
-    #expect(try JSONDecoder().decode(BatchPlusSession.self, from: old).shuffle == false)
+    #expect(try JSONDecoder().decode(BatchPlusSession.self, from: old).pairing == .inOrder)
+    let shuffled = Data(#"{"mode":"prompts","promptText":"<a|b>","shuffle":true}"#.utf8)
+    #expect(try JSONDecoder().decode(BatchPlusSession.self, from: shuffled).pairing == .shuffle)
+    var session = BatchPlusSession()
+    session.pairing = .combinations
+    let saved = try JSONEncoder().encode(session)
+    #expect(try JSONDecoder().decode(BatchPlusSession.self, from: saved).pairing == .combinations)
+  }
+
+  @Test func allCombinationsAreSentAndTooManyBlockTheSeries() {
+    let s = state()
+    s.session.mode = .prompts
+    s.session.pairing = .combinations
+    s.session.promptText = "<a|b|c> x <1|2|3>"
+    #expect(s.promptPasses == 9 && s.blocker(italian: false) == nil)
+    #expect((s.pipeline(italian: false)?["steps"] as? [[String: Any]])?.count == 9)
+    s.session.promptText = Array(repeating: "<0|1|2|3|4|5|6|7|8|9>", count: 4).joined(separator: " x ")
+    #expect(s.blocker(italian: false) == L.format(.tooManyCombinations, PromptTemplate.maxCombinations, italian: false))
+    #expect(s.pipeline(italian: false) == nil)
   }
 }

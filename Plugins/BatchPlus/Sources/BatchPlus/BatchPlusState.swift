@@ -216,7 +216,7 @@ final class BatchPlusState: ObservableObject {
     }
     return (customServer == false, substep.map { $0 + 1 })
   }
-  /// The seed of the shuffle: the preview shows what will be sent, and a new one is drawn after each send, when the switch
+  /// The seed of the shuffle: the preview shows what will be sent, and a new one is drawn after each send, when the pairing
   /// changes and on "shuffle again".
   @Published private(set) var shuffleSeed = UInt64.random(in: 0...UInt64.max)
 
@@ -224,11 +224,18 @@ final class BatchPlusState: ObservableObject {
 
   /// The prompts the text makes, one per pass (one only when the text has no list, and then it cannot be sent).
   var promptItems: [String] {
-    PromptTemplate.prompts(from: session.promptText, shuffle: session.shuffle, seed: shuffleSeed)
+    PromptTemplate.prompts(from: session.promptText, pairing: session.pairing, seed: shuffleSeed)
   }
 
   /// How many passes the prompt text makes (0 without a list).
-  var promptPasses: Int { PromptTemplate.lists(session.promptText).isEmpty ? 0 : PromptTemplate.passCount(session.promptText) }
+  var promptPasses: Int {
+    PromptTemplate.lists(session.promptText).isEmpty
+      ? 0 : PromptTemplate.passCount(session.promptText, pairing: session.pairing)
+  }
+
+  var hasTooManyCombinations: Bool {
+    session.pairing == .combinations && promptPasses > PromptTemplate.maxCombinations
+  }
 
   /// Why the button is off, in words; nil when the series can go.
   func blocker(italian: Bool = L.systemIsItalian) -> String? {
@@ -242,6 +249,9 @@ final class BatchPlusState: ObservableObject {
       { return L.text(.noIncrements, italian: italian) }
       return nil
     case .prompts:
+      if hasTooManyCombinations {
+        return L.format(.tooManyCombinations, PromptTemplate.maxCombinations, italian: italian)
+      }
       return promptPasses < 2 ? L.text(.promptsFew, italian: italian) : nil
     }
   }

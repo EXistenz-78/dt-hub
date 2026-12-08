@@ -24,7 +24,7 @@ struct BatchPlusStoreTests {
     s.count = 7
     s.fixedSeed = false
     s.promptText = "<a|b>"
-    s.shuffle = true
+    s.pairing = .shuffle
     return s
   }
 
