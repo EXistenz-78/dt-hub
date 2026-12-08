@@ -13,7 +13,11 @@ struct CardsUpdateButton: View {
   @State private var report: String?
 
   var body: some View {
-    Button("models.update") {
+    DSIconButton(
+      String(localized: "models.update"), systemImage: "arrow.trianglehead.2.clockwise.rotate.90.circle.fill",
+      tint: DS.accent,
+      help: kind == .models ? String(localized: "models.update.help") : String(localized: "loras.update.help")
+    ) {
       isWorking = true
       Task {
         do {
@@ -25,9 +29,7 @@ struct CardsUpdateButton: View {
         finished()
       }
     }
-    .buttonStyle(DSPillButtonStyle())
     .disabled(isWorking)
-    .help(Text(kind == .models ? "models.update.help" : "loras.update.help"))
     .alert("models.update.title", isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } })) {
     } message: {
       Text(verbatim: report ?? "")

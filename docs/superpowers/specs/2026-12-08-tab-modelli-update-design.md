@@ -18,7 +18,7 @@ Due card affiancate nella scheda Modelli (mia proposta).
 
 ```
 ┌ Modelli ───────────────────┐  ┌ LoRA ──────────────────────┐
-│          [Update] [cerca]  │  │          [Update] [cerca]  │
+│ (↻)               [cerca]  │  │ (↻)               [cerca]  │
 │ ▸ Krea 2 · 3               │  │ ▾ Krea 2 · 125             │
 │ ▾ Qwen Image 2.1 · 2       │  │    nome del lora        🗑 │
 │    scheda modello          │  │ ▸ Z-Image · 51             │

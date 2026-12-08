@@ -36,11 +36,11 @@ struct ModelsTabView: View {
             CardsUpdateButton(kind: .models, connection: connection)
               .disabled(connection.monitor.status != .connected)
           }
+          Spacer(minLength: 0)
           TextField("models.search", text: $state.query)
             .textFieldStyle(.roundedBorder)
             .frame(maxWidth: 320)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
         list
       }
       .padding(DS.panelPadding)
