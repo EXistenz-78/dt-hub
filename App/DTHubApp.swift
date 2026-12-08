@@ -29,6 +29,8 @@ struct DTHubApp: App {
   @State private var updates: UpdateController
   @State private var queueStore: QueueStore
   @State private var queueRunner: QueueRunner
+  /// The snippets of the left drawer: the same in every project.
+  @State private var snippets = SnippetStore(fileURL: SnippetStore.defaultFileURL)
   @State private var remote: RemoteControlModel
   @State private var canvasWindow = CanvasWindowState()
   @State private var onboarding = OnboardingState()
@@ -66,7 +68,7 @@ struct DTHubApp: App {
     let queueStore = QueueStore(folder: nil)
     let queueRunner = QueueRunner(
       store: queueStore, host: AppQueueHost(generation: generation, store: queueStore))
-    generation.queueIsRunning = { queueRunner.isRunning }
+    generation.queueLink = (queueStore, queueRunner)
     _queueStore = State(initialValue: queueStore)
     _queueRunner = State(initialValue: queueRunner)
     // The language model never takes the image model's memory while an image is being made.
@@ -205,7 +207,7 @@ struct DTHubApp: App {
     WindowGroup(String(localized: "app.title")) {
       MainWindowView(
         workspace: workspace, connection: connection, generation: generation, plugins: plugins, projects: projects,
-        queueStore: queueStore, queueRunner: queueRunner, updates: updates)
+        queueStore: queueStore, queueRunner: queueRunner, snippets: snippets, updates: updates)
         .environment(canvasWindow)
         .environment(remote)
         .modifier(RemoteConsentModifier(coordinator: remote.consent))

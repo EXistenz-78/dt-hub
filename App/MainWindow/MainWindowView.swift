@@ -12,8 +12,10 @@ struct MainWindowView: View {
   let projects: ProjectManager
   let queueStore: QueueStore
   let queueRunner: QueueRunner
+  let snippets: SnippetStore
   let updates: UpdateController
   @AppStorage(QueueSidebar.visibleKey) private var queueVisible = true
+  @State private var snippetDraft = SnippetDraft()
 
   var body: some View {
     VStack(spacing: DS.panelPadding) {
@@ -27,7 +29,9 @@ struct MainWindowView: View {
       UpdateBanner(controller: updates)
       HStack(alignment: .top, spacing: DS.panelPadding) {
         if queueVisible {
-          QueueSidebar(store: queueStore, runner: queueRunner, generation: generation)
+          LeftDrawer(
+            queueStore: queueStore, queueRunner: queueRunner, generation: generation, snippets: snippets,
+            draft: snippetDraft)
         }
         DSTabFrame {
           WorkspaceTabBar(

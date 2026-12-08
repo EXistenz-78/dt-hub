@@ -3,7 +3,7 @@ import HubCore
 import HubKit
 import SwiftUI
 
-/// The «Coda» sidebar: [+] [Start] on top, the entries, [Svuota] at the bottom (queue design §5).
+/// The queue in the left drawer: [+] [Start] on top, the entries, [Svuota] at the bottom (queue design §5).
 struct QueueSidebar: View {
   let store: QueueStore
   let runner: QueueRunner
@@ -45,10 +45,7 @@ struct QueueSidebar: View {
           Button(String(localized: "queue.clear"), role: .destructive) { store.clear() }
         }
     }
-    .padding(DS.panelPadding)
-    .frame(width: Self.width)
     .frame(maxHeight: .infinity, alignment: .top)
-    .dsPanel()
   }
 
   @ViewBuilder private var startStopButton: some View {
@@ -104,8 +101,7 @@ struct QueueSidebar: View {
     notice = nil
     capturing = true
     Task {
-      let result = await generation.captureQueueEntry(store: store)
-      if let entry = result.entry { store.add(entry) } else { notice = result.problem }
+      notice = await generation.addToQueue()
       capturing = false
     }
   }

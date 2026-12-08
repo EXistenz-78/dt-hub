@@ -9,12 +9,12 @@ struct GenerationCommands: View {
 
   var body: some View {
     Button {
-      if generation.run() { openWindow(id: ResultsWindow.id) }
+      if generation.runFromUser() { openWindow(id: ResultsWindow.id) }
     } label: {
       Text("header.run")
     }
     .keyboardShortcut(.return, modifiers: .command)
-    .disabled(!generation.canRun() || generation.inputBlocker() != nil)
+    .disabled(!generation.canRun() || generation.inputBlocker() != nil || generation.queueIsRunning)
 
     Button {
       generation.stop()
@@ -22,7 +22,7 @@ struct GenerationCommands: View {
       Text("header.stop")
     }
     .keyboardShortcut(".", modifiers: .command)
-    .disabled(!generation.session.isRunning && !generation.isPreparing)
+    .disabled(!generation.session.isRunning && !generation.isPreparing && !generation.queueIsRunning)
 
     Divider()
 

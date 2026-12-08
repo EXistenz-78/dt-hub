@@ -534,7 +534,7 @@ final class AppAgentHost: AgentHost {
     try ensureCanStart()
     let total = try planPluginPipeline(pluginID: pluginID).images
     let baseline = generation.session.results.first?.id
-    guard generation.run() else { throw .unavailable("DT Hub cannot run now.") }
+    guard generation.runFromUser() else { throw .unavailable("DT Hub cannot run now.") }
     // A guided pipeline's picture is handed to the Results when the plug-in has composed it, a moment after the last pass:
     // wait for it. A static one makes a result per pass.
     let guided = generation.contributions?.pipeline?.pipeline.guided != nil
@@ -569,7 +569,7 @@ final class AppAgentHost: AgentHost {
     try ensureCanStart()
     let total = planRun().images
     let baseline = generation.session.results.first?.id
-    guard generation.run() else { throw .unavailable("DT Hub cannot run now.") }
+    guard generation.runFromUser() else { throw .unavailable("DT Hub cannot run now.") }
     watch(total: total, since: baseline)
   }
 
@@ -580,7 +580,7 @@ final class AppAgentHost: AgentHost {
       if let problem = generation.selectPipeline(named: name) { throw .invalid(problem) }
     }
     let baseline = generation.session.results.first?.id
-    guard generation.run() else { throw .unavailable("DT Hub cannot run now.") }
+    guard generation.runFromUser() else { throw .unavailable("DT Hub cannot run now.") }
     watch(total: total, since: baseline)
   }
 
@@ -621,8 +621,9 @@ final class AppAgentHost: AgentHost {
   }
 
   func queueAdd() async throws(AgentError) -> UUID {
-    // A running queue takes new entries at once: they would run without the budget being charged.
-    if queueRunner.isRunning { throw .busy(jobID: nil) }
+    // A queue that Start is running takes new entries at once: they would run without the budget being charged. One added
+    // during a plain RUN only waits for Start.
+    if queueRunner.runsAllPending { throw .busy(jobID: nil) }
     let (entry, problem) = await generation.captureQueueEntry(store: queueStore)
     guard let entry else { throw .unavailable(problem ?? "The tab cannot be queued.") }
     queueStore.add(entry)

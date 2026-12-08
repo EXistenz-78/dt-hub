@@ -10,6 +10,8 @@ struct HeaderBar: View {
   let plugins: PluginRegistry
   let projects: ProjectManager
   @State private var showNewProject = false
+  /// The + beside Stop is making its entry (a plug-in may be asked for its snapshot).
+  @State private var addingToQueue = false
   @AppStorage(QueueSidebar.visibleKey) private var queueVisible = true
   /// DT+ model picker: open or not, and what is open inside (kept while the app runs).
   @State private var showModelPicker = false
@@ -46,6 +48,7 @@ struct HeaderBar: View {
       .help(String(localized: "header.preferences"))
       .accessibilityLabel(String(localized: "header.preferences"))
       incrementalButton
+      if isGenerating { queueAddButton }
       runButton
     }
     .padding(.horizontal, DS.panelPadding)
@@ -266,10 +269,31 @@ struct HeaderBar: View {
     return nil
   }
 
+  /// A RUN under way, or the queue between two of its entries.
+  private var isGenerating: Bool { generation.session.isRunning || generation.isPreparing || generation.queueIsRunning }
+
+  /// While something runs: the tabs as they are go in the queue, after it (the drawer may be closed).
+  private var queueAddButton: some View {
+    Button {
+      guard !addingToQueue else { return }
+      addingToQueue = true
+      Task {
+        if let problem = await generation.addToQueue() { generation.warn(problem) }
+        addingToQueue = false
+      }
+    } label: {
+      Image(systemName: "plus")
+    }
+    .buttonStyle(DSGlassCircleButtonStyle())
+    .disabled(addingToQueue)
+    .help(String(localized: "queue.add"))
+    .accessibilityLabel(String(localized: "queue.add"))
+  }
+
   /// RUN, or Stop with the progress while a generation runs (spec §7). ⌘↩ and ⌘. are in the
   /// Generation menu (`GenerationCommands`), so they work from every window.
   @ViewBuilder private var runButton: some View {
-    if generation.session.isRunning || generation.isPreparing {
+    if isGenerating {
       let progress = runningProgress
       Button {
         generation.stop()
@@ -286,7 +310,7 @@ struct HeaderBar: View {
     } else {
       let pipeline = plugins.contributions.pipeline
       Button {
-        if generation.run() { openWindow(id: ResultsWindow.id) }
+        if generation.runFromUser() { openWindow(id: ResultsWindow.id) }
       } label: {
         // The same lines as Stop: the passes of the pipeline and, without one, the steps of the card.
         runLabel(

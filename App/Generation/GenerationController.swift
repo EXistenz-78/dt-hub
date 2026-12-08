@@ -392,11 +392,11 @@ final class GenerationController {
 
   /// True while the project cannot change: a RUN, its preparation or a pipeline is under way.
   func isBusyForProjectSwitch() -> Bool {
-    session.isRunning || isPreparing || pipelinePass != nil || queueIsRunning() || isConfirmingLocalEdit
+    session.isRunning || isPreparing || pipelinePass != nil || queueIsRunning || isConfirmingLocalEdit
   }
 
-  /// True while the queue is running its entries; set by the app next to the queue (`GenerationController+Queue.swift`).
-  @ObservationIgnored var queueIsRunning: () -> Bool = { false }
+  /// The queue of the open project and what runs it; set by the app next to them (`GenerationController+Queue.swift`).
+  @ObservationIgnored var queueLink: (store: QueueStore, runner: QueueRunner)?
 
   /// Puts a project's last image on the tab: its prompt, negative prompt and parameters and, when the catalog has it, its
   /// model (without the recommended values, which would overwrite the parameters). With nil (a new project, or one
@@ -711,7 +711,7 @@ final class GenerationController {
     var known = loaded
     // A queued run has no time limit: the plug-in hands over its montage while it answers `session.end`, and the next entry must
     // wait for it. Stop ends the wait.
-    let endWait: Duration = queueIsRunning() ? PluginRegistry.unbounded : .seconds(5)
+    let endWait: Duration = queueIsRunning ? PluginRegistry.unbounded : .seconds(5)
     let driver = GuidedSessionDriver(
       passes: guided.passes, tileLimit: parameters.sizeLimit,
       ask: { await channel.request($0, pluginID, .seconds(60)) },
@@ -764,6 +764,8 @@ final class GenerationController {
 
   /// Stop (button and ⌘.): ends the preparation that is under way, or the generation.
   func stop() {
+    // The queue ends with the RUN, also when this one is only being prepared.
+    queueLink?.runner.noteStop()
     preparation?.cancel()
     session.cancel()
   }
