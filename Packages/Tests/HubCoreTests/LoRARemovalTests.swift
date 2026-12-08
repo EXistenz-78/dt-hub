@@ -74,9 +74,9 @@ struct LoRARemovalTests {
     #expect(throws: ModelRemoval.Failure.unreadableList) { try LoRARemoval.plan(for: lora, in: folder) }
   }
 
-  @Test func aNameWithASlashNeverReachesTheTrash() throws {
+  @Test(arguments: ["../outside.ckpt", "..", "."]) func aNameThatIsNotAFileNeverReachesTheTrash(name: String) throws {
     try setUp()
-    let plan = try LoRARemoval.plan(for: "../outside.ckpt", in: folder)
+    let plan = try LoRARemoval.plan(for: name, in: folder)
     #expect(!plan.trashesFile)
     #expect(try perform(plan).isEmpty)
   }

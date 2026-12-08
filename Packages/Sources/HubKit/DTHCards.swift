@@ -22,11 +22,17 @@ public struct DTHCardsFile: Sendable {
   }
 
   /// The cards of a list such as `custom.json`, by model file: entries without a `file` are skipped and the first of two
-  /// wins. Nil when there is no file.
+  /// wins. Nil when there is no file; a file that cannot be reached (a folder macOS refuses) is not "no file".
   public static func read(_ url: URL) throws -> [String: Data]? {
-    guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-    guard let data = try? Data(contentsOf: url),
-      let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+    let data: Data
+    do {
+      data = try Data(contentsOf: url)
+    } catch CocoaError.fileReadNoSuchFile {
+      return nil
+    } catch {
+      throw DTHCardsError.unreadable(url)
+    }
+    guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
     else { throw DTHCardsError.unreadable(url) }
     var cards: [String: Data] = [:]
     for case let entry as [String: Any] in list {

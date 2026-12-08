@@ -44,7 +44,7 @@ public enum ModelRemoval {
     }
     var seen: Set<String> = []
     let present = own.filter {
-      !$0.isEmpty && !$0.contains("/") && seen.insert($0).inserted
+      isPlainName($0) && seen.insert($0).inserted
         && fileManager.fileExists(atPath: folder.appendingPathComponent($0).path)
     }
     return Plan(
@@ -74,6 +74,11 @@ public enum ModelRemoval {
     if plan.trash.contains(plan.model) { try discard(plan.model) }
     if cards?.removeValue(forKey: plan.model) != nil, let cards { try list.write(cards) }
     for file in plan.trash where file != plan.model { try discard(file) }
+  }
+
+  /// A name of a file inside the folder: nothing else may reach the Trash.
+  static func isPlainName(_ name: String) -> Bool {
+    !name.isEmpty && name != "." && name != ".." && !name.contains("/")
   }
 
   /// Nil when there is no file.

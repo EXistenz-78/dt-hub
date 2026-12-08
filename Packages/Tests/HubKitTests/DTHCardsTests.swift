@@ -35,6 +35,14 @@ struct DTHCardsTests {
     #expect(try list.read()?.count == 50)
   }
 
+  /// A folder macOS does not let DT Hub into is not an empty one.
+  @Test func aFileThatCannotBeReachedIsUnreadableNotMissing() throws {
+    try write("[]")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+    #expect(throws: DTHCardsError.unreadable(file.url)) { try file.read() }
+  }
+
   @Test func theNamesOfTheFiles() {
     #expect(DTHCardKind.models.fileName == "DTH_models.json" && DTHCardKind.models.originalName == "custom.json")
     #expect(DTHCardKind.loras.fileName == "DTH_loras.json" && DTHCardKind.loras.originalName == "custom_lora.json")

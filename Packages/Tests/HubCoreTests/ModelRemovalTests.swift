@@ -33,6 +33,14 @@ struct ModelRemovalTests {
     #expect((left as? [[String: Any]])?.compactMap { $0["file"] as? String } == ["b.ckpt"])
   }
 
+  /// A hand-made card must not send a folder to the Trash.
+  @Test func aNameThatIsNotAFileNeverReachesTheTrash() throws {
+    let folder = try folder(json: #"[{"file":".."}]"#, files: [])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let plan = try ModelRemoval.plan(for: CatalogModel(file: "..", name: "x", family: nil), others: [], in: folder)
+    #expect(plan.trash.isEmpty && plan.kept.isEmpty)
+  }
+
   @Test func aFileOfAModelOutsideTheListStays() throws {
     let folder = try folder(json: json, files: files)
     defer { try? FileManager.default.removeItem(at: folder) }

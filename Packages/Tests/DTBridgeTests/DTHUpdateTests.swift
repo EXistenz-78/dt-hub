@@ -101,6 +101,16 @@ struct DTHUpdateTests {
     #expect(try run() == DTHUpdate.Outcome(added: 1, unreadable: []))
   }
 
+  @Test func anAppFolderThatCannotBeReachedIsNamed() throws {
+    try files("a.ckpt")
+    try list(app.appendingPathComponent("custom.json"), card("a.ckpt", "app"))
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: app.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: app.path) }
+    let outcome = try run()
+    #expect(outcome.added == 0)
+    #expect(outcome.unreadable.map(\.lastPathComponent) == ["custom.json"])
+  }
+
   @Test func anUnreadableDTHFileIsLeftAlone() throws {
     try files("a.ckpt")
     try list(folder.appendingPathComponent("custom.json"), card("a.ckpt", "a"))

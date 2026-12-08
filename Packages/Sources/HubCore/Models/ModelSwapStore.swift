@@ -126,6 +126,10 @@ public final class ModelSwapStore {
         entry.added = []
         entry.original = original
         if entry.selected == original { entry.selected = nil }
+        // A model described with another original keeps what it had chosen.
+        if let chosen = entry.selected, shared[part]?[original]?.contains(chosen) != true {
+          shared[part, default: [:]][original, default: []].append(chosen)
+        }
         models[model.file]?[part] = entry.isEmpty ? nil : entry
         if models[model.file]?.isEmpty == true { models[model.file] = nil }
         changed = true

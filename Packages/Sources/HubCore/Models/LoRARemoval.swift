@@ -28,7 +28,7 @@ public enum LoRARemoval {
     for (model, card) in custom where fileManager.fileExists(atPath: folder.appendingPathComponent(model).path) {
       used.formUnion(ModelRemoval.files(in: card))
     }
-    let present = !file.contains("/") && fileManager.fileExists(atPath: folder.appendingPathComponent(file).path)
+    let present = ModelRemoval.isPlainName(file) && fileManager.fileExists(atPath: folder.appendingPathComponent(file).path)
     let shared = present && used.contains(file)
     return Plan(file: file, trashesFile: present && !shared, isUsedByModel: shared)
   }

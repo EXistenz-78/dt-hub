@@ -116,6 +116,17 @@ struct ModelSwapStoreTests {
     #expect(s.selected("a.ckpt", .vae) == nil)
   }
 
+  /// A newer server may describe a model with another VAE.
+  @Test func aChoiceSurvivesAChangeOfTheOriginalFile() {
+    let s = store()
+    s.add("x.ckpt", to: "a.ckpt", .vae, original: "vae.ckpt")
+    s.share([model("a.ckpt", vae: "newer.ckpt")])
+    for read in [s, store()] {
+      #expect(read.selected("a.ckpt", .vae) == "x.ckpt")
+      #expect(read.added("a.ckpt", .vae, original: "newer.ckpt") == ["x.ckpt"])
+    }
+  }
+
   @Test func aBrokenFileOrEntryDoesNotTakeTheRestAway() throws {
     try Data("nonsense".utf8).write(to: file)
     #expect(store().added("m.ckpt", .vae, original: "vae.ckpt").isEmpty)
