@@ -1,0 +1,128 @@
+import DrawThingsClient
+import Foundation
+import HubKit
+import Testing
+
+@testable import DTBridge
+
+// Starts a real server on a temporary folder with fake model files and asks what it knows.
+// `DTHUB_SERVER_BIN=/path/gRPCServerCLI swift test --filter DTHServerTests`
+// `DTHUB_DTH_SAMPLE=/path/DTH_models.json` also checks that no card of that file is dropped.
+private let serverBinary = ProcessInfo.processInfo.environment["DTHUB_SERVER_BIN"]
+private let sampleCards = ProcessInfo.processInfo.environment["DTHUB_DTH_SAMPLE"]
+
+@Suite(.serialized, .enabled(if: serverBinary != nil))
+struct DTHServerTests {
+  private static let port = 7899
+
+  private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dth-server-\(UUID().uuidString)", isDirectory: true)
+
+  private func put(_ name: String, _ text: String = "x") throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: folder.appendingPathComponent(name))
+  }
+
+  private func model(_ file: String) -> String {
+    #"{"name":"\#(file)","file":"\#(file)","prefix":"","version":"v1","default_scale":8,"upcast_attention":false,"text_encoder":"te.ckpt","autoencoder":"vae.ckpt"}"#
+  }
+
+  private func lora(_ file: String) -> String { #"{"name":"\#(file)","file":"\#(file)","prefix":"","version":"v1"}"# }
+
+  private func withServer<T>(_ body: () async throws -> T) async throws -> T {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: serverBinary!)
+    process.arguments = [folder.path, "--address", "127.0.0.1", "--port", String(Self.port), "--model-browser"]
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    defer {
+      process.terminate()
+      process.waitUntilExit()
+      try? FileManager.default.removeItem(at: folder)
+    }
+    return try await body()
+  }
+
+  private func echo() async throws -> EchoReply {
+    var last: (any Error)?
+    for _ in 0..<60 {
+      let service = DrawThingsService(
+        endpoint: ServerEndpoint(host: "127.0.0.1", port: Self.port),
+        options: ConnectionOptions(security: .tls(), requestTimeout: .seconds(5)))
+      do {
+        let reply = try await service.echo(name: "DTH test")
+        await service.shutdown()
+        return reply
+      } catch {
+        last = error
+        await service.shutdown()
+        try await Task.sleep(for: .milliseconds(500))
+      }
+    }
+    throw last!
+  }
+
+  private func described(_ data: Data) -> Set<String> { Set(LiveModelList.parse(data).keys) }
+
+  private func writeBothLists(dth: Bool) throws {
+    for file in ["te.ckpt", "vae.ckpt", "only_custom.ckpt", "only_custom_lora_f16.ckpt"] { try put(file) }
+    try put("custom.json", "[\(model("only_custom.ckpt"))]")
+    try put("custom_lora.json", "[\(lora("only_custom_lora_f16.ckpt"))]")
+    guard dth else { return }
+    for file in ["only_dth.ckpt", "only_dth_lora_f16.ckpt"] { try put(file) }
+    try put("DTH_models.json", "[\(model("only_dth.ckpt"))]")
+    try put("DTH_loras.json", "[\(lora("only_dth_lora_f16.ckpt"))]")
+  }
+
+  @Test func serverReadsOnlyTheDTHFiles() async throws {
+    try writeBothLists(dth: true)
+    let reply = try await withServer { try await echo() }
+    #expect(described(reply.override.models).contains("only_dth.ckpt"))
+    #expect(!described(reply.override.models).contains("only_custom.ckpt"))
+    #expect(described(reply.override.loras).contains("only_dth_lora_f16.ckpt"))
+    #expect(!described(reply.override.loras).contains("only_custom_lora_f16.ckpt"))
+  }
+
+  @Test func withoutDTHFilesOnlyTheBuiltInModelsAreKnown() async throws {
+    try writeBothLists(dth: false)
+    let reply = try await withServer { try await echo() }
+    #expect(!described(reply.override.models).contains("only_custom.ckpt"))
+    #expect(!described(reply.override.loras).contains("only_custom_lora_f16.ckpt"))
+  }
+
+  /// The whole first launch against the server: import, then completion with the server's answer.
+  @Test func theBackendCompletesTheCardsAtTheFirstLaunch() async throws {
+    try writeBothLists(dth: false)
+    let sources = DTHSources(
+      folder: folder, appFolder: folder.appendingPathComponent("no-app"), supportFolder: folder.appendingPathComponent("no-support"))
+    #expect(DTHImport.createIfMissing(sources) == DTHImportReport())
+    let (catalog, cards) = try await withServer {
+      _ = try await echo()
+      let backend = DrawThingsBackend(
+        host: "127.0.0.1", port: Self.port, useTLS: true, sharedSecret: nil, localCards: LocalCards(folder: folder)) {}
+      let catalog = try await backend.fetchCatalog()
+      return (catalog, LocalCards(folder: folder).cards(.models))
+    }
+    #expect(cards["only_custom.ckpt"] != nil)
+    #expect(catalog.models.contains { $0.file == "only_custom.ckpt" && $0.name == "only_custom.ckpt" })
+  }
+
+  @Test(.enabled(if: sampleCards != nil))
+  func everyCardOfASampleIsAccepted() async throws {
+    let data = try Data(contentsOf: URL(fileURLWithPath: sampleCards!))
+    let cards = LiveModelList.parse(data)
+    func files(_ value: Any) -> [String] {
+      switch value {
+      case let text as String: text.hasSuffix(".ckpt") && !text.contains("/") ? [text] : []
+      case let list as [Any]: list.flatMap(files)
+      case let object as [String: Any]: object.values.flatMap(files)
+      default: []
+      }
+    }
+    for file in Set(files(try JSONSerialization.jsonObject(with: data))) { try put(file) }
+    try put("DTH_models.json", String(decoding: data, as: UTF8.self))
+    let reply = try await withServer { try await echo() }
+    let missing = Set(cards.keys).subtracting(described(reply.override.models))
+    #expect(missing.isEmpty, "dropped by the server: \(missing.sorted())")
+  }
+}

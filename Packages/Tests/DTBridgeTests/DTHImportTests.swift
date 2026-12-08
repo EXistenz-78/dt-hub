@@ -152,4 +152,27 @@ struct DTHImportTests {
       folder: folder, files: ["new.ckpt"], server: [.models: ["new.ckpt": data("new.ckpt", "s")]], lists: [:])
     #expect(try names(.models) == [:])
   }
+
+  /// The server's decoder requires these fields and drops, without a word, a card that lacks one.
+  @Test func theCardsGetTheFieldsTheServerRequires() throws {
+    try models("a.ckpt", "listed.ckpt", "l_lora_f16.ckpt")
+    try put(folder.appendingPathComponent("custom.json"), #"[{"file":"a.ckpt","version":"v1","upcast_attention":true,"default_scale":16}]"#)
+    try put(folder.appendingPathComponent("custom_lora.json"), #"[{"file":"l_lora_f16.ckpt","version":"v1"}]"#)
+    _ = DTHImport.createIfMissing(sources)
+    try DTHImport.complete(
+      folder: folder, files: ["listed.ckpt"], server: [:],
+      lists: ["listed.ckpt": Data(#"{"file":"listed.ckpt","version":"v1"}"#.utf8)])
+    func card(_ kind: DTHCardKind, _ file: String) throws -> [String: Any] {
+      let data = try #require(try DTHCardsFile(folder: folder, kind: kind).read()?[file])
+      return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+    let own = try card(.models, "a.ckpt")
+    #expect(own["upcast_attention"] as? Bool == true && own["default_scale"] as? Int == 16)
+    #expect(own["name"] as? String == "a.ckpt" && own["prefix"] as? String == "")
+    let listed = try card(.models, "listed.ckpt")
+    #expect(listed["upcast_attention"] as? Bool == false && listed["default_scale"] as? Int == 8)
+    let lora = try card(.loras, "l_lora_f16.ckpt")
+    #expect(lora["name"] as? String == "l_lora_f16.ckpt" && lora["prefix"] as? String == "")
+    #expect(lora["upcast_attention"] == nil)
+  }
 }

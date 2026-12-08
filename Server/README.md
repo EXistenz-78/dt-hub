@@ -11,13 +11,17 @@ This is a custom build of `gRPCServerCLI` (the Draw Things image server), so tha
 - **Schedulers** (Simple, SGM Uniform, Normal, Karras, Exponential, Linear Quadratic, Beta) and the ComfyUI samplers of the fork, chosen per request: DT Hub's Scheduler menu under the Sampler.
 - **Safer file upload** (`--no-file-upload` turns it off) and checked LoRA names, from the fork.
 
+## Model and LoRA descriptions: `DTH_models.json` and `DTH_loras.json`
+
+This build reads the descriptions of imported models and LoRAs only from `DTH_models.json` and `DTH_loras.json` in the models folder, **never from Draw Things' `custom.json` or `custom_lora.json`**. DT Hub makes the two files before it starts the server. If you run this program on its own, without them it knows only the models built into the engine: copy your `custom.json` / `custom_lora.json` under those names.
+
 ## Ming-Image (new)
 
 [Ming-Image 0.1 Design](https://huggingface.co/inclusionAI/Ming-Image-0.1-Design) (inclusionAI, MIT) is a 6B design model (posters, UI, lettering, logos) with a Ling MoE text encoder, a Qwen2.5 vision tower for editing and a 4-channel VAE that can give a transparent background. The patch adds `ModelVersion.mingImage` and everything to run it: the text encoder (with the MoE routing), the DiT conditioning (Z-Image's graph), the 4-channel VAE, editing with reference pictures (the canvas and the Moodboard: the vision tower reads them for the text side, the VAE adds them to the image tokens), the converters for the ComfyUI files of [Comfy-Org/Ming-Image](https://huggingface.co/Comfy-Org/Ming-Image) and its 8-bit S rule. Each part was checked against a PyTorch reference written from inclusionAI's code.
 
-- **Converting the model:** use [Model Converter](https://github.com/EXistenz-78/Fibo-Converter/releases/latest), tab *Ming-Image*. It writes the files with the names the engine looks for and the `custom.json` entry (with the activation scaling below).
+- **Converting the model:** use [Model Converter](https://github.com/EXistenz-78/Fibo-Converter/releases/latest), tab *Ming-Image*. It writes the files with the names the engine looks for and the `custom.json` entry (with the activation scaling below), which DT Hub imports into `DTH_models.json`.
 - **Settings:** 12 steps, DDIM Trailing, guidance 1, shift about 3.86; 1024 or 2048 pixels on the long side. Transparency needs 1024 px or more and a prompt that asks for it ("RGBA, 4-channel, transparent background").
-- **Activation scaling:** in FP16 the model overflows (a black image, no result) when image and text tokens grow, for example above 1216 px with a long prompt. The `custom.json` entry must carry Z-Image Base's `activation_*_scaling` (Model Converter writes it).
+- **Activation scaling:** in FP16 the model overflows (a black image, no result) when image and text tokens grow, for example above 1216 px with a long prompt. The model's entry must carry Z-Image Base's `activation_*_scaling` (Model Converter writes it).
 - **Z-Image LoRAs:** Ming's DiT is Z-Image's graph with the same weight names, so a Z-Image LoRA runs on Ming as its own (`LoRAZoo.versionForModel(_:runningWith:)`). Its text-encoder part is not used.
 
 ## Ming-Image Design-Layer (new)
@@ -54,7 +58,7 @@ The patch in `krea2-edit.patch` lets Krea 2 take reference pictures (the canvas 
 
 What it does **not** do (the text encoder does not see the picture, no `ref_boost`, no placement options): an edit like "make the cat black" works; instructions that depend on understanding the scene may work less well than in ComfyUI. A Moodboard picture is centre-cropped to the aspect ratio of the output, so choose an output size with the same ratio as your picture to keep it whole (the canvas picture is scaled to the output size by Draw Things before the engine sees it).
 
-To use a Krea 2 Edit LoRA, set its category to **Edit** in DT Hub's LoRA Advisor (DT Hub 1.7.1 or later): DT Hub then sends it with the modifier it needs. With an older DT Hub, its entry in the models folder's `custom_lora.json` must have `"modifier": "kontext"`, like this:
+To use a Krea 2 Edit LoRA, set its category to **Edit** in DT Hub's LoRA Advisor (DT Hub 1.7.1 or later): DT Hub then sends it with the modifier it needs. With an older DT Hub or another client, its entry in the LoRA list the server reads must have `"modifier": "kontext"`, like this:
 
 ```
 { "file": "krea2_general_edit_v2_lora_f16.ckpt", "name": "K2 General Edit v2", "prefix": "", "version": "krea_2", "is_lo_ha": false, "modifier": "kontext" }

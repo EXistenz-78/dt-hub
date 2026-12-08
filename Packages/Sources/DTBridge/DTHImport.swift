@@ -56,6 +56,7 @@ public enum DTHImport {
       }
       for (name, card) in legacyCache(kind, in: sources.supportFolder) where cards[name] == nil { cards[name] = card }
       cards = cards.filter { onDisk.contains($0.key) }
+      for (name, card) in cards { cards[name] = completed(card, kind) }
       do {
         try file.write(cards)
         created = true
@@ -85,13 +86,22 @@ public enum DTHImport {
       for name in files where cards[name] == nil {
         let listed = kind == .models && !name.contains("_lora_") ? lists[name] : nil
         if let card = server[kind]?[name] ?? listed {
-          cards[name] = card
+          cards[name] = completed(card, kind)
           added = true
         }
       }
       if added { try file.write(cards) }
     }
     if !lists.isEmpty { try FileManager.default.removeItem(at: marker) }
+  }
+
+  /// The card with the fields the server's decoder requires: without one of them it drops the card without a word.
+  private static func completed(_ card: Data, _ kind: DTHCardKind) -> Data {
+    guard var json = (try? JSONSerialization.jsonObject(with: card)) as? [String: Any] else { return card }
+    var defaults: [String: Any] = ["name": json["file"] ?? "", "prefix": ""]
+    if kind == .models { defaults.merge(["upcast_attention": false, "default_scale": 8]) { first, _ in first } }
+    for (key, value) in defaults where json[key] == nil { json[key] = value }
+    return (try? JSONSerialization.data(withJSONObject: json)) ?? card
   }
 
   /// `custom-models.json` / `custom-loras.json`: what DT Hub up to 2.2 kept of the Draw Things app's files.
