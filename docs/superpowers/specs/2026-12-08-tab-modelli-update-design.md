@@ -1,6 +1,6 @@
 # Scheda Modelli: card LoRA, alternative condivise, Update
 
-Data: 8 dicembre 2026. Stato: da approvare.
+Data: 8 dicembre 2026. Stato: approvato l'8 dicembre 2026.
 
 Segue `2026-12-08-schede-dth-design.md`, che ha introdotto `DTH_models.json` e `DTH_loras.json`.
 
