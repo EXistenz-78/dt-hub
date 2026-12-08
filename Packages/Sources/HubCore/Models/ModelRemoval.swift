@@ -77,11 +77,11 @@ public enum ModelRemoval {
   }
 
   /// Nil when there is no file.
-  private static func read(_ url: URL) throws -> [String: Data]? {
+  static func read(_ url: URL) throws -> [String: Data]? {
     do { return try DTHCardsFile.read(url) } catch { throw Failure.unreadableList }
   }
 
-  private static func files(in card: Data) -> [String] {
+  static func files(in card: Data) -> [String] {
     (try? JSONSerialization.jsonObject(with: card)).map(files(inValue:)) ?? []
   }
 
