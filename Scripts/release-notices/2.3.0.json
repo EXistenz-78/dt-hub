@@ -1,0 +1,4 @@
+{
+  "en": "DT Hub 2.3.0: a left drawer with the queue and your text snippets (add to a running RUN with +), its own model and LoRA lists, and a LoRA card in the Models tab. Draw Things' custom.json and custom_lora.json are read, never changed.",
+  "it": "DT Hub 2.3.0: drawer a sinistra con la coda e i tuoi snippet di testo (con + si accoda al RUN in corso), elenchi propri di modelli e LoRA e card LoRA nella scheda Modelli. custom.json e custom_lora.json di Draw Things vengono letti, mai modificati."
+}

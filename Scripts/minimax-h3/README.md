@@ -59,7 +59,7 @@ cd quant4 && swift build -c release
 - The build fetches [s4nnc](https://github.com/liuliu/s4nnc) (the library Draw Things is built on) at a pinned revision.
 - To use it, add an entry to the `custom.json` of your models folder that is a copy of the model's entry with
   `"text_encoder": "qwen_3_vl_32b_50_i4x.ckpt"` and a `file` and `name` of its own (the `file` can be a copy or an APFS
-  clone of the model's file).
+  clone of the model's file). In DT Hub 2.3.0 and later, then press **Update** on the Models tab.
 - MiniMax H3 Image needs a server that knows the family `minimax_h3_image`. The `Custom-gRPCServerCLI.zip` of the
   [DT Hub releases](https://github.com/EXistenz-78/dt-hub/releases/latest) has it (built from the fork
   [`ianiv/draw-things-community`](https://github.com/ianiv/draw-things-community)); the official Draw Things server does
