@@ -28,10 +28,13 @@ struct DTHServerTests {
 
   private func lora(_ file: String) -> String { #"{"name":"\#(file)","file":"\#(file)","prefix":"","version":"v1"}"# }
 
-  private func withServer<T>(_ body: () async throws -> T) async throws -> T {
+  private func withServer<T>(home: URL? = nil, _ body: () async throws -> T) async throws -> T {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: serverBinary!)
     process.arguments = [folder.path, "--address", "127.0.0.1", "--port", String(Self.port), "--model-browser"]
+    if let home {
+      process.environment = ProcessInfo.processInfo.environment.merging(["CFFIXED_USER_HOME": home.path]) { $1 }
+    }
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     try process.run()
@@ -107,6 +110,20 @@ struct DTHServerTests {
     }
     #expect(try name(copied) == "Z Image Turbo 1.0")
     #expect(try name(own) == "mine")
+  }
+
+  /// The engine looks for any file in `~/Documents/Models` first: the cards come only from the models folder.
+  @Test(arguments: [true, false])
+  func cardsElsewhereAreIgnored(folderHasItsOwn: Bool) async throws {
+    for file in ["te.ckpt", "vae.ckpt", "only_dth.ckpt", "elsewhere.ckpt"] { try put(file) }
+    if folderHasItsOwn { try put("DTH_models.json", "[\(model("only_dth.ckpt"))]") }
+    let home = folder.appendingPathComponent("home", isDirectory: true)
+    let documents = home.appendingPathComponent("Documents/Models", isDirectory: true)
+    try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+    try Data("[\(model("elsewhere.ckpt"))]".utf8).write(to: documents.appendingPathComponent("DTH_models.json"))
+    let reply = try await withServer(home: home) { try await echo() }
+    #expect(!described(reply.override.models).contains("elsewhere.ckpt"))
+    #expect(described(reply.override.models).contains("only_dth.ckpt") == folderHasItsOwn)
   }
 
   /// The whole first launch against the server: import, then completion with the server's answer.

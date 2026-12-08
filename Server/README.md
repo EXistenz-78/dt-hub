@@ -13,7 +13,7 @@ This is a custom build of `gRPCServerCLI` (the Draw Things image server), so tha
 
 ## Model and LoRA descriptions: `DTH_models.json` and `DTH_loras.json`
 
-This build reads the descriptions of imported models and LoRAs only from `DTH_models.json` and `DTH_loras.json` in the models folder, **never from Draw Things' `custom.json` or `custom_lora.json`**. DT Hub makes the two files before it starts the server. If you run this program on its own, without them it knows only the models built into the engine: copy your `custom.json` / `custom_lora.json` under those names.
+This build reads the descriptions of imported models and LoRAs only from `DTH_models.json` and `DTH_loras.json` in the models folder (that one only, not `~/Documents/Models`), **never from Draw Things' `custom.json` or `custom_lora.json`**. DT Hub makes the two files before it starts the server. If you run this program on its own, without them it knows only the models built into the engine: copy your `custom.json` / `custom_lora.json` under those names.
 
 A card with `"dth_source": "server"` is a copy DT Hub took from the server itself: for a model built into the engine the server ignores it and uses its own, newer description.
 
