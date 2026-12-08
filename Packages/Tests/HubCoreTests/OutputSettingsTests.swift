@@ -13,4 +13,11 @@ struct OutputSettingsTests {
     store.setFolder(URL(fileURLWithPath: "/tmp/renders", isDirectory: true))
     #expect(OutputSettingsStore(defaults: defaults).folder().path == "/tmp/renders")
   }
+
+  @Test func videosAreSavedAsVideoUntilFramesAreChosen() throws {
+    let defaults = try #require(UserDefaults(suiteName: "OutputSettingsTests-\(UUID())"))
+    #expect(!OutputSettingsStore(defaults: defaults).savesVideoAsFrames())
+    OutputSettingsStore(defaults: defaults).setSavesVideoAsFrames(true)
+    #expect(OutputSettingsStore(defaults: defaults).savesVideoAsFrames())
+  }
 }

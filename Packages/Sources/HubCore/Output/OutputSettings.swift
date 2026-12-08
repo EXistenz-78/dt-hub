@@ -29,6 +29,15 @@ public struct OutputSettingsStore {
     defaults.set(value, forKey: Self.floatKey)
   }
 
+  static let videoFramesKey = "output.videoFrames"
+
+  /// Whether a generated clip is saved as a folder of frames instead of an MP4; off until chosen.
+  public func savesVideoAsFrames() -> Bool { defaults.bool(forKey: Self.videoFramesKey) }
+
+  public func setSavesVideoAsFrames(_ value: Bool) {
+    defaults.set(value, forKey: Self.videoFramesKey)
+  }
+
   public func setFolder(_ url: URL) {
     defaults.set(url.path, forKey: Self.key)
   }

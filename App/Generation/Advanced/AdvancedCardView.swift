@@ -9,6 +9,7 @@ struct AdvancedCardView: View {
   let connection: DrawThingsConnection
   /// An app setting, not a parameter of the generation: it is kept in UserDefaults and presets leave it alone.
   @State private var savesFloat = OutputSettingsStore().savesFloatTIFF()
+  @State private var savesFrames = OutputSettingsStore().savesVideoAsFrames()
 
   private var model: CatalogModel? { controller.selectedModel() }
   private var catalog: ModelCatalog { connection.monitor.catalog }
@@ -286,6 +287,24 @@ struct AdvancedCardView: View {
   // MARK: Output
 
   @ViewBuilder private var outputRows: some View {
+    // A video family always makes a clip: it gets the choice of how to save it, and no float TIFF (pictures only).
+    let makesVideo = VideoFamilies.info(for: model?.family) != nil
+    if makesVideo {
+      CardRow(label: String(localized: "advanced.output.video")) {
+        Picker(selection: $savesFrames) {
+          Text("advanced.output.video.movie").tag(false)
+          Text("advanced.output.video.frames").tag(true)
+        } label: {
+          EmptyView()
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel(String(localized: "advanced.output.video"))
+        .help(String(localized: "advanced.output.video.note"))
+        .onChange(of: savesFrames) { _, value in OutputSettingsStore().setSavesVideoAsFrames(value) }
+      }
+    }
     if shows(.colorCalibration) {
       Toggle(isOn: advanced.colorCalibration) { Text("advanced.field.colorCalibration") }
         .toggleStyle(DSCheckboxToggleStyle())
@@ -312,10 +331,12 @@ struct AdvancedCardView: View {
         }
       }
     }
-    Toggle(isOn: $savesFloat) { Text("advanced.output.floatTIFF") }
-      .toggleStyle(DSCheckboxToggleStyle())
-      .help(String(localized: "advanced.output.floatTIFF.note"))
-      .onChange(of: savesFloat) { _, value in OutputSettingsStore().setSavesFloatTIFF(value) }
+    if !makesVideo {
+      Toggle(isOn: $savesFloat) { Text("advanced.output.floatTIFF") }
+        .toggleStyle(DSCheckboxToggleStyle())
+        .help(String(localized: "advanced.output.floatTIFF.note"))
+        .onChange(of: savesFloat) { _, value in OutputSettingsStore().setSavesFloatTIFF(value) }
+    }
   }
 }
 

@@ -35,6 +35,7 @@ nonisolated final class GalleryThumbnails: @unchecked Sendable {
     let work = Task.detached(priority: .utility) { () -> Thumbnail? in
       guard !Task.isCancelled, let image = PNGImageStore.image(at: url, maxPixel: maxPixel) else { return nil }
       let video = FileManager.default.fileExists(atPath: PNGImageStore.videoURL(forPoster: url).path)
+        || PNGImageStore.hasFrames(forPoster: url)
       return Thumbnail(image: image, isVideo: video, hasFloat: FloatTIFF.exists(besides: url))
     }
     let made = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }

@@ -24,6 +24,8 @@ public struct GeneratedImage: Identifiable, Sendable {
   public var hasFloatTwin = false
   /// The MP4 next to the poster when the result is a video; nil for pictures (and for a video whose file is gone).
   public var videoURL: URL?
+  /// The folder of frames next to the poster, for a clip saved that way instead of as an MP4.
+  public var framesURL: URL?
   /// The clip length in seconds; nil for pictures.
   public var videoSeconds: Double?
   /// True for a clip cut short (Stop or an error): it holds the frames made so far.
@@ -43,6 +45,7 @@ extension GeneratedImage {
     if job.isVideo {
       let mp4 = PNGImageStore.videoURL(forPoster: url)
       if FileManager.default.fileExists(atPath: mp4.path) { restored.videoURL = mp4 }
+      if PNGImageStore.hasFrames(forPoster: url) { restored.framesURL = PNGImageStore.framesURL(forPoster: url) }
       restored.videoSeconds = job.videoSeconds
     }
     return restored
@@ -379,7 +382,7 @@ public final class GenerationSession {
     }.value
   }
 
-  /// Writes a clip (its poster and MP4) away from the main actor. The strip gets the poster reduced, with the clip's URL and
+  /// Writes a clip (its poster and its MP4 or frames) away from the main actor. The strip gets the poster reduced, with the clip's URL and
   /// length; if the MP4 cannot be written the first frame stays as an unsaved image with the reason. Nil for a clip with
   /// no frames.
   private nonisolated static func saveVideo(
@@ -393,7 +396,12 @@ public final class GenerationSession {
         let poster = try await store.saveVideo(video, job: job, date: date, elapsed: elapsed)
         var result = GeneratedImage(
           image: reduced(first, to: displayPixels), job: job, date: date, fileURL: poster, saveError: nil, elapsed: elapsed)
-        result.videoURL = PNGImageStore.videoURL(forPoster: poster)
+        // Read from the disk: the choice may have changed while the clip was being written.
+        if PNGImageStore.hasFrames(forPoster: poster) {
+          result.framesURL = PNGImageStore.framesURL(forPoster: poster)
+        } else {
+          result.videoURL = PNGImageStore.videoURL(forPoster: poster)
+        }
         result.videoSeconds = length
         result.isPartialVideo = video.isPartial
         return result

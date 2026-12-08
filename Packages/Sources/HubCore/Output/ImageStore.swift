@@ -10,11 +10,15 @@ public protocol ImageStore: Sendable {
   /// Saves one image of a RUN and returns its file. `elapsed` is the time it took to make, in seconds
   /// (nil when unknown); it goes into the file's metadata.
   func save(_ image: CGImage, job: GenerationJob, index: Int, date: Date, elapsed: TimeInterval?) throws -> URL
+  /// Whether a clip is kept as a folder of frames instead of an MP4, as chosen at the moment of saving.
+  var savesVideoAsFrames: Bool { get }
   /// Moves a saved file to the Trash (a file that is not there any more counts as done).
   func trash(_ url: URL) throws
 }
 
 extension ImageStore {
+  public var savesVideoAsFrames: Bool { false }
+
   /// Saves an image whose time is not known.
   public func save(_ image: CGImage, job: GenerationJob, index: Int, date: Date) throws -> URL {
     try save(image, job: job, index: index, date: date, elapsed: nil)
@@ -25,6 +29,7 @@ extension ImageStore {
     // A video's poster takes its MP4 along (a twin that is not there is no error).
     if url.pathExtension.lowercased() == "png" {
       try Self.trashOne(Self.videoURL(forPoster: url))
+      if Self.hasFrames(forPoster: url) { try Self.trashOne(Self.framesURL(forPoster: url)) }
       // The float twin goes too, only when DT Hub wrote it.
       if FloatTIFF.exists(besides: url) { try Self.trashOne(FloatTIFF.url(besides: url)) }
     }
@@ -45,16 +50,51 @@ extension ImageStore {
     poster.deletingPathExtension().appendingPathExtension("mp4")
   }
 
-  /// Saves a clip: its first frame as the poster PNG (which carries the job) and the MP4 next to it.
-  /// Returns the poster. If the MP4 cannot be written the poster is removed again.
+  /// The folder of frames that sits next to a video's poster: same name, with `-frames`.
+  public static func framesURL(forPoster poster: URL) -> URL {
+    let base = poster.deletingPathExtension().lastPathComponent
+    return poster.deletingLastPathComponent().appendingPathComponent("\(base)-frames", isDirectory: true)
+  }
+
+  /// Whether DT Hub wrote the frames of this poster: its folder holds the first one, by name.
+  public static func hasFrames(forPoster poster: URL) -> Bool {
+    FileManager.default.fileExists(atPath: frameURL(forPoster: poster, number: 1).path)
+  }
+
+  private static func frameURL(forPoster poster: URL, number: Int) -> URL {
+    let base = poster.deletingPathExtension().lastPathComponent
+    return framesURL(forPoster: poster).appendingPathComponent("\(base)-\(String(format: "%04d", number)).png")
+  }
+
+  private static func writeFrames(_ video: GeneratedVideo, forPoster poster: URL, cropTo target: (width: Int, height: Int)?) throws {
+    guard let first = video.frames.first else { throw MP4EncoderError.noFrames }
+    let crop = MP4Encoder.centeredCrop(frameWidth: first.width, frameHeight: first.height, target: target)
+    try FileManager.default.createDirectory(at: framesURL(forPoster: poster), withIntermediateDirectories: false)
+    for (index, frame) in video.frames.enumerated() {
+      let url = frameURL(forPoster: poster, number: index + 1)
+      guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+      else { throw ImageStoreError.cannotWrite(url.path) }
+      CGImageDestinationAddImage(destination, MP4Encoder.cropped(frame, to: crop), nil)
+      guard CGImageDestinationFinalize(destination) else { throw ImageStoreError.cannotWrite(url.path) }
+    }
+  }
+
+  /// Saves a clip: its first frame as the poster PNG (which carries the job) and, next to it, the MP4 or the folder
+  /// of frames (`savesVideoAsFrames`; the sound is not kept then). Returns the poster. If the clip cannot be written
+  /// the poster is removed again.
   public func saveVideo(_ video: GeneratedVideo, job: GenerationJob, date: Date, elapsed: TimeInterval?) async throws -> URL {
     guard let first = video.frames.first else { throw ImageStoreError.cannotWrite(MP4EncoderError.noFrames.localizedDescription) }
     let poster = try save(first, job: job, index: 0, date: date, elapsed: elapsed)
+    let asFrames = savesVideoAsFrames
     do {
-      try await MP4Encoder.write(video, to: Self.videoURL(forPoster: poster), cropTo: job.parameters.activeVideoOutput)
+      if asFrames {
+        try Self.writeFrames(video, forPoster: poster, cropTo: job.parameters.activeVideoOutput)
+      } else {
+        try await MP4Encoder.write(video, to: Self.videoURL(forPoster: poster), cropTo: job.parameters.activeVideoOutput)
+      }
     } catch {
       try? FileManager.default.removeItem(at: poster)
-      try? FileManager.default.removeItem(at: Self.videoURL(forPoster: poster))
+      try? FileManager.default.removeItem(at: asFrames ? Self.framesURL(forPoster: poster) : Self.videoURL(forPoster: poster))
       throw ImageStoreError.cannotWrite("\(error)")
     }
     return poster
@@ -72,6 +112,7 @@ public enum ImageStoreError: Error, Equatable, Sendable {
 /// `elapsedSeconds`. `job(in:)` and `elapsed(in:)` read both. ImageIO does not write the PNG "Comment" chunk, hence EXIF.
 public struct PNGImageStore: ImageStore {
   public let folder: URL
+  public let savesVideoAsFrames: Bool
   /// The key of the time in the job's JSON; the job's own decoding ignores it.
   static let elapsedKey = GenerationJob.elapsedKey
 
@@ -83,8 +124,10 @@ public struct PNGImageStore: ImageStore {
   public init(
     folder: URL,
     metadata: @escaping @Sendable (GenerationJob, TimeInterval?) -> String = PNGImageStore.legacyComment,
-    description: @escaping @Sendable (GenerationJob) -> String = { $0.promptWithTriggers }
+    description: @escaping @Sendable (GenerationJob) -> String = { $0.promptWithTriggers },
+    savesVideoAsFrames: Bool = false
   ) {
+    self.savesVideoAsFrames = savesVideoAsFrames
     self.description = description
     self.folder = folder
     self.metadata = metadata
@@ -227,6 +270,7 @@ public struct PNGImageStore: ImageStore {
     // A float TIFF left behind takes the name too: it must not pass for the new picture's twin.
     while FileManager.default.fileExists(atPath: url.path)
       || FileManager.default.fileExists(atPath: FloatTIFF.url(besides: url).path)
+      || FileManager.default.fileExists(atPath: Self.framesURL(forPoster: url).path)
     {
       url = directory.appendingPathComponent("\(base)_\(counter).png")
       counter += 1

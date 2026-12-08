@@ -72,6 +72,29 @@ struct GenerationSessionVideoTests {
     #expect(third.results.first?.videoURL == nil)
   }
 
+  @Test func framesResultPointsAtItsFolderAlsoAfterRelaunch() async throws {
+    let root = folder()
+    let history = ResultsHistoryStore(fileURL: root.appendingPathComponent("results.json"))
+    let backend = FakeBackend(.success(catalog))
+    await backend.setGeneration([.finishedVideo(clip())])
+    let monitor = ConnectionMonitor()
+    await monitor.replaceBackend(backend)
+    let session = GenerationSession(store: PNGImageStore(folder: root, savesVideoAsFrames: true), history: history)
+    session.start(job, backend: backend, monitor: monitor)
+    await session.waitUntilFinished()
+
+    let result = try #require(session.results.first)
+    let frames = try #require(result.framesURL)
+    #expect(result.videoURL == nil)
+    #expect(result.exportURL == frames)
+    #expect(result.videoBadgeSeconds == 1)
+
+    let second = GenerationSession(store: PNGImageStore(folder: root), history: history)
+    await second.restoreHistory()
+    #expect(second.results.first?.framesURL?.path == frames.path)
+    #expect(second.results.first?.videoURL == nil)
+  }
+
   @Test func removingAVideoTrashesBothFiles() async throws {
     let store = TrashRecordingStore(PNGImageStore(folder: folder()))
     let backend = FakeBackend(.success(catalog))
@@ -99,6 +122,8 @@ struct TrashRecordingStore: ImageStore {
   func save(_ image: CGImage, job: GenerationJob, index: Int, date: Date, elapsed: TimeInterval?) throws -> URL {
     try inner.save(image, job: job, index: index, date: date, elapsed: elapsed)
   }
+
+  var savesVideoAsFrames: Bool { inner.savesVideoAsFrames }
 
   func trash(_ url: URL) throws {
     try? FileManager.default.removeItem(at: url)

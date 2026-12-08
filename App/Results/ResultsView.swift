@@ -392,7 +392,7 @@ struct ResultsView: View {
     if let seconds = result.videoBadgeSeconds {
       let text = String(format: String(localized: "results.video.badge"), seconds)
       HStack(spacing: 2) {
-        Image(systemName: "play.fill")
+        Image(systemName: result.framesURL == nil ? "play.fill" : "square.stack.fill")
         Text(verbatim: text)
       }
       .font(.system(size: 9, weight: .semibold))

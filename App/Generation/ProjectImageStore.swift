@@ -18,6 +18,7 @@ nonisolated final class ProjectFolderBox: @unchecked Sendable {
 /// Saves into the open project's folder, as it is at the moment of saving; without a project nothing is saved.
 struct ProjectImageStore: ImageStore {
   let box: ProjectFolderBox
+  var savesVideoAsFrames: Bool { OutputSettingsStore().savesVideoAsFrames() }
 
   func save(_ image: CGImage, job: GenerationJob, index: Int, date: Date, elapsed: TimeInterval?) throws -> URL {
     guard let folder = box.folder else { throw ImageStoreError.cannotWrite("no project") }

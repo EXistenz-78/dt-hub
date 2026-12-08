@@ -169,4 +169,53 @@ struct PNGImageStoreTests {
       .filter { !$0.hasDirectoryPath }
     #expect(files.isEmpty)
   }
+
+  func clip(_ count: Int, width: Int = 256, height: Int = 144) -> GeneratedVideo {
+    GeneratedVideo(frames: (0..<count).map { _ in testImage(width: width, height: height) }, audio: nil, framesPerSecond: 24)
+  }
+
+  func names(_ folder: URL) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+  }
+
+  @Test func framesChoiceWritesPosterAndFolderWithoutMP4() async throws {
+    let store = PNGImageStore(folder: tempFolder(), savesVideoAsFrames: true)
+    let poster = try await store.saveVideo(clip(3), job: job, date: date, elapsed: 2)
+    let folder = PNGImageStore.framesURL(forPoster: poster)
+    let base = poster.deletingPathExtension().lastPathComponent
+    #expect(folder.lastPathComponent == "\(base)-frames")
+    #expect(names(folder) == ["\(base)-0001.png", "\(base)-0002.png", "\(base)-0003.png"])
+    #expect(!FileManager.default.fileExists(atPath: PNGImageStore.videoURL(forPoster: poster).path))
+    #expect(PNGImageStore.job(in: poster) == job)
+  }
+
+  @Test func framesAreCroppedToTheActiveFormat() async throws {
+    let store = PNGImageStore(folder: tempFolder(), savesVideoAsFrames: true)
+    let poster = try await store.saveVideo(
+      clip(2, width: 640, height: 512), job: videoJob { _ in }, date: date, elapsed: nil)
+    let folder = PNGImageStore.framesURL(forPoster: poster)
+    let first = folder.appendingPathComponent(try #require(names(folder).first))
+    let source = try #require(CGImageSourceCreateWithURL(first as CFURL, nil))
+    let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(image.width == 640 && image.height == 480)
+  }
+
+  @Test func trashRemovesTheFramesFolder() async throws {
+    let store = PNGImageStore(folder: tempFolder(), savesVideoAsFrames: true)
+    let poster = try await store.saveVideo(clip(2), job: job, date: date, elapsed: nil)
+    try store.trash(poster)
+    #expect(!FileManager.default.fileExists(atPath: PNGImageStore.framesURL(forPoster: poster).path))
+  }
+
+  @Test func aFramesFolderThatIsNotDTHubsIsLeftAlone() throws {
+    let store = PNGImageStore(folder: tempFolder())
+    let picture = try store.save(testImage(), job: job, index: 0, date: date)
+    let folder = PNGImageStore.framesURL(forPoster: picture)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data().write(to: folder.appendingPathComponent("mine.png"))
+    try store.trash(picture)
+    #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mine.png").path))
+    // Its name is taken: the next picture does not pass for its poster.
+    #expect(try store.save(testImage(), job: job, index: 0, date: date).lastPathComponent != picture.lastPathComponent)
+  }
 }
