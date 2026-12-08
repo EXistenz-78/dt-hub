@@ -1,0 +1,4 @@
+{
+  "en": "DT Hub 2.3.1: the image server no longer asks for access to your Documents folder, and MCP agents can set the number of frames of a video (set_frames).",
+  "it": "DT Hub 2.3.1: il server delle immagini non chiede più l'accesso alla cartella Documenti, e gli agenti MCP possono impostare il numero di frame di un video (set_frames)."
+}

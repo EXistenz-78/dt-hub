@@ -113,7 +113,7 @@ This is an independent community project, not affiliated with or endorsed by Dra
 
 ## Install
 
-1. Download **`DT-Hub-2.3.0-macOS-arm64.dmg`** from the [latest release](https://github.com/EXistenz-78/dt-hub/releases/latest).
+1. Download **`DT-Hub-2.3.1-macOS-arm64.dmg`** from the [latest release](https://github.com/EXistenz-78/dt-hub/releases/latest).
 2. Open it and drag **DT Hub.app** into `/Applications`. The disk image also holds the licence and notes of the server (the `Docs` folder).
 3. Read **First launch** below before you open it.
 4. Optional: add the plug-ins (they are in the same release, see [`Plugins/`](Plugins/README.md#install)).
@@ -246,7 +246,7 @@ A plug-in is a bundle (`.dthubplugin`) with a dynamic library, loaded into the a
 
 ## Remote control (MCP, beta)
 
-DT Hub can act as an [MCP](https://modelcontextprotocol.io) server on your Mac, so an AI client (Claude, LM Studio…) can read the Generation tab and drive it: choose the model, set prompts, parameters, LoRAs, Moodboard and start image, run generations, pipelines and the queue, and look at the results.
+DT Hub can act as an [MCP](https://modelcontextprotocol.io) server on your Mac, so an AI client (Claude, LM Studio…) can read the Generation tab and drive it: choose the model, set prompts, parameters, the frames of a video, LoRAs, Moodboard and start image, run generations, pipelines and the queue, and look at the results.
 
 - **Off by default.** Turn it on in *Settings › Remote control*. It listens on `127.0.0.1` only, behind a token kept in the Keychain; web pages cannot call it.
 - **Modes:** read only, modify the tab, full control. Tools outside the mode are not even listed.
@@ -277,7 +277,7 @@ The interface of the app and of the plug-ins is available in **English and Itali
 
 > **Video (in development).** Support for video models (MiniMax H3, LTX-2.3) is still under development: some functions may not work as expected.
 
-Version 2.3.0, used daily by its author. Feedback, bug reports and ideas are welcome: open an [Issue](../../issues).
+Version 2.3.1, used daily by its author. Feedback, bug reports and ideas are welcome: open an [Issue](../../issues).
 
 ## License
 
