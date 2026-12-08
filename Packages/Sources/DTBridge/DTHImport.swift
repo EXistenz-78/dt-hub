@@ -145,7 +145,7 @@ public enum DTHImport {
   /// Marks a card as copied from the server: the server DT Hub starts keeps using its built-in one instead of the copy.
   private static let sourceKey = "dth_source"
 
-  private static func serverCopy(_ card: Data, _ kind: DTHCardKind) -> Data {
+  static func serverCopy(_ card: Data, _ kind: DTHCardKind) -> Data {
     let card = completed(card, kind)
     guard var json = (try? JSONSerialization.jsonObject(with: card)) as? [String: Any] else { return card }
     json[sourceKey] = "server"
@@ -179,7 +179,7 @@ public enum DTHImport {
   }
 
   /// The card with the fields the server's decoder requires: without one of them it drops the card without a word.
-  private static func completed(_ card: Data, _ kind: DTHCardKind) -> Data {
+  static func completed(_ card: Data, _ kind: DTHCardKind) -> Data {
     guard var json = (try? JSONSerialization.jsonObject(with: card)) as? [String: Any] else { return card }
     var defaults: [String: Any] = ["name": json["file"] ?? "", "prefix": ""]
     if kind == .models { defaults.merge(["upcast_attention": false, "default_scale": 8]) { first, _ in first } }
