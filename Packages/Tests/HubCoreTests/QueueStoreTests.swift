@@ -136,4 +136,48 @@ struct QueueStoreTests {
     #expect(store.entries.count == 1)
     #expect(store.folder(for: UUID()).path.hasPrefix(FileManager.default.temporaryDirectory.path))
   }
+
+  @Test func entriesFinishedByAnOlderVersionAreRemovedOnLoad() throws {
+    let folder = folder()
+    let store = QueueStore(folder: folder)
+    let done = entry("a")
+    store.add(done)
+    store.add(entry("b"))
+    try FileManager.default.createDirectory(at: store.folder(for: done.id), withIntermediateDirectories: true)
+    store.setStatus(.done, for: done.id)
+    let again = QueueStore(folder: folder)
+    #expect(again.entries.map(\.preset.prompt) == ["b"])
+    #expect(!FileManager.default.fileExists(atPath: again.folder(for: done.id).path))
+  }
+
+  /// A restored plug-in pipeline stays on RUN after its entry is gone: its pictures are copies of their own.
+  @Test func imagesCopiedForARestoreSurviveTheEntry() throws {
+    let folder = folder()
+    let store = QueueStore(folder: folder)
+    let item = entry("a")
+    store.add(item)
+    let source = store.folder(for: item.id).appendingPathComponent("sphere.png")
+    try FileManager.default.createDirectory(at: store.folder(for: item.id), withIntermediateDirectories: true)
+    try Data([1]).write(to: source)
+    var step = PipelineStep(title: "one")
+    step.startImage = PluginImageRef(name: "sphere", path: source.path)
+    let copied = try store.copyingImagesForRestore(of: [step])
+    store.remove(id: item.id)
+    let path = try #require(copied.first?.startImage?.path)
+    #expect(FileManager.default.fileExists(atPath: path))
+    // The next restore starts from an empty folder.
+    _ = try store.copyingImagesForRestore(of: [])
+    #expect(!FileManager.default.fileExists(atPath: path))
+  }
+
+  @Test func updateReplacesAnEntryAndKeepsItsStatus() {
+    let store = QueueStore(folder: folder())
+    var item = entry("a")
+    store.add(item)
+    store.setStatus(.running, for: item.id)
+    item.preset.prompt = "b"
+    store.update(item)
+    #expect(store.entries.map(\.preset.prompt) == ["b"])
+    #expect(store.entries.map(\.status) == [.running])
+  }
 }

@@ -23,15 +23,30 @@ public final class QueueStore {
   }
 
   /// Where an entry keeps its pictures.
-  public func folder(for id: UUID) -> URL {
-    (folder ?? FileManager.default.temporaryDirectory.appendingPathComponent("DTHubQueue", isDirectory: true))
-      .appendingPathComponent(id.uuidString, isDirectory: true)
+  public func folder(for id: UUID) -> URL { rootFolder.appendingPathComponent(id.uuidString, isDirectory: true) }
+
+  private var rootFolder: URL {
+    folder ?? FileManager.default.temporaryDirectory.appendingPathComponent("DTHubQueue", isDirectory: true)
   }
 
   public var firstPending: QueueEntry? { entries.first { $0.status == .pending } }
 
   public func add(_ entry: QueueEntry) {
     entries.append(entry)
+    save()
+  }
+
+  public func insert(_ entry: QueueEntry, at index: Int) {
+    entries.insert(entry, at: min(max(0, index), entries.count))
+    save()
+  }
+
+  /// Rewrites what an entry holds; where it stands stays as it is.
+  public func update(_ entry: QueueEntry) {
+    guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+    var updated = entry
+    updated.status = entries[index].status
+    entries[index] = updated
     save()
   }
 
@@ -65,7 +80,18 @@ public final class QueueStore {
   /// Copies the pictures the steps name (Moodboard, start image, mask) into the entry's folder and points the steps at
   /// the copies. A picture that is gone throws; nothing is kept then.
   public func copyingImages(of steps: [PipelineStep], forEntry id: UUID) throws -> [PipelineStep] {
-    let target = folder(for: id)
+    try copyingImages(of: steps, into: folder(for: id))
+  }
+
+  /// The pictures of steps put back on RUN, in a folder of their own: the entry they come from leaves the list when its
+  /// RUN finishes, and the pipeline may still be on RUN then. The copies of the restore before are removed.
+  public func copyingImagesForRestore(of steps: [PipelineStep]) throws -> [PipelineStep] {
+    let target = rootFolder.appendingPathComponent("restored", isDirectory: true)
+    try? FileManager.default.removeItem(at: target)
+    return try copyingImages(of: steps, into: target)
+  }
+
+  private func copyingImages(of steps: [PipelineStep], into target: URL) throws -> [PipelineStep] {
     var made: [URL] = []
     func copy(_ reference: PluginImageRef) throws -> PluginImageRef {
       let source = URL(fileURLWithPath: reference.path)
@@ -105,8 +131,12 @@ public final class QueueStore {
     var loaded = (try? decoder.decode([QueueEntry].self, from: data)) ?? []
     let interrupted = loaded.contains { $0.status == .running }
     for index in loaded.indices where loaded[index].status == .running { loaded[index].status = .pending }
+    // A finished entry leaves the list; one saved by an older version leaves now, with its pictures.
+    let finished = loaded.filter { $0.status == .done }
+    for entry in finished { try? FileManager.default.removeItem(at: folder(for: entry.id)) }
+    loaded.removeAll { $0.status == .done }
     entries = loaded
-    if interrupted { save() }
+    if interrupted || !finished.isEmpty { save() }
   }
 
   private func save() {
