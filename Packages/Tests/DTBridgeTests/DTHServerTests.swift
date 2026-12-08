@@ -37,13 +37,16 @@ struct DTHServerTests {
     }
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
+    // Not `waitUntilExit()`: on a Swift concurrency thread it can miss the exit and never return.
+    let (exited, exit) = AsyncStream.makeStream(of: Void.self)
+    process.terminationHandler = { _ in exit.finish() }
     try process.run()
-    defer {
-      process.terminate()
-      process.waitUntilExit()
-      try? FileManager.default.removeItem(at: folder)
-    }
-    return try await body()
+    let result: Result<T, any Error>
+    do { result = .success(try await body()) } catch { result = .failure(error) }
+    process.terminate()
+    for await _ in exited {}
+    try? FileManager.default.removeItem(at: folder)
+    return try result.get()
   }
 
   private func echo() async throws -> EchoReply {
