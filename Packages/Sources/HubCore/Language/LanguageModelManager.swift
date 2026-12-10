@@ -46,6 +46,10 @@ public final class LanguageModelManager {
   @ObservationIgnored private var activity = 0
   /// Bumped by every `unload`, so a load that was under way when memory was asked back knows.
   @ObservationIgnored private var epoch = 0
+  /// Bumped when the memory is asked back from outside (not by a change of model), so a waiting question gives up.
+  @ObservationIgnored private var interruptions = 0
+  /// The questions to a model in memory take turns.
+  @ObservationIgnored private let turns = SerialGate()
   /// The load that is under way, so `unload` can wait for the model to arrive and free it.
   @ObservationIgnored private var loading: Task<Void, any Error>?
 
@@ -217,6 +221,29 @@ public final class LanguageModelManager {
     _ model: LanguageModelDescriptor, _ prompt: String, _ images: [URL], _ options: LanguageModelOptions,
     _ history: [LanguageModelTurn]
   ) async throws(LanguageModelError) -> String {
+    try await withModel(model, images: images) { service in
+      try await service.respond(to: prompt, images: images, options: options, history: history)
+    }
+  }
+
+  /// Asks `model` the two questions of a run with the LoRA of the folder `adapter` (see `LanguageModelService`); no other
+  /// question reaches the model meanwhile.
+  public func respond(
+    adapter: URL, first: AdapterRequest, then next: @escaping @Sendable (String) -> AdapterRequest?,
+    model: LanguageModelDescriptor
+  ) async throws(LanguageModelError) -> String? {
+    activity += 1
+    idleTask?.cancel()
+    return try await withModel(model, images: []) { service in
+      try await service.respond(adapter: adapter, first: first, then: next)
+    }
+  }
+
+  /// Waits its turn (a server takes any number of questions), loads the model and hands its service to `question`.
+  private func withModel<Answer: Sendable>(
+    _ model: LanguageModelDescriptor, images: [URL],
+    _ question: (any LanguageModelService) async throws -> Answer
+  ) async throws(LanguageModelError) -> Answer {
     if !images.isEmpty, !model.supportsImages {
       scheduleIdleUnload()
       throw .imagesNotSupported
@@ -226,9 +253,15 @@ public final class LanguageModelManager {
       asking -= 1
       if asking == 0 { restoreImageModel() }
     }
+    let queued = settings.backend == .folder
+    let ticket = interruptions
+    if queued { await turns.enter() }
+    defer { if queued { turns.leave() } }
+    guard interruptions == ticket else { throw .interrupted }
+    idleTask?.cancel()
     try await ensureLoaded(model)
     do {
-      let answer = try await loadedService.respond(to: prompt, images: images, options: options, history: history)
+      let answer = try await question(loadedService)
       scheduleIdleUnload()
       return answer
     } catch let error as LanguageModelError {
@@ -242,6 +275,11 @@ public final class LanguageModelManager {
 
   /// Frees the model from memory now.
   public func unload() async {
+    interruptions += 1
+    await free()
+  }
+
+  private func free() async {
     epoch += 1
     idleTask?.cancel()
     // A model that is still loading is freed as soon as it has arrived.
@@ -270,7 +308,7 @@ public final class LanguageModelManager {
 
   private func ensureLoaded(_ model: LanguageModelDescriptor) async throws(LanguageModelError) {
     if let loaded, loaded.path == model.path { return }
-    if loaded != nil { await unload() }
+    if loaded != nil { await free() }
     let ticket = epoch
     // Room first: the image model's server is stopped when the settings ask for it (never
     // while an image is being made), then the free memory is measured, so what it gave back

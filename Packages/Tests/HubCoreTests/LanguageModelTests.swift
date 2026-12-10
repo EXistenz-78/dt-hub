@@ -102,6 +102,24 @@ actor FakeLanguageModelService: LanguageModelService {
   var loadError: LanguageModelError?
   var answer = "an answer"
   private var loadGate: Gate?
+  /// The runs with an adapter: its folder and the prompts asked.
+  private(set) var adapterRuns: [(URL, [String])] = []
+  private var adapterAnswers = ["one", "two"]
+  private var adapterGate: Gate?
+
+  /// Makes a run with an adapter wait between its first and its second question.
+  func holdAdapter(until gate: Gate) { adapterGate = gate }
+
+  func respond(
+    adapter: URL, first: AdapterRequest, then next: @escaping @Sendable (String) -> AdapterRequest?
+  ) async throws -> String? {
+    adapterRuns.append((adapter, [first.prompt]))
+    let run = adapterRuns.count - 1
+    if let adapterGate { await adapterGate.wait() }
+    guard let second = next(adapterAnswers[0]) else { return nil }
+    adapterRuns[run].1.append(second.prompt)
+    return adapterAnswers[1]
+  }
 
   /// Makes every load wait until the gate opens (a model that takes its time to load).
   func holdLoads(until gate: Gate) { loadGate = gate }

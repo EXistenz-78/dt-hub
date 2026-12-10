@@ -42,6 +42,17 @@ public enum LanguageModelError: Error, Equatable, Sendable {
   case folderNotWritable(String)
 }
 
+/// One of the questions asked with an adapter attached.
+public struct AdapterRequest: Equatable, Sendable {
+  public var prompt: String
+  public var options: LanguageModelOptions
+
+  public init(prompt: String, options: LanguageModelOptions) {
+    self.prompt = prompt
+    self.options = options
+  }
+}
+
 /// The language model as HubCore sees it (spec §4: HubCore reaches MLX only through this).
 /// LLMBridge implements it with mlx-swift-lm; tests use a fake. One model at a time.
 public protocol LanguageModelService: Sendable {
@@ -53,9 +64,21 @@ public protocol LanguageModelService: Sendable {
   /// earlier turns of a conversation, oldest first (empty for a single question). The model must be loaded.
   func respond(to prompt: String, images: [URL], options: LanguageModelOptions, history: [LanguageModelTurn]) async throws
     -> String
+  /// Attaches the LoRA of the folder `adapter` to the loaded model, asks `first`, then the question `next` makes of its
+  /// answer, and takes the LoRA off again. Nil when `next` gives up.
+  func respond(
+    adapter: URL, first: AdapterRequest, then next: @escaping @Sendable (String) -> AdapterRequest?
+  ) async throws -> String?
 }
 
 extension LanguageModelService {
+  /// A source that cannot attach a LoRA (a server).
+  public func respond(
+    adapter: URL, first: AdapterRequest, then next: @escaping @Sendable (String) -> AdapterRequest?
+  ) async throws -> String? {
+    throw LanguageModelError.loadFailed("This source cannot attach a LoRA.")
+  }
+
   /// A question with the default options.
   public func respond(to prompt: String, images: [URL]) async throws -> String {
     try await respond(to: prompt, images: images, options: LanguageModelOptions(), history: [])
