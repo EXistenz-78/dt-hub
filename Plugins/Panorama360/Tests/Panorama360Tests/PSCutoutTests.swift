@@ -83,6 +83,13 @@ struct PSCutoutTests {
     #expect(abs(memory.fov - 94.4) < 0.1, "the field of view that was really drawn")
   }
 
+  @Test func theCutoutOfTheCanvasFollowsTheChosenSize() throws {
+    let state = readyState()
+    state.mutate { $0.camera = PSCamera(yaw: 0, pitch: 0, fov: 90); $0.size = PSSize(width: 4096, height: 2048) }
+    let image = try state.extractCutout()
+    #expect(image.width == 1344 && image.height == 1024, "the canvas is as wide as the size chosen")
+  }
+
   @Test func extractRendersTheViewAtThatSizeAndRemembersThePose() throws {
     let result = file(256, 128, (10, 120, 200), name: "r.png")
     let state = readyState(result: result)

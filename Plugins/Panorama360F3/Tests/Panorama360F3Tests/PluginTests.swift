@@ -7,11 +7,12 @@ import Testing
 struct PluginTests {
   func plugin() -> Panorama360F3Plugin { Panorama360F3Plugin(dataFolder: TestImages.tempFolder()) }
 
-  @Test func theManifestSaysFlux3Only() {
+  @Test func theManifestKeepsItsIdentity() {
     let manifest = plugin().manifest
     #expect(manifest.id == "com.exiztenz.dthub.panorama360f3" && manifest.name == "Pano 360 F3")
     #expect(manifest.symbol == "globe" && manifest.families == ["flux3_5b"])
-    #expect(manifest.version == "1.1")
+    #expect(manifest.version == "2.0")
+    #expect(PFPresets.panoName == "PANO F3" && PFPresets.seamName == "PANO F3 Seamfix")
   }
 
   @Test func anUnknownMessageIsUnsupportedAndTheKnownOnesAreAnswered() async throws {

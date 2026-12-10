@@ -36,6 +36,8 @@ struct PanoState: Codable, Equatable, Sendable {
   var source = PSSource.canvas
   var camera = PSCamera()
   var lastCutout: PSCutoutMemory?
+  /// The size of the panorama (2:1): the canvas is drawn at it and the pass runs at it.
+  var size = PSSizes.standard
 
   init() {}
 
@@ -55,6 +57,7 @@ struct PanoState: Codable, Equatable, Sendable {
     camera = (try? c.decodeIfPresent(PSCamera.self, forKey: .camera)) ?? PSCamera()
     camera.clamp()
     lastCutout = (try? c.decodeIfPresent(PSCutoutMemory.self, forKey: .lastCutout)) ?? nil
+    size = (try? c.decodeIfPresent(PSSize.self, forKey: .size)).flatMap { $0 }.flatMap { PSSizes.isValid($0) ? $0 : nil } ?? PSSizes.standard
   }
 
   /// The file of the folder, or an empty state: a missing file is just empty; one that cannot be read, or that a newer plug-in wrote,

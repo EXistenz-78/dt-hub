@@ -33,7 +33,7 @@ struct PSToolsTests {
     let last = result.map { #","lastResult":{"path":"\#($0.path)","name":"\#($0.lastPathComponent)"}"# } ?? ""
     state.apply(
       context: Data(
-        #"{"type":"context","model":"flux_2_klein_base_9b_i8x.ckpt","tempFolder":"\#(TestImages.tempFolder().path)"\#(last)}"#.utf8))
+        #"{"type":"context","model":"flux_2_klein_base_9b_i8x.ckpt","customServer":true,"tempFolder":"\#(TestImages.tempFolder().path)"\#(last)}"#.utf8))
   }
 
   func picture(_ name: String = "p.png", _ w: Int = 60, _ h: Int = 40) -> String {
@@ -75,17 +75,17 @@ struct PSToolsTests {
     }
     #expect(
       PSTools.declarations.map(\.name) == [
-        "get_status", "add_sticker", "set_sticker", "remove_sticker", "clear_stickers", "set_description", "improve_description", "undo_improve",
+        "get_status", "add_sticker", "set_sticker", "remove_sticker", "clear_stickers", "set_description", "set_size", "improve_description", "undo_improve",
         "send_panorama", "fix_seam",
       ])
     // Only the seam correction generates by itself (it is a pipeline the app holds); the canvas is sent and the app's run makes it.
-    #expect(PSTools.declarations.map(\.level) == [.read] + Array(repeating: .edit, count: 8) + [.generate])
+    #expect(PSTools.declarations.map(\.level) == [.read] + Array(repeating: .edit, count: 9) + [.generate])
     let add = try #require(PSTools.declarations.first { $0.name == "add_sticker" })
     #expect(add.parameters.first { $0.name == "image" }?.format == "image" && add.parameters.first { $0.name == "image" }?.required == true)
     #expect(try #require(PSTools.declarations.first { $0.name == "improve_description" }).timeout == 600)
     #expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(PSTools.declarations)) is [[String: Any]])
     let plugin = Panorama360Plugin(dataFolder: TestImages.tempFolder())
-    #expect(plugin.manifest.tools?.count == 10 && plugin.manifest.version == "1.5")
+    #expect(plugin.manifest.tools?.count == 11 && plugin.manifest.version == "2.0")
     #expect(plugin.manifest.families == ["flux2_9b", "flux2_4b"])
   }
 
@@ -188,6 +188,17 @@ struct PSToolsTests {
     #expect(await call("remove_sticker", ["sticker": 1]).isError)
   }
 
+  // MARK: Size
+
+  @Test func theSizeIsSetOnTheLadderAndStatusShowsIt() async throws {
+    #expect(try await call("get_status").json["canvas"] as? [String: Int] == ["width": 2048, "height": 1024])
+    #expect(!(await call("set_size", ["width": 4096])).isError && state.doc.size == PSSize(width: 4096, height: 2048))
+    #expect(try await call("get_status").json["canvas"] as? [String: Int] == ["width": 4096, "height": 2048])
+    for bad in [0, 1000, 2000, 640, 8320, 3000] { #expect(await call("set_size", ["width": bad]).isError, Comment(rawValue: "\(bad)")) }
+    #expect(await call("set_size").isError)
+    #expect(state.doc.size == PSSize(width: 4096, height: 2048))
+  }
+
   // MARK: Description
 
   @Test func theDescriptionAndTheModeAreSetSeparately() async {
@@ -222,16 +233,22 @@ struct PSToolsTests {
 
   // MARK: Send
 
-  @Test func sendPutsTheCanvasInTheGenerationTabAndDoesNotRun() async throws {
+  @Test func sendProposesTheSeamlessPipelineAndDoesNotRun() async throws {
     _ = await call("add_sticker", ["image": picture("a.png")])
     _ = await call("set_description", ["text": "a quiet harbour at dawn", "mode": "fast"])
     let answer = await call("send_panorama")
     #expect(!answer.isError && !answer.startsRun && answer.json["sent"] as? Bool == true, Comment(rawValue: answer.text))
     #expect(spy.presetCalls == 1 && spy.bodies.count == 1)
     let body = try #require(spy.bodies.last)
-    #expect(body["preset"] as? String == "PAN · 360 ERP Fast" && body["strength"] as? Double == 1 && body["pipeline"] == nil)
-    #expect((body["fields"] as? [String: Any])?["prompt"] as? String == "a quiet harbour at dawn")
-    #expect(answer.json["preset"] as? String == "PAN · 360 ERP Fast")
+    #expect(body["preset"] as? String == "PAN · 360 ERP Fast" && body["strength"] as? Double == 1 && body["startImage"] != nil, "the tab gets the model, the LoRA and a strength of 1, as with the official plug-in")
+    let pipeline = try #require(body["pipeline"] as? [String: Any])
+    let steps = try #require(pipeline["steps"] as? [[String: Any]])
+    let step = try #require(steps.first)
+    #expect(steps.count == 1 && step["preset"] as? String == "PAN · 360 ERP Fast" && step["seamless"] as? String == "leftRight")
+    #expect((step["fields"] as? [String: Any])?["prompt"] as? String == "a quiet harbour at dawn")
+    #expect(answer.json["preset"] as? String == "PAN · 360 ERP Fast" && answer.json["seamless"] as? Bool == true)
+    #expect((answer.json["next"] as? String)?.contains("run_pipeline") == true)
+    #expect(answer.json["pipeline"] as? String == pipeline["name"] as? String)
   }
 
   @Test func sendNeedsAVisibleStickerAndTheAppMayRefuse() async {
@@ -250,8 +267,16 @@ struct PSToolsTests {
     #expect(await call("send_panorama").isError && state.isSending == false)
   }
 
+  @Test func sendPanoramaWithoutDTHubsServerPointsToThePlainRun() async throws {
+    state.apply(context: Data(#"{"type":"context","model":"flux_2_klein_base_9b_i8x.ckpt","customServer":false,"tempFolder":"\#(TestImages.tempFolder().path)"}"#.utf8))
+    _ = await call("add_sticker", ["image": picture("a.png")])
+    let answer = await call("send_panorama")
+    #expect(!answer.isError && answer.json["seamless"] as? Bool == false && answer.json["pipeline"] == nil, Comment(rawValue: answer.text))
+    #expect((answer.json["next"] as? String)?.contains("fix_seam") == true)
+  }
+
   @Test func aModelThatIsNotABaseOneIsWarnedAbout() async {
-    state.apply(context: Data(#"{"type":"context","model":"flux_2_klein_9b_i8x.ckpt","tempFolder":"\#(TestImages.tempFolder().path)"}"#.utf8))
+    state.apply(context: Data(#"{"type":"context","model":"flux_2_klein_9b_i8x.ckpt","customServer":true,"tempFolder":"\#(TestImages.tempFolder().path)"}"#.utf8))
     _ = await call("add_sticker", ["image": picture("a.png")])
     let answer = await call("send_panorama")
     #expect(!answer.isError && answer.json["warning"] as? String != nil)

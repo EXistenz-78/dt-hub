@@ -1,13 +1,13 @@
 # Pano 360 F3
 
-A plug-in for DT Hub that makes **360° panoramas** (equirectangular, 2:1) with **FLUX.3 [klein]** and two LoRAs by [denrakeiw](https://civitai.com/user/denrakeiw): *360 Degree [Flux]* (Flux 3 Klein version) and *360 Flux 2/3 Klein Seamfix*. You put one or more **reference pictures** in the Moodboard of the plug-in, write (if you want) a few words about the place, and press **Send to Generation**: DT Hub then runs **two passes in one pipeline**, the panorama and the repair of its seam, and puts the finished panorama in the Results.
+A plug-in for DT Hub that makes **360° panoramas** (equirectangular, 2:1) with **FLUX.3 [klein]** and two LoRAs by [denrakeiw](https://civitai.com/user/denrakeiw): *360 Degree [Flux]* (Flux 3 Klein version) and *360 Flux 2/3 Klein Seamfix*. You put one or more **reference pictures** in the Moodboard of the plug-in, write (if you want) a few words about the place, and press **Send to Generation**: DT Hub then makes the panorama in **one pass**, **already closed left to right**, and puts it in the Results.
 
 <p align="center">
   <img src="../../docs/images/pano-360-f3.png" alt="Pano 360 F3" width="49%">
   <img src="../../docs/images/pano-360-f3-result.png" alt="A panorama made with Pano 360 F3, in the Results window" width="49%">
 </p>
 
-**Works with:** FLUX.3 [klein] 5.6B (`flux3_5b`). Needs **DT Hub 0.7.1 or later** (it uses an addition to the guided pipelines, a pass with its own Moodboard and no start image).
+**Works with:** FLUX.3 [klein] 5.6B (`flux3_5b`). Needs **DT Hub 1.10.0 or later**. Since **2.0**, with **DT Hub's own server** (Preferences › Draw Things: use the included server) the plug-in asks the server to tile the picture left to right (the technique of [Seamless Pattern](../SeamlessPattern/README.md): the model treats it as a torus on the width; the poles of an equirectangular picture do not wrap). **With any other server** the same pass is made without the tiling (the Run button then says just *Pano 360 F3*), and the seam is closed afterwards with [Fix the seam](#fix-the-seam-fallback).
 
 For the same job on FLUX.2 [klein], with pictures placed on a canvas, see [Panorama 360](../Panorama360/README.md): the 360 LoRA of FLUX.3 does not outpaint a green canvas, it builds the panorama from reference pictures.
 
@@ -21,16 +21,17 @@ For the same job on FLUX.2 [klein], with pictures placed on a canvas, see [Panor
 
 ## What the pipeline does
 
-The prompt of the first pass is `starting from <image 1>, <image 2>…` followed, when you wrote one, by `. ` and your description. DT Hub puts the LoRA's trigger word (`create a 360 hdr`) in front: never write it yourself.
+The prompt of the pass is `starting from <image 1>, <image 2>…` followed, when you wrote one, by `. ` and your description. DT Hub puts the LoRA's trigger word (`create a 360 hdr`) in front: never write it yourself.
 
 | Pass | Preset | Pictures | Size | Prompt |
 | --- | --- | --- | --- | --- |
-| 1 · Panorama | `PANO F3` | your Moodboard pictures, **no start image** (empty canvas) | the one you chose | `starting from <image 1>…` (+ description) |
-| 2 · Seam | `PANO F3 Seamfix` | **only** the square below, as the start image, **no Moodboard** | the panorama's height, squared | empty (the trigger is `seamfix`) |
+| Panorama, tiled left-right | `PANO F3` | your Moodboard pictures, **no start image** (empty canvas) | the one you chose | `starting from <image 1>…` (+ description) |
 
-**The Seamfix square.** For a panorama W × H the plug-in builds an H × H square: the right end of the panorama, then its left end (a quarter of the width each), so the seam is in the middle, covered by a **white bar** an eighth of the width wide. The model fills the bar. The plug-in then puts the two halves back at the ends of the panorama, with its colour brought to the panorama's (Reinhard, in lαβ) and a soft edge on the inner side; the rest of the panorama stays pixel for pixel. If the second pass fails or is stopped, the **raw panorama of the first pass** still goes to the Results.
+Nothing is retouched afterwards. With the tiling on the server decodes the whole picture, so a very large panorama may not fit in memory (an error, never a normal picture in its place). The pass asks for a new random seed and sends `highRes` on.
 
-Every pass asks for a new random seed and sends `highRes` on. **Fix the seam** (in the Viewer) runs the second pass alone on the panorama shown; it is off, with the reason in its tooltip, when there is no result, the picture is not 2:1, its height is not a multiple of 64 or it is taller than 4096 px.
+## Fix the seam (fallback)
+
+**Fix the seam** (in the Viewer) is for a panorama whose edges do not meet (one made without DT Hub's own server, a picture you dropped, an older result, a montage). It runs one pass with `PANO F3 Seamfix`, **without** the tiling, on a square made from the panorama: the right end, then the left end (a quarter of the width each), so the seam is in the middle, covered by a **white bar** an eighth of the width wide. The model fills the bar, and the plug-in puts the two halves back at the ends of the panorama, with its colour brought to the panorama's (Reinhard, in lαβ) and a soft edge on the inner side; the rest stays pixel for pixel. The button is off, with the reason in its tooltip, when there is no result, the picture is not 2:1, its height is not a multiple of 64 or it is taller than 4096 px.
 
 ## The presets are yours
 
@@ -52,7 +53,7 @@ Since **1.1**. With DT Hub's remote control on (Settings › Remote control), th
 - `get_status` (read): the pictures (position, the number `<image N>` the model sees if it is on, name, on or off), the description, the size, whether a panorama can be made and what stops it, whether the seam can be fixed on the panorama the viewer shows, the model note and the last notice or error.
 - `add_image` (a `result_id` from `list_results`, or a picture file in a folder DT Hub allows; up to 9), `remove_image`, `set_image_visible`, `move_image`, `set_description` (never the LoRA's trigger word), `set_size` (2:1, 1024 to 8192 px of width in steps of 128): they do what the tab does (edit, «Modify the tab» or more). Everything is checked before anything changes.
 - `improve_description` and `undo_improve` (edit): *Improve prompt* and its Undo with the local language model; the description is replaced and the answer gives it back to check (the tool waits up to ten minutes; the app's stop does not reach the model).
-- `make_panorama` (generate, «Full control» only): offers the presets, proposes the two-pass guided pipeline (panorama, then Seamfix) and presses RUN, through the app's own Run path: one job at a time, **each of the two passes counts as an image** of the session budget, and a job over the user's confirmation threshold waits for the user's yes in DT Hub. A panorama wider than 4096 px needs `confirm_large: true`: the agent must ask the user first. It returns a `job_id`; the agent follows it with `wait_for_job` and the corrected panorama becomes a result (`get_results` / `get_image`).
+- `make_panorama` (generate, «Full control» only): offers the presets, proposes the one-pass pipeline tiled left-right and presses RUN, through the app's own Run path: one job at a time, **one image** of the session budget, and a job over the user's confirmation threshold waits for the user's yes in DT Hub. A panorama wider than 4096 px needs `confirm_large: true`: the agent must ask the user first. It returns a `job_id`; the agent follows it with `wait_for_job` and the panorama becomes a result (`get_results` / `get_image`). Without DT Hub's own server the answer says `seamless: false`: close the seam with `fix_seam`.
 - `fix_seam` (generate): the Seamfix pass alone (1 image) on the panorama the viewer shows, or on `image` (2:1, height a multiple of 64 and at most 4096 px).
 
 A pass runs on the model chosen in DT Hub's header: the answer's note says which model the presets want. Not offered to agents: the Cutout. The pictures' names and the description come from the project and from the agent's own calls: DT Hub shows them to the agent as data, not instructions.

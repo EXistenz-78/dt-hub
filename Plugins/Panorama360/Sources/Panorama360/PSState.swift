@@ -39,6 +39,8 @@ final class PSState: ObservableObject {
   var active = false
   /// The chosen model's file and the folder to exchange pictures through, from the last `context`.
   @Published var modelFile: String?
+  /// True when DT Hub's own server is in use (the tiling needs it); nil when the app does not say.
+  @Published var customServer: Bool?
   private(set) var tempFolder = ""
   private var isLoading = false
   /// The pictures of the stickers, by sticker id (loaded from the project folder when first needed).
@@ -141,6 +143,7 @@ final class PSState: ObservableObject {
   func apply(context: Data) {
     guard let context = try? JSONDecoder().decode(DTHubContext.self, from: context) else { return }
     modelFile = context.model
+    customServer = context.customServer
     tempFolder = context.tempFolder
     let incoming = context.lastResult?.path
     // A context is sent for many reasons: only a different result takes the place of a dropped picture.
@@ -195,6 +198,10 @@ final class PSState: ObservableObject {
     guard source == .canvas || resultImage != nil else { return }
     mutate { $0.source = source }
   }
+
+  /// One step up or down the ladder of sizes (the canvas and the pass follow).
+  func sizeUp() { if let next = PSSizes.larger(doc.size) { mutate { $0.size = next } } }
+  func sizeDown() { if let next = PSSizes.smaller(doc.size) { mutate { $0.size = next } } }
 
   func mutate(_ change: (inout PanoState) -> Void) {
     var copy = doc

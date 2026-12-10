@@ -7,12 +7,13 @@ enum L {
     case canvasTitle, guides, clearAll, clearConfirm, clearConfirmMessage, cancel
     case stickersTitle, yaw, pitch, rotation, fieldOfView, verticalFieldOfView, opacity, duplicate, delete, add, toggleVisible
     case croppedPhoto, unreadableFile, openProjectFirst, dropHere, dropResult
+    case sentPlain
     case seamDescription, seamButton, seamPipelineName, seamReady, seamModel, seamDone, seamStopped, seamClosed, seamFailed, seamNoPicture, seamWrongSize, seamUnreadablePicture
     case seamNoResult, seamUnreadable, seamNotTwoToOne, seamSize, seamTooBig, queueNotPrepared
     case extract, actionStart, actionMoodboard, actionSave, actionSticker, actionPanorama, cutoutNothing, putBackOff, montageDescription
     case putBackNoCutout, putBackNoPatch, putBackWrongProportion, putBackPatchMissing, putBackNoPanorama, putBackPanoramaMissing
     case viewPlane, viewSphere, sourceCanvas, sourceResult, resetView, noResultYet, resultUnreadable, resultNotTwoToOne
-    case modeNormal, modeFast, send, noVisibleSticker, sendFailed, noAnswerFromApp, notBaseWarning
+    case modeNormal, modeFast, sizeUp, sizeDown, send, noVisibleSticker, sendFailed, noAnswerFromApp, notBaseWarning
     case promptTitle, promptPlaceholder, improve, improving, undo, words, emptyDescription, answerNotEnglish, answerRejected, improveStale
   }
 
@@ -34,6 +35,7 @@ enum L {
     .verticalFieldOfView: "Vertical FOV (°)", .opacity: "Opacity", .duplicate: "Duplicate", .delete: "Delete", .add: "Add picture",
     .toggleVisible: "Show or hide", .croppedPhoto: "“%@” looks cropped: its focal length was not used.",
     .unreadableFile: "“%@” could not be read.", .openProjectFirst: "Open a project first.", .dropHere: "Drop pictures here", .dropResult: "Drop a picture to look at it",
+    .sentPlain: "Sent without the seamless tiling (it needs DT Hub's own server): press RUN, then close the seam with «Fix the seam» in the sphere view.",
     .seamDescription: "Seam corrected · band of %d px", .seamButton: "Fix the seam", .seamPipelineName: "Panorama 360 · seam",
     .seamReady: "Ready: press RUN in DT Hub.", .seamModel: "Ready: choose the model «%@» (the one of the preset) in the DT Hub header, then press RUN.", .seamDone: "Seam corrected: the panorama is in the Results.",
     .seamStopped: "Stopped: the seam was not changed.", .seamClosed: "The correction was closed: the seam was not changed.",
@@ -55,7 +57,7 @@ enum L {
     .viewPlane: "Plane", .viewSphere: "Sphere", .sourceCanvas: "Canvas", .sourceResult: "Result", .resetView: "Look straight ahead",
     .noResultYet: "No result yet.\nRUN and it will show here.", .resultUnreadable: "The last result's file cannot be read.",
     .resultNotTwoToOne: "The last result is not 2:1: it is shown as a panorama all the same.",
-    .modeNormal: "Normal", .modeFast: "Fast", .send: "Send to Generation",
+    .modeNormal: "Normal", .modeFast: "Fast", .sizeUp: "Larger", .sizeDown: "Smaller", .send: "Send to Generation",
     .noVisibleSticker: "Add at least one visible sticker.", .sendFailed: "The panorama could not be drawn.",
     .noAnswerFromApp: "No answer from DT Hub.",
     .notBaseWarning: "The model is not a Base one: the 360° LoRA works only with the Base models.",
@@ -73,6 +75,7 @@ enum L {
     .verticalFieldOfView: "FOV verticale (°)", .opacity: "Opacità", .duplicate: "Duplica", .delete: "Elimina", .add: "Aggiungi immagine",
     .toggleVisible: "Mostra o nascondi", .croppedPhoto: "«%@» sembra ritagliata: la focale non è stata usata.",
     .unreadableFile: "«%@» non si può leggere.", .openProjectFirst: "Apri prima un progetto.", .dropHere: "Rilascia le immagini qui", .dropResult: "Rilascia un'immagine per guardarla",
+    .sentPlain: "Inviato senza seamless (serve il server di DT Hub): premi RUN, poi chiudi la giunzione con «Correggi giunzione» nella vista sfera.",
     .seamDescription: "Giunzione corretta · fascia di %d px", .seamButton: "Correggi giunzione", .seamPipelineName: "Panorama 360 · giunzione",
     .seamReady: "Pronto: premi RUN in DT Hub.", .seamModel: "Pronto: scegli nell'header di DT Hub il modello «%@» (quello del preset), poi premi RUN.", .seamDone: "Giunzione corretta: il panorama è nei Risultati.",
     .seamStopped: "Interrotto: la giunzione non è stata modificata.", .seamClosed: "La correzione è stata chiusa: la giunzione non è stata modificata.",
@@ -95,7 +98,7 @@ enum L {
     .viewPlane: "Piano", .viewSphere: "Sfera", .sourceCanvas: "Canvas", .sourceResult: "Risultato", .resetView: "Riporta la vista davanti",
     .noResultYet: "Nessun risultato ancora.\nFai un RUN e comparirà qui.", .resultUnreadable: "Il file dell'ultimo risultato non si legge.",
     .resultNotTwoToOne: "L'ultimo risultato non è 2:1: lo mostro lo stesso come panorama.",
-    .modeNormal: "Normale", .modeFast: "Veloce", .send: "Invia a Generazione",
+    .modeNormal: "Normale", .modeFast: "Veloce", .sizeUp: "Più grande", .sizeDown: "Più piccola", .send: "Invia a Generazione",
     .noVisibleSticker: "Aggiungi almeno uno sticker visibile.", .sendFailed: "Non è stato possibile disegnare il panorama.",
     .noAnswerFromApp: "Nessuna risposta da DT Hub.",
     .notBaseWarning: "Il modello non è un Base: il LoRA 360° funziona solo con i modelli Base.",

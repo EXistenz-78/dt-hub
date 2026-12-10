@@ -7,8 +7,8 @@ import Foundation
 ///
 /// The plug-in keeps its own Moodboard of reference pictures in the project (not the app's), so the agent adds them here.
 /// `make_panorama` and `fix_seam` are the ones that generate. Each proposes the guided pipeline as the tab's buttons do (the
-/// panorama and then the Seamfix pass, or the Seamfix pass alone) and answers `startsRun`: the app presses RUN through its own Run
-/// path, the same as `run_pipeline`, so the budget counts every pass (2, or 1 for the seam) and the user's threshold may ask. The
+/// panorama in one tiled pass, or the Seamfix pass alone) and answers `startsRun`: the app presses RUN through its own Run
+/// path, the same as `run_pipeline`, so the budget counts every pass (1 for the panorama, 1 for the seam) and the user's threshold may ask. The
 /// run is driven by the app (`session.next`, `session.end`) and the panorama goes to the Results; the agent follows the job with
 /// `wait_for_job` and reads the picture with `get_results` / `get_image`.
 enum PFTools {
@@ -76,7 +76,7 @@ enum PFTools {
     DTHubTool(
       name: "make_panorama",
       description:
-        "Makes a 360° panorama (equirectangular, 2:1) from the pictures that are on: it offers the presets, proposes the guided pipeline (pass 1 the panorama, pass 2 the Seamfix) as Send to Generation does, and presses RUN. Returns at once with a job_id: follow it with wait_for_job; the corrected panorama becomes a result of the session (get_results / get_image). Every pass counts as an image against the session budget (2), and a job over the user's threshold may wait for the user's yes in DT Hub. The pass runs on the model chosen in the header: choose the model of the presets (the answer says if it differs). One job at a time. A width over \(largeWidth) px needs confirm_large.",
+        "Makes a 360° panorama (equirectangular, 2:1) from the pictures that are on: it offers the presets, proposes the guided pipeline (one pass, tiled left-right by DT Hub's own server so the seam is closed by construction) as Send to Generation does, and presses RUN. Returns at once with a job_id: follow it with wait_for_job; the panorama becomes a result of the session (get_results / get_image). The pass counts as one image against the session budget, and a job over the user's threshold may wait for the user's yes in DT Hub. The pass runs on the model chosen in the header: choose the model of the presets (the answer says if it differs). One job at a time. A width over \(largeWidth) px needs confirm_large. Without DT Hub's own server the pass is not tiled: the answer says seamless false, and fix_seam closes the seam afterwards.",
       level: .generate,
       parameters: [
         DTHubToolParameter(
@@ -171,7 +171,7 @@ enum PFTools {
       "sizes": ["minWidth": PFSizes.minimum.width, "maxWidth": PFSizes.maximum.width, "stepWidth": 128],
       "canMake": state.canSend && !state.isImproving, "busy": state.isSending || state.isImproving,
       "canUndoImprove": state.previousDescription != nil,
-      "largeFromWidthOver": largeWidth, "passes": ["make_panorama": 2, "fix_seam": 1],
+      "largeFromWidthOver": largeWidth, "passes": ["make_panorama": 1, "fix_seam": 1],
       "hasResult": state.lastResultPath != nil, "notice": state.notice ?? NSNull(), "error": state.error ?? NSNull(),
     ]
     if state.visibleImages.isEmpty { object["blocker"] = "No picture is on: add one with add_image." }
@@ -290,16 +290,18 @@ enum PFTools {
     if state.doc.size.width > largeWidth, call.bool("confirm_large") != true {
       throw Failure(
         text:
-          "This is a big panorama: \(state.doc.size.width)×\(state.doc.size.height) px (two passes, the second on a square of \(state.doc.size.height) px). Over \(largeWidth) px of width it needs the user's agreement: ask them, and only then call again with confirm_large=true, or use a smaller size (set_size)."
+          "This is a big panorama: \(state.doc.size.width)×\(state.doc.size.height) px (one pass, decoded whole). Over \(largeWidth) px of width it needs the user's agreement: ask them, and only then call again with confirm_large=true, or use a smaller size (set_size)."
       )
     }
     await connection.registerPresets()
     await state.send(contribute: connection.contribute)
     guard state.error == nil, state.session != nil else { throw Failure(text: state.error ?? "DT Hub did not take the pipeline: it may be busy with another one.") }
     return try json([
-      "prepared": true, "passes": 2, "size": ["width": state.doc.size.width, "height": state.doc.size.height],
-      "images": state.visibleImages.count, "note": state.notice ?? "",
-      "next": "Each pass is one image for the budget. Follow the job with wait_for_job.",
+      "prepared": true, "passes": 1, "size": ["width": state.doc.size.width, "height": state.doc.size.height],
+      "images": state.visibleImages.count, "note": state.notice ?? "", "seamless": state.customServer == true,
+      "next": state.customServer == true
+        ? "One image for the budget. Follow the job with wait_for_job."
+        : "One image for the budget. Follow the job with wait_for_job. DT Hub's own server is not in use, so the seam is open: close it with fix_seam.",
     ])
   }
 

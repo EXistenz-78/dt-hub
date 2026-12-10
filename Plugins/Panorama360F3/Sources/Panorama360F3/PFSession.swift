@@ -15,21 +15,26 @@ enum PFProblem: Equatable {
 }
 
 enum PFOutcome {
-  /// A panorama for the Results: with the seam corrected, or the raw one of the first pass (the correction could not be made).
+  /// A panorama for the Results: the seam corrected by the Seamfix pass (a `seamOnly` run).
   case panorama(CGImage, corrected: Bool)
+  /// The panorama of the one seamless pass of a `generate` run: its seam is closed by construction, nothing was retouched.
+  case native(CGImage)
   case nothing(PFProblem)
 }
 
-/// One run of the guided pipeline, as DT Hub drives it. `generate` has two passes (the panorama from the Moodboard pictures, then the Seamfix pass on the
-/// square made from it); `seamOnly` has the Seamfix pass alone, on a panorama the plug-in already has. `next` gives the pass asked for, `end` takes what
+/// One run of the guided pipeline, as DT Hub drives it. `generate` has one pass (the panorama from the Moodboard pictures, tiled left-right by the
+/// server, so its seam is closed by construction; with any other server the pass is not tiled and «Fix the seam» closes it); `seamOnly` has the Seamfix pass alone, on a panorama the plug-in already has (the fallback). `next` gives the pass asked for, `end` takes what
 /// the model made and puts it back. The files it writes in `folder` are deleted by `end`.
 final class PFSession: @unchecked Sendable {
   enum Kind {
-    case generate(images: [URL], description: String, size: PFSize)
+    case generate(images: [URL], description: String, size: PFSize, seamless: Bool = true)
     case seamOnly(panorama: CGImage)
   }
 
   typealias Previous = (path: String, width: Int, height: Int)
+
+  /// The tiling asked of the panorama pass: the left and right edges meet (the poles of an equirectangular picture do not wrap).
+  static let seamless = "leftRight"
 
   private let kind: Kind
   private let folder: URL
@@ -51,7 +56,7 @@ final class PFSession: @unchecked Sendable {
 
   var passCount: Int {
     switch kind {
-    case .generate: 2
+    case .generate: 1
     case .seamOnly: 1
     }
   }
@@ -59,7 +64,8 @@ final class PFSession: @unchecked Sendable {
   /// A pass like the real one, for the meter of computing units: the preset and the size.
   func estimate() -> [String: Any] {
     switch kind {
-    case .generate(_, _, let size): ["preset": PFPresets.panoName, "size": ["width": size.width, "height": size.height]]
+    case .generate(_, _, let size, let seamless):
+      Self.tiled(["preset": PFPresets.panoName, "size": ["width": size.width, "height": size.height]], seamless)
     case .seamOnly(let image):
       ["preset": PFPresets.seamName, "size": ["width": plan?.side ?? image.height, "height": plan?.side ?? image.height]]
     }
@@ -70,19 +76,10 @@ final class PFSession: @unchecked Sendable {
     let done: [String: Any] = ["done": true]
     guard !finished, index == given + 1 else { return done }
     switch kind {
-    case .generate(let images, let description, let size):
-      if index == 1 {
-        guard let pass = firstPass(images: images, description: description, size: size) else { return done }
-        given = 1
-        return pass
-      }
-      guard index == 2, let previous, let picture = Self.load(URL(fileURLWithPath: previous.path)),
-        case .success(let found) = PFSeam.plan(width: picture.width, height: picture.height), let pass = seamPass(panorama: picture, plan: found)
-      else { return done }
-      panorama = picture
-      plan = found
-      given = 2
-      return pass
+    case .generate(let images, let description, let size, let seamless):
+      guard index == 1, let pass = firstPass(images: images, description: description, size: size) else { return done }
+      given = 1
+      return Self.tiled(pass, seamless)
     case .seamOnly:
       guard index == 1, let panorama, let plan, let pass = seamPass(panorama: panorama, plan: plan) else { return done }
       given = 1
@@ -90,34 +87,35 @@ final class PFSession: @unchecked Sendable {
     }
   }
 
-  /// The run is over. With `finished` and the picture the Seamfix pass made (`previous`), the corrected panorama; otherwise, once pass 1 is done, the raw
-  /// panorama of pass 1 (a `generate` run) so the work is not lost; otherwise nothing, and why.
+  /// The run is over. A `generate` run with `finished` and the picture of its one pass (`previous`) gives the native panorama; a `seamOnly` run gives the
+  /// corrected one when the Seamfix picture is usable; otherwise nothing, and why.
   func end(reason: String, previous: Previous?) -> PFOutcome {
     defer { for file in files { try? FileManager.default.removeItem(at: file) } }
     guard !finished else { return .nothing(.closed) }
     finished = true
-    let why: PFProblem
     switch reason {
-    case "finished": why = .noPicture
-    case "stopped": why = .stopped
-    case "closed": why = .closed
-    default: why = .failed
+    case "finished": break
+    case "stopped": return .nothing(.stopped)
+    case "closed": return .nothing(.closed)
+    default: return .nothing(.failed)
     }
-    if reason == "finished", let outcome = merged(previous: previous) { return outcome }
-    // Not corrected: the raw panorama of a `generate` run, if there is one.
-    if case .generate(_, _, let size) = kind {
-      if let panorama { return .panorama(panorama, corrected: false) }
-      // The run stopped between the two passes: the app still holds the picture of pass 1.
-      if given == 1, let previous, previous.width == size.width, previous.height == size.height,
-        let picture = Self.load(URL(fileURLWithPath: previous.path))
-      {
-        return .panorama(picture, corrected: false)
-      }
+    if case .generate(_, _, let size, let seamless) = kind {
+      guard let previous else { return .nothing(.noPicture) }
+      guard previous.width == size.width, previous.height == size.height else { return .nothing(.wrongSize) }
+      guard let picture = Self.load(URL(fileURLWithPath: previous.path)) else { return .nothing(.unreadable) }
+      guard picture.width == size.width, picture.height == size.height else { return .nothing(.wrongSize) }
+      return seamless ? .native(picture) : .panorama(picture, corrected: false)
     }
-    return .nothing(reason == "finished" ? failure(previous: previous) : why)
+    if let outcome = merged(previous: previous) { return outcome }
+    return .nothing(failure(previous: previous))
   }
 
   // MARK: passes
+
+  /// The pass with the left-right tiling asked of DT Hub's own server; as it is when the server cannot tile.
+  private static func tiled(_ pass: [String: Any], _ seamless: Bool) -> [String: Any] {
+    seamless ? pass.merging(["seamless": PFSession.seamless]) { _, new in new } : pass
+  }
 
   private func firstPass(images: [URL], description: String, size: PFSize) -> [String: Any]? {
     guard !images.isEmpty else { return nil }

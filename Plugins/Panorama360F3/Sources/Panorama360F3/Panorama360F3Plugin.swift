@@ -8,7 +8,7 @@ final class Panorama360F3Plugin: DTHubPlugin {
   static let families = ["flux3_5b"]
 
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.panorama360f3", name: "Pano 360 F3", version: "1.2", symbol: "globe",
+    id: "com.exiztenz.dthub.panorama360f3", name: "Pano 360 F3", version: "2.0", symbol: "globe",
     families: Panorama360F3Plugin.families, tools: PFTools.declarations)
   private let state = PFState()
   private var host: DTHubHost?

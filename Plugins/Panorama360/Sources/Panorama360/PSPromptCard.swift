@@ -58,9 +58,23 @@ struct PSPromptCard: View {
         Text(state.text(.modeFast)).tag(PanoMode.fast)
       }
       .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 200)
+      sizeSelector
       Spacer(minLength: 0)
       Button { actions.send() } label: { Text(state.text(.send)).lineLimit(1) }
         .buttonStyle(DSPillButtonStyle()).disabled(state.isSending || !state.doc.stickers.contains(where: \.visible))
+    }
+  }
+
+  /// The size of the panorama (always 2:1): the number, and the arrows that take it one step up or down.
+  private var sizeSelector: some View {
+    HStack(spacing: DS.controlGap) {
+      Text(verbatim: "\(state.doc.size.width) × \(state.doc.size.height)").font(.body.monospaced())
+      VStack(spacing: 2) {
+        Button { state.sizeUp() } label: { Image(systemName: "chevron.up") }
+          .buttonStyle(.plain).help(state.text(.sizeUp)).disabled(PSSizes.larger(state.doc.size) == nil)
+        Button { state.sizeDown() } label: { Image(systemName: "chevron.down") }
+          .buttonStyle(.plain).help(state.text(.sizeDown)).disabled(PSSizes.smaller(state.doc.size) == nil)
+      }
     }
   }
 

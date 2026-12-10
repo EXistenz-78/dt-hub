@@ -30,9 +30,9 @@ extension PSState {
   @discardableResult
   func extractCutout() throws -> CGImage {
     // The panorama the view is taken from: the result (read again at its own size when the file is wider than the picture the tab shows, which is
-    // reduced to 4096 px) or the 2048 px canvas the stickers are placed on.
+    // reduced to 4096 px) or the canvas the stickers are placed on, as wide as the size chosen.
     var source = viewSource()
-    var panoramaWidth = PSSender.width
+    var panoramaWidth = doc.size.width
     if effectiveSource == .result, let shown = resultImage {
       panoramaWidth = shown.width
       if let path = lastResultPath, let real = PSCutout.pixelSize(of: URL(fileURLWithPath: path)), real.width > shown.width,

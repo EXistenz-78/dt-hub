@@ -12,6 +12,8 @@ final class PFState: ObservableObject {
   @Published private(set) var projectFolder: URL?
   /// The chosen model's file and the folder to exchange pictures through, from the last `context`.
   @Published var modelFile: String?
+  /// True when DT Hub's own server is in use (the tiling needs it); nil when the app does not say.
+  @Published var customServer: Bool?
   private(set) var tempFolder = ""
   /// What the user should read after the last action; `error` is what went wrong.
   @Published var notice: String?
@@ -87,6 +89,7 @@ final class PFState: ObservableObject {
   func apply(context: Data) {
     guard let context = try? JSONDecoder().decode(DTHubContext.self, from: context) else { return }
     modelFile = context.model
+    customServer = context.customServer
     tempFolder = context.tempFolder
     let incoming = context.lastResult?.path
     // A context is sent for many reasons: only a different result takes the place of a dropped picture, and opens the viewer.

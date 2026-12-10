@@ -11,6 +11,9 @@ struct PluginTests {
     let manifest = plugin().manifest
     #expect(manifest.id == "com.exiztenz.dthub.panorama360" && manifest.name == "Panorama 360")
     #expect(manifest.symbol == "globe" && manifest.families == ["flux2_9b", "flux2_4b"])
+    #expect(manifest.version == "2.0")
+    #expect(PSPrompt.folderName == "panorama-360")
+    #expect(PSPresets.normalName == "PAN · 360 ERP" && PSPresets.fastName == "PAN · 360 ERP Fast")
   }
 
   @Test func anUnknownMessageIsUnsupportedAndTheKnownOnesAreAnswered() async throws {

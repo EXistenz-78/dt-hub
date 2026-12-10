@@ -23,7 +23,7 @@ struct PFToolsTests {
 
   init() {
     state.switchProject(folder: project)
-    state.apply(context: Data(#"{"type":"context","tempFolder":"\#(TestImages.tempFolder().path)"}"#.utf8))
+    state.apply(context: Data(#"{"type":"context","tempFolder":"\#(TestImages.tempFolder().path)","customServer":true}"#.utf8))
   }
 
   func picture(_ name: String = "a.png", width: Int = 40, height: Int = 30) -> String {
@@ -71,7 +71,7 @@ struct PFToolsTests {
     #expect(try #require(PFTools.declarations.first { $0.name == "improve_description" }).timeout == 600)
     #expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(PFTools.declarations)) is [[String: Any]])
     let plugin = Panorama360F3Plugin(dataFolder: TestImages.tempFolder())
-    #expect(plugin.manifest.tools?.count == 11 && plugin.manifest.version == "1.1")
+    #expect(plugin.manifest.tools?.count == 11 && plugin.manifest.version == "2.0")
     #expect(plugin.manifest.families == ["flux3_5b"])
   }
 
@@ -182,8 +182,24 @@ struct PFToolsTests {
     #expect(!answer.isError && answer.startsRun, Comment(rawValue: answer.text))
     #expect(spy.presetsOffered == 1)
     let pipeline = try #require(spy.bodies.last?["pipeline"] as? [String: Any])
-    #expect(pipeline["guided"] as? Bool == true && pipeline["passes"] as? Int == 2)
-    #expect(answer.json["passes"] as? Int == 2 && state.session != nil && state.isSending == false)
+    #expect(pipeline["guided"] as? Bool == true && pipeline["passes"] as? Int == 1)
+    #expect((pipeline["estimate"] as? [String: Any])?["seamless"] as? String == "leftRight")
+    #expect(answer.json["passes"] as? Int == 1 && state.session != nil && state.isSending == false)
+  }
+
+  @Test func makePanoramaWithoutDTHubsServerMakesThePlainPassAndPointsToFixSeam() async {
+    let plain = PFState(italian: false)
+    plain.switchProject(folder: TestImages.tempFolder())
+    plain.apply(context: Data(#"{"type":"context","tempFolder":"\#(TestImages.tempFolder().path)"}"#.utf8))
+    _ = await call("add_image", ["image": picture()], state: plain)
+    let answer = await call("make_panorama", state: plain)
+    #expect(!answer.isError && answer.startsRun && answer.json["seamless"] as? Bool == false, Comment(rawValue: answer.text))
+    #expect((answer.json["next"] as? String)?.contains("fix_seam") == true)
+  }
+
+  @Test func theDeclaredBudgetIsOnePassForEachGeneratingTool() throws {
+    let description = try #require(PFTools.declarations.first { $0.name == "make_panorama" }?.description)
+    #expect(!description.lowercased().contains("two pass") && !description.contains("Seamfix"))
   }
 
   @Test func makePanoramaNeedsAPictureAndConfirmationForABigOne() async {

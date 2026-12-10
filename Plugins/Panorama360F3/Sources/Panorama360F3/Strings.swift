@@ -6,7 +6,7 @@ enum L {
     case moodboardTitle, add, toggleVisible, delete, unreadableFile, openProjectFirst, dropHere, imageMissing
     case promptTitle, promptPlaceholder, improve, improving, undo, emptyDescription, answerNotEnglish, answerRejected, improveStale
     case sizeLabel, sizeUp, sizeDown
-    case send, noVisibleImage, sendFailed, noAnswerFromApp, pipelineName, pipelineReady, modelNote
+    case send, noVisibleImage, sendFailed, noAnswerFromApp, pipelineName, pipelineReady, modelNote, pipelineNamePlain, pipelineReadyPlain, runDonePlain, resultNative
     case resultCorrected, resultRaw, runStopped, runClosed, runFailed, runNoPicture, runWrongSize, runUnreadable, runDone
     case viewerTitle, fixSeam, seamNoResult, seamUnreadable, seamNotTwoToOne, seamSize, seamTooBig, seamPipelineName, seamReady
     case noResultYet, resetView, dropResult
@@ -36,7 +36,10 @@ enum L {
     .sizeLabel: "Size", .sizeUp: "Larger", .sizeDown: "Smaller",
     .send: "Send to Generation", .noVisibleImage: "Add at least one picture (and leave its eye on).",
     .sendFailed: "The pictures could not be prepared.", .noAnswerFromApp: "DT Hub did not answer.",
-    .pipelineName: "Pano 360 F3", .pipelineReady: "Ready: press RUN in DT Hub.",
+    .pipelineName: "Pano 360 F3 · Seamless", .pipelineReady: "Ready: press RUN in DT Hub.",
+    .pipelineNamePlain: "Pano 360 F3", .pipelineReadyPlain: "Ready without the seamless tiling (it needs DT Hub's own server): press RUN, then use «Fix the seam» in the Viewer.",
+    .runDonePlain: "Done: the panorama is in the Results. Its seam is open: use «Fix the seam» in the Viewer.",
+    .resultNative: "Pano 360 F3 · seamless in one pass",
     .modelNote: "Ready: the presets were saved with the model «%@»: choose it in the DT Hub header, then press RUN.",
     .resultCorrected: "Pano 360 F3 · seam corrected", .resultRaw: "Pano 360 F3 · without the seam correction",
     .runStopped: "Stopped: nothing was changed.", .runClosed: "The run was closed: nothing was changed.",
@@ -70,7 +73,10 @@ enum L {
     .sizeLabel: "Dimensione", .sizeUp: "Più grande", .sizeDown: "Più piccola",
     .send: "Invia a generazione", .noVisibleImage: "Aggiungi almeno un'immagine (con l'occhio acceso).",
     .sendFailed: "Non è stato possibile preparare le immagini.", .noAnswerFromApp: "DT Hub non ha risposto.",
-    .pipelineName: "Pano 360 F3", .pipelineReady: "Pronto: premi RUN in DT Hub.",
+    .pipelineName: "Pano 360 F3 · Seamless", .pipelineReady: "Pronto: premi RUN in DT Hub.",
+    .pipelineNamePlain: "Pano 360 F3", .pipelineReadyPlain: "Pronto senza seamless (serve il server di DT Hub): premi RUN, poi usa «Correggi giunzione» nel Visore.",
+    .runDonePlain: "Fatto: il panorama è nei Risultati. La giunzione è aperta: usa «Correggi giunzione» nel Visore.",
+    .resultNative: "Pano 360 F3 · giunzione chiusa in un passo",
     .modelNote: "Pronto: i preset sono stati salvati con il modello «%@»: sceglilo nell'intestazione di DT Hub, poi premi RUN.",
     .resultCorrected: "Pano 360 F3 · giunzione corretta", .resultRaw: "Pano 360 F3 · senza correzione della giunzione",
     .runStopped: "Fermato: non è cambiato nulla.", .runClosed: "L'esecuzione è stata chiusa: non è cambiato nulla.",

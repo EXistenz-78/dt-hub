@@ -15,6 +15,8 @@ extension PFState {
   func send(contribute: PFContribute) async {
     error = nil
     notice = nil
+    // Only DT Hub's own server tiles; with another one the same pass is made plain and «Fix the seam» closes it afterwards.
+    let seamless = customServer == true
     guard let projectFolder else {
       error = text(.openProjectFirst)
       return
@@ -43,20 +45,23 @@ extension PFState {
     guard !isSending else { return }
     isSending = true
     defer { isSending = false }
-    let made = PFSession(kind: .generate(images: urls, description: doc.description, size: doc.size), folder: exchangeFolder)
-    let pipeline: [String: Any] = ["name": text(.pipelineName), "guided": true, "passes": made.passCount, "estimate": made.estimate()]
+    let made = PFSession(kind: .generate(images: urls, description: doc.description, size: doc.size, seamless: seamless), folder: exchangeFolder)
+    let pipeline: [String: Any] = ["name": text(seamless ? .pipelineName : .pipelineNamePlain), "guided": true, "passes": made.passCount, "estimate": made.estimate()]
     if let message = problem(in: await contribute(["pipeline": pipeline])) {
       error = message
       return
     }
     session = made
-    notice = readyNote()
+    notice = readyNote(plain: !seamless)
   }
 
   /// «Ready» or, when the model of the presets is not the one in the header, which one to choose.
-  func readyNote() -> String {
-    if let model = presetModel(), model != modelFile { return text(.modelNote, model.replacingOccurrences(of: ".ckpt", with: "")) }
-    return text(.pipelineReady)
+  func readyNote(plain: Bool = false) -> String {
+    if let model = presetModel(), model != modelFile {
+      let note = text(.modelNote, model.replacingOccurrences(of: ".ckpt", with: ""))
+      return plain ? note + "\n" + text(.pipelineReadyPlain) : note
+    }
+    return text(plain ? .pipelineReadyPlain : .pipelineReady)
   }
 
   private func presetModel() -> String? {
@@ -107,18 +112,23 @@ extension PFState {
       case .unreadable: error = text(.runUnreadable)
       }
     case .panorama(let image, let corrected):
-      guard let url = writeResult(image) else {
-        error = text(.sendFailed)
-        return
-      }
-      let description = text(corrected ? .resultCorrected : .resultRaw)
-      let body: [String: Any] = ["result": ["path": url.path, "name": url.lastPathComponent, "description": description]]
-      if let message = problem(in: await contribute(body)) {
-        error = message
-      } else {
-        notice = text(.runDone)
-        if !doc.viewerOpen { mutate { $0.viewerOpen = true } }
-      }
+      await deliver(image, description: text(corrected ? .resultCorrected : .resultRaw), done: corrected ? .runDone : .runDonePlain, contribute: contribute)
+    case .native(let image): await deliver(image, description: text(.resultNative), done: .runDone, contribute: contribute)
+    }
+  }
+
+  /// Sends the panorama to the Results and opens the viewer; what goes wrong is shown.
+  private func deliver(_ image: CGImage, description: String, done: L.Key, contribute: PFContribute) async {
+    guard let url = writeResult(image) else {
+      error = text(.sendFailed)
+      return
+    }
+    let body: [String: Any] = ["result": ["path": url.path, "name": url.lastPathComponent, "description": description]]
+    if let message = problem(in: await contribute(body)) {
+      error = message
+    } else {
+      notice = text(done)
+      if !doc.viewerOpen { mutate { $0.viewerOpen = true } }
     }
   }
 
