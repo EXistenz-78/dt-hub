@@ -84,4 +84,17 @@ struct MoGeEstimatorTests {
       try MoGeEstimator(model: model).maps(for: Pictures.image(width: 40, height: 40), normal: true, depth: false)
     }
   }
+
+  @Test func theDepthMapIsAtThePicturesSizeAndFromTheSameRun() throws {
+    let model = FakeGeometryModel()
+    model.makePoints = { TiltedPlane.points(width: $0, height: $1) }
+    let maps = try MoGeEstimator(model: model).maps(for: Pictures.image(width: 400, height: 100), normal: true, depth: true)
+    let depth = try #require(maps.depth)
+    #expect(depth.width == 400 && depth.height == 100)
+    #expect(depth.colorSpace?.numberOfComponents == 1)
+    #expect(Pictures.pixel(depth, 200, 99)[0] > Pictures.pixel(depth, 200, 0)[0])
+    #expect(maps.normal != nil && model.received.count == 1)
+    let alone = try MoGeEstimator(model: model).maps(for: Pictures.image(width: 80, height: 60), normal: false, depth: true)
+    #expect(alone.normal == nil && alone.depth != nil)
+  }
 }

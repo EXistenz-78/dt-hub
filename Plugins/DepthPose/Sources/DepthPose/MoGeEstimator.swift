@@ -49,6 +49,26 @@ struct MoGeEstimator: Sendable {
       else { throw DPDepthError.cannotResize }
       normal = sized
     }
-    return (normal, nil)
+    var depth: CGImage?
+    if wantsDepth {
+      // The picture's own part of the point map and of the mask: the padding would spoil both the shift and the stretch.
+      var points = [Float](repeating: 0, count: place.width * place.height * 3)
+      var mask = [Float](repeating: 0, count: place.width * place.height)
+      for y in 0..<place.height {
+        for x in 0..<place.width {
+          let to = y * place.width + x, from = (y + place.y) * input.width + (x + place.x)
+          mask[to] = geometry.mask[from]
+          for channel in 0..<3 {
+            points[channel * place.width * place.height + to] = geometry.points[channel * input.width * input.height + from]
+          }
+        }
+      }
+      let grey = MoGeDepth.map(points: points, mask: mask, width: place.width, height: place.height)
+      guard let sized = MoGeDepth.resizedGrey(grey, width: source.width, height: source.height) else {
+        throw DPDepthError.cannotResize
+      }
+      depth = sized
+    }
+    return (normal, depth)
   }
 }
