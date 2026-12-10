@@ -258,6 +258,13 @@
       "shift": 1,
       "steps": 48
     },
+    "ideogram_4_6_dev": {
+      "guidanceScale": 1,
+      "resolutionDependentShift": false,
+      "sampler": 16,
+      "shift": 1,
+      "steps": 12
+    },
     "ideogram_4_fast": {
       "guidanceScale": 1,
       "resolutionDependentShift": false,

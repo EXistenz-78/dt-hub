@@ -13,7 +13,8 @@ number), shift and resolutionDependentShift (left out when the list does not say
 without the quantization ("flux_2_klein_9b_f16.ckpt" and "flux_2_klein_9b_q6p.ckpt" are "flux_2_klein_9b"); an entry
 that names its family (`version`) is also the fallback for that family.
 
-Families Draw Things' list does not have are added by hand (HAND_ADDED_FAMILIES); the list wins if it names one.
+Families and models Draw Things' list does not have are added by hand (HAND_ADDED_FAMILIES, HAND_ADDED_MODELS); the
+list wins if it names one.
 """
 import json
 import os
@@ -26,6 +27,10 @@ QUANTIZATION = re.compile(r"_(f16|f32|bf16|q\d+p|i8x|svd)$")
 HAND_ADDED_FAMILIES = {
     # Kandinsky ImageSR 2.0: one-step super-resolution, no shift.
     "kandinsky_sr": {"steps": 1, "guidanceScale": 1, "sampler": 16, "resolutionDependentShift": False},
+}
+HAND_ADDED_MODELS = {
+    # Ideogram 4.6 dev: same family as Ideogram 4, but 12 steps without guidance.
+    "ideogram_4_6_dev": {"steps": 12, "guidanceScale": 1, "sampler": 16, "shift": 1, "resolutionDependentShift": False},
 }
 
 
@@ -69,6 +74,8 @@ def convert(entries):
             families.setdefault(family, found)
     for family, found in HAND_ADDED_FAMILIES.items():
         families.setdefault(family, dict(found))
+    for model, found in HAND_ADDED_MODELS.items():
+        models.setdefault(model, dict(found))
     return {"models": dict(sorted(models.items())), "families": dict(sorted(families.items()))}
 
 

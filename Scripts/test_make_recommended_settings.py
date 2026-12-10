@@ -15,6 +15,14 @@ def entry(model, name="x", version=None, **configuration):
     return result
 
 
+def from_list(table):
+    """The table without what the script adds by hand: what the list itself gave."""
+    return {
+        "models": {k: v for k, v in table["models"].items() if k not in tool.HAND_ADDED_MODELS},
+        "families": {k: v for k, v in table["families"].items() if k not in tool.HAND_ADDED_FAMILIES},
+    }
+
+
 class MakeRecommendedSettingsTests(unittest.TestCase):
     def test_the_key_drops_the_quantization_and_the_extension(self):
         self.assertEqual(tool.model_key("flux_2_klein_9b_f16.ckpt"), "flux_2_klein_9b")
@@ -26,8 +34,7 @@ class MakeRecommendedSettingsTests(unittest.TestCase):
     def test_an_entry_gives_its_four_values_and_the_family_it_names(self):
         table = tool.convert([entry("a_q6p.ckpt", version="fam", steps=4, guidanceScale=1, sampler=16, shift=3, resolutionDependentShift=False)])
         expected = {"steps": 4, "guidanceScale": 1, "sampler": 16, "shift": 3, "resolutionDependentShift": False}
-        self.assertEqual(table["models"], {"a": expected})
-        self.assertEqual(table["families"], {"fam": expected})
+        self.assertEqual(from_list(table), {"models": {"a": expected}, "families": {"fam": expected}})
 
     def test_entries_with_loras_are_left_out(self):
         table = tool.convert([
@@ -41,11 +48,17 @@ class MakeRecommendedSettingsTests(unittest.TestCase):
             entry("a_q6p.ckpt", steps=30, guidanceScale=4, sampler=17, resolutionDependentShift=True),
             entry("a_f16.ckpt", steps=8, guidanceScale=1, sampler=10, shift=3),
         ])
-        self.assertEqual(table["models"], {"a": {"steps": 30, "guidanceScale": 4, "sampler": 17, "resolutionDependentShift": True}})
+        self.assertEqual(from_list(table)["models"], {"a": {"steps": 30, "guidanceScale": 4, "sampler": 17, "resolutionDependentShift": True}})
 
     def test_entries_without_the_basic_values_or_a_model_are_left_out(self):
         table = tool.convert([entry("a.ckpt", steps=4), {"name": "no configuration"}, {"configuration": {"steps": 1}}, entry("b.ckpt", steps="x", guidanceScale=1, sampler=1)])
-        self.assertEqual(table, {"models": {}, "families": {}})
+        self.assertEqual(from_list(table), {"models": {}, "families": {}})
+
+    def test_models_added_by_hand_are_there_and_the_list_wins_over_them(self):
+        self.assertEqual(tool.convert([])["models"]["ideogram_4_6_dev"],
+                         {"steps": 12, "guidanceScale": 1, "sampler": 16, "shift": 1, "resolutionDependentShift": False})
+        table = tool.convert([entry("ideogram_4_6_dev_q8p.ckpt", steps=20, guidanceScale=1, sampler=10)])
+        self.assertEqual(table["models"]["ideogram_4_6_dev"]["steps"], 20)
 
 
 if __name__ == "__main__":
