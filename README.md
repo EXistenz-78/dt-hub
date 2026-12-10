@@ -232,7 +232,11 @@ The model has no MLX conversion on Hugging Face: [`Scripts/minimax-h3/`](Scripts
 
 Ideogram 4 and 4.6 are trained on a JSON caption. Ideogram publishes a LoRA that writes it: the `magic_prompt_lora` folder of [`ideogram-ai/Ideogram-4.6-dev`](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev), under Ideogram's non-commercial licence (DT Hub neither ships nor downloads it). Put that folder inside the folder of Qwen3-VL-8B-Instruct (`…/Qwen3-VL-8B-Instruct-4bit/magic_prompt_lora/`, with `adapter_config.json`, `adapter_model.safetensors` and `system_prompts.json`).
 
-With an Ideogram 4 model selected and that LLM serving *Enhance Prompt*, the button attaches the LoRA to the model in memory, writes the JSON caption for the size set, puts it in the prompt field (Undo brings your text back) and takes the LoRA off. Only the text is used: pictures of the Control tab are not sent. It needs a model folder, not LM Studio's server. Expect one to two minutes, and check the caption before running: the LoRA invents details such as signs, dates or prices.
+With an Ideogram 4 model selected and that LLM serving *Enhance Prompt*, the button attaches the LoRA to the model in memory, writes the JSON caption for the size set, puts it in the prompt field (Undo brings your text back) and takes the LoRA off. Only the text is used. With the editing model (Ideogram 4.6) and pictures on the Control tab the button works as for other models instead, because the text is then an instruction about those pictures. It needs a model folder, not LM Studio's server. Expect one to two minutes, and check the caption before running: the LoRA invents details such as signs, dates or prices.
+
+### Editing with Ideogram 4.6
+
+Ideogram 4.6 edits from the start image and the Moodboard pictures: call them “image 1”, “image 2”… in the prompt. It repaints the whole picture, so the Input card has the switch **Restore unchanged pixels** (on by default): after the edit, what the model did not change comes back exactly from the start image, or from the first Moodboard picture when it has the size of the result. Turn it off for a subtle change to the whole picture, which it could partly undo.
 
 ### The prompts that guide the LLM
 

@@ -75,6 +75,24 @@ struct PromptAssistantMagicTests {
     #expect(log.requests.first?.prompt == "Aspect ratio: 1:1\nPrompt: gatto")
   }
 
+  /// On an editing model the text is an instruction about the pictures: a caption written from it alone would be
+  /// a new scene.
+  @Test func editingWithPicturesSkipsTheMagicPrompt() async {
+    let assistant = assistant()
+    let images = EnhanceImages(start: URL(fileURLWithPath: "/tmp/start.png"))
+    let result = await assistant.enhance(
+      PromptPair(prompt: "cielo rosso", negative: ""), family: "ideogram_4", images: images, editsImages: true)
+    #expect(result?.prompt == "plain")
+    #expect(log.plain == 1 && log.requests.isEmpty && assistant.note == nil)
+  }
+
+  @Test func editingWithoutPicturesKeepsTheMagicPrompt() async {
+    let result = await assistant().enhance(
+      PromptPair(prompt: "gatto", negative: ""), family: "ideogram_4", editsImages: true)
+    #expect(result?.prompt == Self.cleaned)
+    #expect(log.plain == 0)
+  }
+
   @Test(arguments: [true, false])
   func aBadBriefOrCaptionLeavesTheText(_ badBrief: Bool) async {
     if badBrief { log.brief = "no json" } else { log.caption = "a nice picture" }

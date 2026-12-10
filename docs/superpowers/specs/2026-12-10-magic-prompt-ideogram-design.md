@@ -56,7 +56,7 @@ Lo stesso percorso vale per `enhance_prompt` via MCP.
 
 | Caso | Comportamento |
 |---|---|
-| Immagine iniziale o Moodboard attive | si usa solo il testo, con una nota nuova: «Il magic prompt di Ideogram usa solo il testo: le immagini non sono state inviate.» |
+| Immagine iniziale o Moodboard attive | si usa solo il testo, con una nota nuova: «Il magic prompt di Ideogram usa solo il testo: le immagini non sono state inviate.» Con un modello di editing (Ideogram 4.6, dalla tappa 2 del 10/12/2026) il magic prompt invece non si usa: si segue il Migliora prompt normale, che vede le immagini. |
 | Risposta che non è il JSON atteso (una delle due richieste) | errore «nessuna risposta» già esistente; il testo resta |
 | LoRA non adatta al modello (dimensioni o livelli diversi) | errore di caricamento con il motivo; il testo resta; il modello resta utilizzabile senza LoRA |
 | RUN premuto durante l'operazione | vale la regola di oggi per l'LLM; il testo resta |

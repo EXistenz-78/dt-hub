@@ -37,6 +37,10 @@ final class GenerationController {
       scheduleSessionSave()
     }
   }
+  /// The Input card's switch: with Ideogram 4.6, put back the pixels an edit did not change (`Snapback`).
+  var restoresUnchangedPixels = UserDefaults.standard.object(forKey: "ideogram.snapback") as? Bool ?? true {
+    didSet { UserDefaults.standard.set(restoresUnchangedPixels, forKey: "ideogram.snapback") }
+  }
   /// Incremental mode: the result of a RUN becomes the start image of the next one. Global, remembered.
   var incremental = UserDefaults.standard.bool(forKey: GenerationController.incrementalKey) {
     didSet { UserDefaults.standard.set(incremental, forKey: Self.incrementalKey) }
@@ -344,7 +348,8 @@ final class GenerationController {
       start: control.startImageURL,
       references: traits().usesMoodboard ? control.moodboardURLs : [])
     if let result = await assistant.enhance(
-      current, family: family(), images: images, canvas: (width: parameters.width, height: parameters.height))
+      current, family: family(), images: images, canvas: (width: parameters.width, height: parameters.height),
+      editsImages: selectedModel()?.capabilities.isEditModel == true)
     {
       prompt = result.prompt
       negativePrompt = result.negative
@@ -673,7 +678,11 @@ final class GenerationController {
         ? startImageResampling(hasStartImage: inputs.image != nil, parameters: used.parameters, model: passModel) : nil,
       modelSwap: swapForRun(model), startImageWindow: startImageWindow)
     let before = session.results.first?.id
-    session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor, intermediate: intermediate)
+    session.start(
+      batches, inputs: inputs, backend: backend, monitor: connection.monitor, intermediate: intermediate,
+      finish: SnapbackStep.make(
+        enabled: restoresUnchangedPixels, family: family, editModel: passModel?.capabilities.isEditModel == true,
+        inputs: inputs))
     await session.waitUntilFinished()
     if case .failed = session.phase { return nil }
     if intermediate != nil {
@@ -826,7 +835,11 @@ final class GenerationController {
       modelSwap: swapForRun(model),
       startImageWindow: control.startImageWindow(canvasWidth: parameters.width, canvasHeight: parameters.height))
     if parameters.randomSeed, let first = batches.first { parameters.seed = first.parameters.seed }
-    session.start(batches, inputs: inputs, backend: backend, monitor: connection.monitor)
+    session.start(
+      batches, inputs: inputs, backend: backend, monitor: connection.monitor,
+      finish: SnapbackStep.make(
+        enabled: restoresUnchangedPixels, family: family(),
+        editModel: selectedModel()?.capabilities.isEditModel == true, inputs: inputs))
   }
 
   /// The Control tab's images framed to the canvas, decoded away from the main actor. A failure

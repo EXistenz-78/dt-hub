@@ -15,6 +15,10 @@ struct InputCard: View {
   @State private var problem: String?
 
   private var control: ControlStore { controller.control }
+  private var showsSnapback: Bool {
+    SnapbackStep.applies(
+      family: controller.family(), editModel: controller.selectedModel()?.capabilities.isEditModel == true)
+  }
   /// Thumbnails shown before "+N".
   private static let visibleTiles = 4
 
@@ -36,6 +40,11 @@ struct InputCard: View {
               Task { problem = await ControlImport.takeMoodboard(urls: urls, into: control) }
               return true
             } isTargeted: { moodboardTargeted = $0 }
+        }
+        // Only where an edit repaints the whole picture and the rest can be put back: Ideogram 4.6.
+        if showsSnapback {
+          Toggle(String(localized: "card.input.snapback"), isOn: Bindable(controller).restoresUnchangedPixels)
+            .help(String(localized: "card.input.snapback.help"))
         }
         if let problem {
           Text(verbatim: problem).font(.caption).foregroundStyle(DS.remove).fixedSize(horizontal: false, vertical: true)

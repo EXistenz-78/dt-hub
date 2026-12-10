@@ -134,9 +134,12 @@ public final class GenerationSession {
   /// With `intermediate` the last image of the RUN is written to that file and goes neither to the strip nor to the output
   /// folder (`intermediateResult` says where it is): the passes of a pipeline a plug-in guides hand their pictures back
   /// to the plug-in, and only what the plug-in makes of them is a result.
+  ///
+  /// `finish` changes each picture of the RUN before it is saved (away from the main actor); the passes with
+  /// `intermediate`, videos and float TIFFs stay as the server sends them.
   public func start(
     _ batches: [GenerationJob], inputs: GenerationInputs = .none, backend: any GenerationBackend,
-    monitor: ConnectionMonitor, intermediate: URL? = nil
+    monitor: ConnectionMonitor, intermediate: URL? = nil, finish: (@Sendable (CGImage) -> CGImage)? = nil
   ) {
     guard !isRunning, let first = batches.first else { return }
     swapInUse = batches.first?.modelSwap
@@ -175,7 +178,7 @@ public final class GenerationSession {
               began = .now
               let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
               let saved = await Self.save(
-                images, floats: floats, of: job, elapsed: seconds / Double(max(images.count, 1)), in: store)
+                images, floats: floats, of: job, elapsed: seconds / Double(max(images.count, 1)), in: store, finish: finish)
               floats = []
               results.insert(contentsOf: saved, at: 0)
               // Saved before the strip is cut: what leaves the strip stays in the history file.
@@ -353,11 +356,13 @@ public final class GenerationSession {
   /// Encodes and writes the images away from the main actor; an image that cannot be saved
   /// is kept with the reason.
   private nonisolated static func save(
-    _ images: [CGImage], floats: [FloatImageMaker?], of job: GenerationJob, elapsed: TimeInterval, in store: any ImageStore
+    _ images: [CGImage], floats: [FloatImageMaker?], of job: GenerationJob, elapsed: TimeInterval, in store: any ImageStore,
+    finish: (@Sendable (CGImage) -> CGImage)?
   ) async -> [GeneratedImage] {
     await Task.detached(priority: .userInitiated) {
       let date = Date()
-      return images.enumerated().map { index, image in
+      return images.enumerated().map { index, received in
+        let image = finish?(received) ?? received
         do {
           let url = try store.save(image, job: job, index: index, date: date, elapsed: elapsed)
           var hasTwin = false

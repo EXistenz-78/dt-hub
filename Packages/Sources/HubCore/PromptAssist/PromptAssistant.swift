@@ -72,9 +72,11 @@ public final class PromptAssistant {
 
   /// With `images` (the start image and the Moodboard pictures that are on) they go to the LLM, numbered; when no LLM
   /// for Enhance reads images the text goes alone and `note` says so. An Ideogram 4 model with an LLM that carries Ideogram's
-  /// LoRA gets the JSON caption instead, written for the shape of `canvas` (the size to generate).
+  /// LoRA gets the JSON caption instead, written for the shape of `canvas` (the size to generate); not when the model
+  /// `editsImages` and there are pictures, where the text is an instruction about them.
   public func enhance(
-    _ current: PromptPair, family: String?, images: EnhanceImages = EnhanceImages(), canvas: (width: Int, height: Int)? = nil
+    _ current: PromptPair, family: String?, images: EnhanceImages = EnhanceImages(), canvas: (width: Int, height: Int)? = nil,
+    editsImages: Bool = false
   ) async -> PromptPair? {
     guard working == nil else { return nil }
     guard !current.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -82,7 +84,10 @@ public final class PromptAssistant {
       return nil
     }
     let ratio = canvas.flatMap { PromptBrief.reducedRatio(width: $0.width, height: $0.height) } ?? "1:1"
-    return await run(.enhance, current: current, family: family, withImages: !images.isEmpty, ratio: ratio) {
+    return await run(
+      .enhance, current: current, family: family, withImages: !images.isEmpty, ratio: ratio,
+      instructsAboutImages: editsImages && !images.isEmpty
+    ) {
       choice, withImages in
       let attached = withImages ? images : EnhanceImages()
       if let expander = choice.profile.expander {
@@ -137,7 +142,7 @@ public final class PromptAssistant {
 
   private func run(
     _ kind: Kind, current: PromptPair, family: String?, withImages: Bool, ratio: String = "1:1",
-    request: (Choice, Bool) -> PromptRequest
+    instructsAboutImages: Bool = false, request: (Choice, Bool) -> PromptRequest
   ) async -> PromptPair? {
     working = kind
     failure = nil
@@ -162,7 +167,7 @@ public final class PromptAssistant {
       return nil
     }
     if droppedImages { note = .imagesNotSent }
-    if kind == .enhance, family == IdeogramMagicPrompt.family, let magic = choice.profile.magicPrompt, let respondWithAdapter {
+    if kind == .enhance, !instructsAboutImages, family == IdeogramMagicPrompt.family, let magic = choice.profile.magicPrompt, let respondWithAdapter {
       note = controlHasImages ? .magicPromptTextOnly : nil
       return await caption(current, magic: magic, ratio: ratio, model: choice.model, respond: respondWithAdapter)
     }

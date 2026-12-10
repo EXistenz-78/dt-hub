@@ -13618,6 +13618,40 @@
         }
       }
     },
+    "card.input.snapback": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore unchanged pixels"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripristina i pixel non modificati"
+          }
+        }
+      }
+    },
+    "card.input.snapback.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After an edit, puts back the pixels the model did not change. Turn it off for subtle changes to the whole picture."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dopo una modifica rimette i pixel che il modello non ha cambiato. Spegnilo per cambi leggeri su tutta l'immagine."
+          }
+        }
+      }
+    },
     "prefs.tab.remote": {
       "extractionState": "manual",
       "localizations": {
