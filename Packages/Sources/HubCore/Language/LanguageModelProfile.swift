@@ -63,7 +63,35 @@ public struct LanguageModelProfile: Equatable, Sendable {
     }
   }
 
+  /// Ideogram's magic-prompt LoRA, from the folder's `magic_prompt_lora/`: it is attached to this model while Enhance writes the
+  /// JSON caption of an Ideogram 4 model.
+  public struct MagicPrompt: Equatable, Sendable {
+    /// The folder of the adapter.
+    public var adapter: URL
+    public var briefSystem: String
+    public var captionSystem: String
+    public var temperature: Double
+    public var topP: Double
+    public var topK: Int
+    public var maxTokens: Int
+
+    public init(
+      adapter: URL, briefSystem: String, captionSystem: String, temperature: Double = 0.7, topP: Double = 0.8, topK: Int = 20,
+      maxTokens: Int = 4096
+    ) {
+      self.adapter = adapter
+      self.briefSystem = briefSystem
+      self.captionSystem = captionSystem
+      self.temperature = temperature
+      self.topP = topP
+      self.topK = topK
+      self.maxTokens = maxTokens
+    }
+  }
+
   public var generation: Generation?
+  /// Set when the folder has the whole magic-prompt LoRA.
+  public var magicPrompt: MagicPrompt?
   /// Set when the folder has the expander's `prompt/t2i/` files: the model then gets its own request.
   public var expander: Expander?
   /// Set when the folder has the PUP's `system_prompts.json`: the model then writes prompts in its own formats.
@@ -74,9 +102,10 @@ public struct LanguageModelProfile: Equatable, Sendable {
 
   public init(
     generation: Generation? = nil, enhancePrompt: String? = nil, describePrompt: String? = nil,
-    enhanceWithImagesPrompt: String? = nil, pup: Pup? = nil, expander: Expander? = nil
+    enhanceWithImagesPrompt: String? = nil, pup: Pup? = nil, expander: Expander? = nil, magicPrompt: MagicPrompt? = nil
   ) {
     self.generation = generation
+    self.magicPrompt = magicPrompt
     self.pup = pup
     self.expander = expander
     self.enhancePrompt = enhancePrompt
@@ -98,7 +127,8 @@ public struct LanguageModelProfile: Equatable, Sendable {
   /// `system_prompt_t2i.txt` (Enhance), `system_prompt_i2i.txt` (Generate), else `system_prompt.txt`;
   /// sampling values from `generation_config.json`.
   public static func load(
-    folder: URL, read: (URL) -> Data? = { try? Data(contentsOf: $0) }
+    folder: URL, read: (URL) -> Data? = { try? Data(contentsOf: $0) },
+    exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
   ) -> LanguageModelProfile {
     func text(_ name: String) -> String? {
       guard let data = read(folder.appendingPathComponent(name)), let string = String(data: data, encoding: .utf8)
@@ -146,10 +176,31 @@ public struct LanguageModelProfile: Equatable, Sendable {
       }
       expander = found
     }
+    func object(_ name: String) -> [String: Any]? {
+      read(folder.appendingPathComponent(name)).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+    }
+    var magicPrompt: MagicPrompt?
+    let lora = "magic_prompt_lora"
+    // The weights are only looked for, never read here: they are far too large.
+    if exists(folder.appendingPathComponent("\(lora)/adapter_model.safetensors")),
+      let config = object("\(lora)/adapter_config.json"), config["r"] is NSNumber, config["lora_alpha"] is NSNumber,
+      let prompts = object("\(lora)/system_prompts.json"),
+      let brief = (prompts["text_to_image_brief"] as? [String: Any])?["text"] as? String, !brief.isEmpty,
+      let caption = (prompts["text_to_image_caption"] as? [String: Any])?["text"] as? String, !caption.isEmpty
+    {
+      var found = MagicPrompt(
+        adapter: folder.appendingPathComponent(lora, isDirectory: true), briefSystem: brief, captionSystem: caption)
+      if let values = object("\(lora)/generation_config.json") {
+        if let value = (values["temperature"] as? NSNumber)?.doubleValue { found.temperature = value }
+        if let value = (values["top_p"] as? NSNumber)?.doubleValue { found.topP = value }
+        if let value = (values["top_k"] as? NSNumber)?.intValue { found.topK = value }
+      }
+      magicPrompt = found
+    }
     let generic = text("system_prompt.txt")
     return LanguageModelProfile(
       generation: generation, enhancePrompt: text("system_prompt_t2i.txt") ?? generic,
       describePrompt: text("system_prompt_i2i.txt") ?? generic,
-      enhanceWithImagesPrompt: text("system_prompt_i2i.txt") ?? generic, pup: pup, expander: expander)
+      enhanceWithImagesPrompt: text("system_prompt_i2i.txt") ?? generic, pup: pup, expander: expander, magicPrompt: magicPrompt)
   }
 }

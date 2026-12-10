@@ -355,7 +355,7 @@ public enum PromptBrief {
   }
 
   /// Everything after the last `</think>`; a `<think>` that never closes takes the rest of the text with it.
-  private static func withoutThinking(_ text: String) -> String {
+  static func withoutThinking(_ text: String) -> String {
     var result = text
     if let close = result.range(of: "</think>", options: .backwards) {
       result = String(result[close.upperBound...])
@@ -365,7 +365,7 @@ public enum PromptBrief {
   }
 
   /// The inside of a fenced block (```json … ```), when the text is one.
-  private static func withoutFences(_ text: String) -> String {
+  static func withoutFences(_ text: String) -> String {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.hasPrefix("```"), let firstBreak = trimmed.firstIndex(of: "\n") else { return text }
     var inside = String(trimmed[trimmed.index(after: firstBreak)...])
