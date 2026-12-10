@@ -27,7 +27,7 @@ struct DPToolsTests {
     var json: [String: Any] { (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:] }
   }
 
-  init(depthReady: Bool = true) async throws {
+  init(depthReady: Bool = true, normalReady: Bool = false) async throws {
     root = FileManager.default.temporaryDirectory.appendingPathComponent("dptools-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let downloader = FakeDownloader()
@@ -44,10 +44,23 @@ struct DPToolsTests {
       },
       validate: { FileManager.default.fileExists(atPath: $0.appendingPathComponent("marker").path) })
     if depthReady { try await models.install { _ in } }
+    let mogeDownloader = FakeDownloader()
+    mogeDownloader.contents = ["Manifest.json": Data("{}".utf8)]
+    let moge = DPModelStore(
+      folder: root.appendingPathComponent("moge"),
+      files: [DPModelFile(path: "G.mlpackage/Manifest.json", size: 2, sha256: nil)], packageName: "G.mlpackage",
+      downloader: mogeDownloader,
+      compile: { package in
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("c-\(UUID().uuidString).mlmodelc")
+        try FileManager.default.copyItem(at: package, to: out)
+        return out
+      }, validate: { _ in true })
+    if normalReady { try await moge.install { _ in } }
     detector = FakeDetector(people: [standingPerson])
     state = DPState(
       store: DPStore(defaults: UserDefaults(suiteName: "dp-tools-\(UUID().uuidString)")!), models: models, detector: detector,
-      makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) }, italian: false)
+      makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) }, mogeModels: moge,
+      makeMoGe: { _ in MoGeEstimator(model: FakeGeometryModel()) }, italian: false)
     state.tempFolder = root.appendingPathComponent("temp").path
     state.active = true
     await state.refreshModelState()
@@ -90,7 +103,8 @@ struct DPToolsTests {
     #expect(DPTools.declarations.map(\.level) == [.read, .edit, .edit])
     let make = try #require(DPTools.declarations.first { $0.name == "make_maps" })
     #expect(make.parameters.first { $0.name == "image" }?.format == "image")
-    #expect(make.parameters.filter { $0.type == "boolean" }.map(\.name) == ["depth", "pose", "send_to_moodboard"])
+    #expect(make.parameters.filter { $0.type == "boolean" }.map(\.name) == ["depth", "pose", "normal", "send_to_moodboard"])
+    #expect(make.parameters.contains { $0.name == "depth_model" })
     #expect(DepthPosePlugin().manifest.tools?.map(\.name) == DPTools.declarations.map(\.name))
   }
 
@@ -250,5 +264,55 @@ struct DPToolsTests {
   @Test func anUnknownToolIsUnsupported() async {
     let answer = await call("nothing")
     #expect(answer.type == "unsupported")
+  }
+
+  // MARK: Normals and the depth model
+
+  @Test func makeMapsWithNormalMakesTheNormalMapAndSendsIt() async throws {
+    let t = try await DPToolsTests(normalReady: true)
+    let answer = await DPToolsTests.call(
+      "make_maps", ["image": t.picture(), "depth": false, "pose": false, "normal": true, "send_to_moodboard": true],
+      state: t.state, sent: t.sent)
+    #expect(!answer.isError)
+    #expect(answer.json["normalMapMade"] as? Bool == true)
+    #expect((answer.json["normalMap"] as? [String: Any])?["width"] as? Int == 80)
+    let moodboard = try #require(t.sent.contributions.last?["moodboard"] as? [[String: Any]])
+    #expect(moodboard.map { $0["name"] as? String } == ["Normal"])
+    let status = await DPToolsTests.call("get_status", [:], state: t.state, sent: t.sent)
+    #expect(status.json["normal"] as? Bool == true && status.json["normalMapMade"] as? Bool == true)
+    #expect(status.json["normalModel"] as? String == "ready")
+  }
+
+  @Test func normalOnlyWithoutTheModelIsRefusedAndTheTabIsUntouched() async {
+    let answer = await call("make_maps", ["image": picture(), "depth": false, "pose": false, "normal": true])
+    #expect(answer.isError && answer.text.contains("660 MB") && answer.text.contains("MIT"))
+    #expect(state.image == nil && !state.wantsNormal)
+  }
+
+  @Test func statusReportsTheNormalModelAndTheDepthChoice() async {
+    let answer = await call("get_status")
+    #expect(answer.json["normalModel"] as? String == "missing")
+    #expect(answer.json["depthModelChoice"] as? String == "depth_anything")
+  }
+
+  @Test func theAgentCanChooseMoGeForTheDepth() async throws {
+    let t = try await DPToolsTests(depthReady: false, normalReady: true)
+    let answer = await DPToolsTests.call(
+      "make_maps", ["image": t.picture(), "depth": true, "pose": false, "depth_model": "moge"], state: t.state, sent: t.sent)
+    #expect(!answer.isError && answer.json["depthMapMade"] as? Bool == true)
+    #expect(answer.json["depthModelChoice"] as? String == "moge")
+    #expect(t.state.depthSource == .moge)
+  }
+
+  @Test func moGeDepthWithoutTheModelIsRefusedAndNothingChanges() async {
+    let answer = await call("make_maps", ["image": picture(), "depth": true, "pose": false, "depth_model": "moge"])
+    #expect(answer.isError && answer.text.contains("MoGe-3"))
+    #expect(state.image == nil && state.depthSource == .depthAnything)
+  }
+
+  @Test func anUnknownDepthModelIsRefused() async {
+    let answer = await call("make_maps", ["image": picture(), "depth": true, "depth_model": "midas"])
+    #expect(answer.isError && answer.text.contains("depth_model"))
+    #expect(state.image == nil)
   }
 }
