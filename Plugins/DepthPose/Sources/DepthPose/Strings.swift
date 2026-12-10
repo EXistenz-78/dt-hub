@@ -11,6 +11,8 @@ enum L {
     case downloadPoseModel, redownloadPoseModel, poseModelDamaged
     case downloadFailed, modelDamaged, noMapsToSend, writeFailed, saveToDesktop, savedDesktop, saveFailed
     case active, inactive
+    case normal, depthModelLabel, downloadNormalModel, redownloadNormalModel, normalMissing, normalModelMissing
+    case normalModelDamaged, depthSkipped
   }
 
   static var systemIsItalian: Bool {
@@ -56,6 +58,12 @@ enum L {
     .saveToDesktop: "Save to Desktop", .savedDesktop: "Saved to Desktop as %@.",
     .saveFailed: "Could not save to Desktop.",
     .active: "active", .inactive: "not active",
+    .normal: "Normals", .depthModelLabel: "Depth model",
+    .downloadNormalModel: "Download MoGe-3 (660 MB)", .redownloadNormalModel: "Download MoGe-3 again",
+    .normalMissing: "MoGe-3 is not on this Mac yet: download it first.",
+    .normalModelMissing: "MoGe-3 is missing: what it makes (normals, its depth) was skipped.",
+    .normalModelDamaged: "MoGe-3 on disk does not work: download it again.",
+    .depthSkipped: "The depth model is missing: no depth map.",
   ]
 
   private static let it: [Key: String] = [
@@ -84,5 +92,11 @@ enum L {
     .saveToDesktop: "Salva sulla Scrivania", .savedDesktop: "Salvate sulla Scrivania come %@.",
     .saveFailed: "Non si è potuto salvare sulla Scrivania.",
     .active: "attivo", .inactive: "non attivo",
+    .normal: "Normali", .depthModelLabel: "Modello della depth",
+    .downloadNormalModel: "Scarica MoGe-3 (660 MB)", .redownloadNormalModel: "Scarica di nuovo MoGe-3",
+    .normalMissing: "MoGe-3 non è ancora su questo Mac: prima scaricalo.",
+    .normalModelMissing: "Manca MoGe-3: quello che fa lui (normali, la sua depth) è stato saltato.",
+    .normalModelDamaged: "MoGe-3 su disco non funziona: scaricalo di nuovo.",
+    .depthSkipped: "Manca il modello della depth: niente depth map.",
   ]
 }

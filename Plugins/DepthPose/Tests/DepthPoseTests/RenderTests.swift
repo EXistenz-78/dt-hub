@@ -150,4 +150,39 @@ struct RenderTests {
     let rep = try render(state, dark: true, name: "both-ready-dark.png")
     #expect(distinctColors(rep) > 20)
   }
+
+  @Test func theTabWithTheDepthChoiceAndThreeMapsIsDrawn() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("dp-render-moge-\(UUID().uuidString)")
+    func store(_ folder: String, _ name: String, ready: Bool) async throws -> DPModelStore {
+      let downloader = FakeDownloader()
+      downloader.contents = ["Manifest.json": Data("{}".utf8)]
+      let store = DPModelStore(
+        folder: root.appendingPathComponent(folder), files: [DPModelFile(path: "\(name)/Manifest.json", size: 2, sha256: nil)],
+        packageName: name, downloader: downloader,
+        compile: { package in
+          let out = FileManager.default.temporaryDirectory.appendingPathComponent("c-\(UUID().uuidString).mlmodelc")
+          try FileManager.default.copyItem(at: package, to: out)
+          return out
+        }, validate: { _ in true })
+      if ready { try await store.install { _ in } }
+      return store
+    }
+    for (ready, italian, name) in [(true, true, "normals-dark.png"), (false, false, "moge-missing-dark.png")] {
+      let state = DPState(
+        store: DPStore(defaults: UserDefaults(suiteName: "dp-render-\(UUID().uuidString)")!),
+        models: try await store("d\(ready)", "M.mlpackage", ready: ready), detector: FakeDetector(people: [standingPerson]),
+        makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) },
+        poseModels: try await store("p\(ready)", "P.mlpackage", ready: ready), makeFullPose: { _ in FakeFullDetector() },
+        mogeModels: try await store("g\(ready)", "G.mlpackage", ready: ready),
+        makeMoGe: { _ in MoGeEstimator(model: FakeGeometryModel()) }, italian: italian)
+      state.active = true
+      await state.refreshModelState()
+      state.setImage(data: Pictures.data(Pictures.image(width: 480, height: 640, red: 90)), name: "ritratto.png")
+      state.select(depth: true, pose: true, normal: true, depthSource: .depthAnything)
+      await state.create()
+      #expect(state.offersMoGe && state.showsNormalDownloadButton == !ready)
+      let rep = try render(state, dark: true, name: name)
+      #expect(distinctColors(rep) > 20)
+    }
+  }
 }

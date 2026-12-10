@@ -2,9 +2,9 @@ import CoreGraphics
 import DTHubPluginKit
 import Foundation
 
-/// The two models the plug-in can download: the depth model and the whole-body pose model.
+/// The models the plug-in can download: Depth Anything, the whole-body pose model and MoGe (normals, and depth if chosen).
 enum DPModelKind: Hashable, Sendable {
-  case depth, pose
+  case depth, pose, moge
 }
 
 /// The tab: the picture, the maps, the models, and what the buttons may do. The work runs off the main actor; a result
@@ -15,20 +15,19 @@ final class DPState: ObservableObject {
     case missing, downloading(Double), ready, damaged
   }
 
-  /// The two checkboxes of the tab.
-  @Published var wantsDepth: Bool {
-    didSet { if !loadingChoice { store.save(DPSelection(depth: wantsDepth, pose: wantsPose)) } }
-  }
-  @Published var wantsPose: Bool {
-    didSet { if !loadingChoice { store.save(DPSelection(depth: wantsDepth, pose: wantsPose)) } }
-  }
+  /// The three checkboxes of the tab and the model chosen for the depth map.
+  @Published var wantsDepth: Bool { didSet { saveChoice() } }
+  @Published var wantsPose: Bool { didSet { saveChoice() } }
+  @Published var wantsNormal: Bool { didSet { saveChoice() } }
+  @Published var depthSource: DPDepthSource { didSet { saveChoice() } }
   @Published private(set) var image: CGImage?
   @Published private(set) var imageName = ""
   @Published private(set) var depthImage: CGImage?
   @Published private(set) var poseImage: CGImage?
+  @Published private(set) var normalImage: CGImage?
   @Published private(set) var status = ""
   /// The state of each model; `modelState` (the depth model) and `poseModelState` read from it.
-  @Published private(set) var modelStates: [DPModelKind: ModelState] = [.depth: .missing, .pose: .missing]
+  @Published private(set) var modelStates: [DPModelKind: ModelState] = [.depth: .missing, .pose: .missing, .moge: .missing]
   @Published private(set) var isWorking = false
   /// Whether the plug-in is on for the job (header menu).
   @Published var active = false
@@ -38,6 +37,8 @@ final class DPState: ObservableObject {
   private var store: DPStore
   private let models: DPModelStore
   private let poseModels: DPModelStore?
+  private let mogeModels: DPModelStore?
+  private let makeMoGe: (@Sendable (URL) throws -> MoGeEstimator)?
   private let detector: any DPPoseDetecting
   private let makeDepth: @Sendable (URL) throws -> DepthEstimator
   private let makeFullPose: (@Sendable (URL) throws -> any DPFullPoseDetecting)?
@@ -47,11 +48,15 @@ final class DPState: ObservableObject {
   private var installTasks: [DPModelKind: Task<Void, any Error>] = [:]
 
   /// `poseModels` and `makeFullPose` bring the whole-body pose (face and hands); without them the pose is Vision's.
+  /// `mogeModels` and `makeMoGe` bring the normal map and the second depth model.
   init(
     store: DPStore, models: DPModelStore, detector: any DPPoseDetecting,
     makeDepth: @escaping @Sendable (URL) throws -> DepthEstimator, poseModels: DPModelStore? = nil,
-    makeFullPose: (@Sendable (URL) throws -> any DPFullPoseDetecting)? = nil, italian: Bool = L.systemIsItalian
+    makeFullPose: (@Sendable (URL) throws -> any DPFullPoseDetecting)? = nil, mogeModels: DPModelStore? = nil,
+    makeMoGe: (@Sendable (URL) throws -> MoGeEstimator)? = nil, italian: Bool = L.systemIsItalian
   ) {
+    self.mogeModels = mogeModels
+    self.makeMoGe = makeMoGe
     self.store = store
     self.models = models
     self.poseModels = poseModels
@@ -62,15 +67,24 @@ final class DPState: ObservableObject {
     let selection = store.load()
     self.wantsDepth = selection.depth
     self.wantsPose = selection.pose
+    self.wantsNormal = selection.normal
+    self.depthSource = selection.depthSource
   }
 
-  /// Sets both checkboxes at once (one save).
-  func select(depth: Bool, pose: Bool) {
+  /// Sets the checkboxes at once (one save). `normal` and `depthSource` left out stay as they are.
+  func select(depth: Bool, pose: Bool, normal: Bool? = nil, depthSource source: DPDepthSource? = nil) {
     loadingChoice = true
     wantsDepth = depth
     wantsPose = pose
+    if let normal { wantsNormal = normal }
+    if let source { depthSource = source }
     loadingChoice = false
-    store.save(DPSelection(depth: depth, pose: pose))
+    saveChoice()
+  }
+
+  private func saveChoice() {
+    guard !loadingChoice else { return }
+    store.save(DPSelection(depth: wantsDepth, pose: wantsPose, normal: wantsNormal, depthSource: depthSource))
   }
 
   /// A word of the tab in the language of the state.
@@ -87,22 +101,38 @@ final class DPState: ObservableObject {
   var modelState: ModelState { modelStates[.depth] ?? .missing }
   /// The state of the whole-body pose model.
   var poseModelState: ModelState { modelStates[.pose] ?? .missing }
-  var depthAvailable: Bool { modelState == .ready }
-  var showsDownloadButton: Bool { modelState == .missing || modelState == .damaged }
+  /// The state of the MoGe model.
+  var normalModelState: ModelState { modelStates[.moge] ?? .missing }
+  var normalAvailable: Bool { mogeModels != nil && normalModelState == .ready }
+  /// Whether the tab has a second depth model to offer.
+  var offersMoGe: Bool { mogeModels != nil }
+  /// The model chosen for the depth map is there (the other one never stands in for it).
+  var depthAvailable: Bool { depthSource == .moge ? normalAvailable : modelState == .ready }
+  var showsDownloadButton: Bool {
+    depthSource == .depthAnything && (modelState == .missing || modelState == .damaged)
+  }
+  /// MoGe is not there and something asks for it.
+  var showsNormalDownloadButton: Bool {
+    offersMoGe && (wantsNormal || depthSource == .moge) && (normalModelState == .missing || normalModelState == .damaged)
+  }
   /// The pose model can be downloaded (the plug-in has a place for it) and is not there.
   var showsPoseDownloadButton: Bool {
     poseModels != nil && (poseModelState == .missing || poseModelState == .damaged)
   }
   var canCreate: Bool {
-    image != nil && !isWorking && (wantsDepth || wantsPose) && !(wantsDepth && !wantsPose && !depthAvailable)
+    image != nil && !isWorking && ((wantsDepth && depthAvailable) || wantsPose || (wantsNormal && normalAvailable))
   }
   /// A copy on the Desktop needs a map, not the plug-in being on for the job.
-  var canSave: Bool { !isWorking && (chosenMaps.depth != nil || chosenMaps.pose != nil) }
-  var canSend: Bool { active && !isWorking && (chosenMaps.depth != nil || chosenMaps.pose != nil) }
+  var canSave: Bool { !isWorking && hasChosenMap }
+  var canSend: Bool { active && !isWorking && hasChosenMap }
 
   /// The maps the checkboxes ask for, among the ones made.
-  private var chosenMaps: (depth: CGImage?, pose: CGImage?) {
-    (wantsDepth ? depthImage : nil, wantsPose ? poseImage : nil)
+  private var chosenMaps: (depth: CGImage?, pose: CGImage?, normal: CGImage?) {
+    (wantsDepth ? depthImage : nil, wantsPose ? poseImage : nil, wantsNormal ? normalImage : nil)
+  }
+
+  private var hasChosenMap: Bool {
+    chosenMaps.depth != nil || chosenMaps.pose != nil || chosenMaps.normal != nil
   }
 
   // MARK: The picture
@@ -136,6 +166,7 @@ final class DPState: ObservableObject {
     imageName = name
     depthImage = nil
     poseImage = nil
+    normalImage = nil
     status = ""
   }
 
@@ -146,16 +177,22 @@ final class DPState: ObservableObject {
     let token = generation
     var wantDepth = wantsDepth
     let wantPose = wantsPose
-    guard wantDepth || wantPose else { return }
+    var wantNormal = wantsNormal
+    let source = depthSource
+    guard wantDepth || wantPose || wantNormal else { return }
     var notes: [String] = []
-    if wantDepth && !depthAvailable {
-      if !wantPose {
-        status = text(.depthMissing)
-        return
-      }
-      wantDepth = false
-      notes.append(text(.poseOnlyBecauseNoModel))
+    let dropsDepth = wantDepth && !depthAvailable
+    let dropsMoGe = (wantNormal && !normalAvailable) || (dropsDepth && source == .moge)
+    if dropsDepth { wantDepth = false }
+    if wantNormal && !normalAvailable { wantNormal = false }
+    guard wantDepth || wantPose || wantNormal else {
+      status = text(dropsDepth && source == .depthAnything ? .depthMissing : .normalMissing)
+      return
     }
+    if dropsDepth && source == .depthAnything {
+      notes.append(text(wantPose && !wantNormal && !dropsMoGe ? .poseOnlyBecauseNoModel : .depthSkipped))
+    }
+    if dropsMoGe { notes.append(text(.normalModelMissing)) }
     isWorking = true
     status = text(.creating)
 
@@ -166,13 +203,30 @@ final class DPState: ObservableObject {
     var pose: CGImage?
     var damaged = false
     var poseDamaged = false
-    if wantDepth {
+    var normal: CGImage?
+    var mogeDamaged = false
+    if wantDepth && source == .depthAnything {
       do {
         depth = try await Task.detached(priority: .userInitiated) {
           try makeDepth(models.compiledURL).depthMap(for: image)
         }.value
       } catch {
         damaged = true
+      }
+    }
+    // One run of MoGe gives whatever is asked of it.
+    let mogeDepth = wantDepth && source == .moge
+    if (wantNormal || mogeDepth), let store = mogeModels, let makeMoGe {
+      do {
+        let wantsNormals = wantNormal
+        let maps = try await Task.detached(priority: .userInitiated) {
+          let made = try makeMoGe(store.compiledURL).maps(for: image, normal: wantsNormals, depth: mogeDepth)
+          return DPMoGeMaps(normal: made.normal, depth: made.depth)
+        }.value
+        normal = maps.normal
+        if mogeDepth { depth = maps.depth }
+      } catch {
+        mogeDamaged = true
       }
     }
     if wantPose {
@@ -200,6 +254,11 @@ final class DPState: ObservableObject {
     isWorking = false
     depthImage = depth
     poseImage = pose
+    normalImage = normal
+    if mogeDamaged {
+      modelStates[.moge] = .damaged
+      notes.append(text(.normalModelDamaged))
+    }
     if damaged {
       modelStates[.depth] = .damaged
       notes.append(text(.modelDamaged))
@@ -217,8 +276,8 @@ final class DPState: ObservableObject {
   /// Returns whether the app took the maps (a conflict with the Moodboard still counts: they went in).
   @discardableResult
   func send(contribute: @MainActor ([String: Any]) async -> [String: Any]?) async -> Bool {
-    let (depth, pose) = chosenMaps
-    guard depth != nil || pose != nil else {
+    let (depth, pose, normal) = chosenMaps
+    guard hasChosenMap else {
       status = text(.noMapsToSend)
       return false
     }
@@ -228,6 +287,7 @@ final class DPState: ObservableObject {
     }
     var depthPath: String?
     var posePath: String?
+    var normalPath: String?
     do {
       try FileManager.default.createDirectory(atPath: tempFolder, withIntermediateDirectories: true)
       if let depth, let png = DPPoseRenderer.pngData(depth) {
@@ -238,20 +298,24 @@ final class DPState: ObservableObject {
         posePath = (tempFolder as NSString).appendingPathComponent(DPMessages.poseFile)
         try png.write(to: URL(fileURLWithPath: posePath!))
       }
+      if let normal, let png = DPPoseRenderer.pngData(normal) {
+        normalPath = (tempFolder as NSString).appendingPathComponent(DPMessages.normalFile)
+        try png.write(to: URL(fileURLWithPath: normalPath!))
+      }
     } catch {
       status = text(.writeFailed)
       return false
     }
-    let answer = await contribute(["moodboard": DPMessages.moodboard(depthPath: depthPath, posePath: posePath)])
+    let answer = await contribute(["moodboard": DPMessages.moodboard(depthPath: depthPath, posePath: posePath, normalPath: normalPath)])
     status = describe(answer)
     guard let answer, answer["type"] as? String != "error" else { return false }
     return (answer["problems"] as? [String] ?? []).isEmpty
   }
 
-  /// Saves the chosen maps on the Desktop as "Depth NNN.png" and "Pose NNN.png".
+  /// Saves the chosen maps on the Desktop as "Depth NNN.png", "Pose NNN.png" and "Normal NNN.png".
   func saveToDesktop(in folder: URL = DPDesktopSaver.desktopFolder) {
-    let (depth, pose) = chosenMaps
-    guard depth != nil || pose != nil else {
+    let (depth, pose, normal) = chosenMaps
+    guard hasChosenMap else {
       status = text(.noMapsToSend)
       return
     }
@@ -262,6 +326,9 @@ final class DPState: ObservableObject {
       }
       if let pose, let png = DPPoseRenderer.pngData(pose) {
         saved.append(try DPDesktopSaver.save(png, prefix: "Pose ", in: folder).lastPathComponent)
+      }
+      if let normal, let png = DPPoseRenderer.pngData(normal) {
+        saved.append(try DPDesktopSaver.save(png, prefix: "Normal ", in: folder).lastPathComponent)
       }
     } catch {
       status = text(.saveFailed)
@@ -282,9 +349,15 @@ final class DPState: ObservableObject {
 
   // MARK: The models
 
-  private func store(for kind: DPModelKind) -> DPModelStore? { kind == .depth ? models : poseModels }
+  private func store(for kind: DPModelKind) -> DPModelStore? {
+    switch kind {
+    case .depth: models
+    case .pose: poseModels
+    case .moge: mogeModels
+    }
+  }
 
-  private var kinds: [DPModelKind] { poseModels == nil ? [.depth] : [.depth, .pose] }
+  private var kinds: [DPModelKind] { [.depth, .pose, .moge].filter { store(for: $0) != nil } }
 
   private func isDownloading(_ kind: DPModelKind) -> Bool {
     if case .downloading = modelStates[kind] ?? .missing { return true }
@@ -370,6 +443,8 @@ final class DPState: ObservableObject {
     loadingChoice = true
     wantsDepth = selection.depth
     wantsPose = selection.pose
+    wantsNormal = selection.normal
+    depthSource = selection.depthSource
     loadingChoice = false
     generation += 1
     isWorking = false
@@ -377,12 +452,19 @@ final class DPState: ObservableObject {
     imageName = ""
     depthImage = nil
     poseImage = nil
+    normalImage = nil
     status = ""
   }
 
   func apply(context data: Data) {
     if let context = try? JSONDecoder().decode(DTHubContext.self, from: data) { tempFolder = context.tempFolder }
   }
+}
+
+/// What one run of MoGe made, carried back to the main actor.
+private struct DPMoGeMaps: @unchecked Sendable {
+  let normal: CGImage?
+  let depth: CGImage?
 }
 
 /// A reference to the state a progress callback of another thread may hold without keeping it alive.

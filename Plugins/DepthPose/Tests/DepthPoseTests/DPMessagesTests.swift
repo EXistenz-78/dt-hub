@@ -19,4 +19,9 @@ struct DPMessagesTests {
     #expect(DPMessages.depthFile == "com.exiztenz.dthub.depthpose-depth.png")
     #expect(DPMessages.poseFile == "com.exiztenz.dthub.depthpose-pose.png")
   }
+
+  @Test func theNormalMapAloneIsOneEntry() {
+    let entries = DPMessages.moodboard(depthPath: nil, posePath: nil, normalPath: "/n.png")
+    #expect(entries.count == 1 && entries.first?["name"] as? String == "Normal")
+  }
 }

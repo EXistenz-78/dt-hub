@@ -1,24 +1,37 @@
 import Foundation
 
-/// Which maps the user wants: the two checkboxes of the tab.
+/// The model that makes the depth map.
+enum DPDepthSource: String, Codable, Sendable, CaseIterable {
+  case depthAnything, moge
+}
+
+/// Which maps the user wants, and the depth model: the choices of the tab.
 struct DPSelection: Codable, Equatable, Sendable {
   var depth: Bool
   var pose: Bool
+  var normal: Bool
+  var depthSource: DPDepthSource
 
   static let both = DPSelection(depth: true, pose: true)
 
-  init(depth: Bool, pose: Bool) {
+  init(depth: Bool, pose: Bool, normal: Bool = false, depthSource: DPDepthSource = .depthAnything) {
     self.depth = depth
     self.pose = pose
+    self.normal = normal
+    self.depthSource = depthSource
   }
 
-  /// Reads the two checkboxes, or the three-way choice (`"mode": depth | pose | both`) of the first version.
+  /// Reads the checkboxes, or the three-way choice (`"mode": depth | pose | both`) of the first version. What an older
+  /// version did not write is off, with Depth Anything.
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: Keys.self)
+    let normal = try container.decodeIfPresent(Bool.self, forKey: .normal) ?? false
+    let source =
+      (try container.decodeIfPresent(String.self, forKey: .depthSource)).flatMap(DPDepthSource.init) ?? .depthAnything
     if let depth = try container.decodeIfPresent(Bool.self, forKey: .depth),
       let pose = try container.decodeIfPresent(Bool.self, forKey: .pose)
     {
-      self.init(depth: depth, pose: pose)
+      self.init(depth: depth, pose: pose, normal: normal, depthSource: source)
     } else {
       switch try container.decode(String.self, forKey: .mode) {
       case "depth": self.init(depth: true, pose: false)
@@ -32,9 +45,11 @@ struct DPSelection: Codable, Equatable, Sendable {
     var container = encoder.container(keyedBy: Keys.self)
     try container.encode(depth, forKey: .depth)
     try container.encode(pose, forKey: .pose)
+    try container.encode(normal, forKey: .normal)
+    try container.encode(depthSource.rawValue, forKey: .depthSource)
   }
 
-  private enum Keys: String, CodingKey { case depth, pose, mode }
+  private enum Keys: String, CodingKey { case depth, pose, normal, depthSource, mode }
 }
 
 /// What the plug-in remembers: the choice of maps. Before DT Hub had projects it lived in `UserDefaults`; once the app

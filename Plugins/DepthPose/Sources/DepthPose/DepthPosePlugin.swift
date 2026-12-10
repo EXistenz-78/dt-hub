@@ -17,7 +17,13 @@ final class DepthPosePlugin: DTHubPlugin {
       baseURL: DPModelManifest.dwposeLBaseURL),
     makeFullPose: { url in
       DWPoseDetector(network: try CoreMLPoseNetwork(compiledModel: url), boxFinder: VisionPersonBoxFinder(), sweeps: true)
-    })
+    },
+    mogeModels: DPModelStore(
+      files: DPModelManifest.moge3ViTLF16, packageName: DPModelManifest.moge3PackageName,
+      baseURL: DPModelManifest.moge3BaseURL,
+      // The default check loads on every unit, the Neural Engine included: this model must not go there.
+      validate: { CoreMLMoGeModel.opens($0) }),
+    makeMoGe: { url in MoGeEstimator(model: CoreMLMoGeModel(compiledModel: url)) })
   private var host: DTHubHost?
 
   func makeViewController() -> NSViewController {

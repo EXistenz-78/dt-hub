@@ -35,6 +35,8 @@ struct DPStateTests {
     let models: DPModelStore
     let temp: URL
     let spy: ContributionSpy
+    var geometry = FakeGeometryModel()
+    var mogeDownloader = FakeDownloader()
   }
 
   @MainActor final class ContributionSpy {
@@ -49,7 +51,9 @@ struct DPStateTests {
   }
 
   /// A state with fakes for Vision, the model and the network. `modelReady` installs the fake model first.
-  private func rig(modelReady: Bool, people: [DPPerson] = [standingPerson], opens: Bool = true) async throws -> Rig {
+  private func rig(
+    modelReady: Bool, people: [DPPerson] = [standingPerson], opens: Bool = true, normalReady: Bool = false
+  ) async throws -> Rig {
     let root = try folder()
     let downloader = FakeDownloader()
     downloader.contents = ["Manifest.json": Data("{}".utf8)]
@@ -68,14 +72,31 @@ struct DPStateTests {
     if modelReady { try await models.install { _ in } }
     opensNow.set(opens)  // a model that was fine when installed and does not open any more
     let detector = FakeDetector(people: people)
+    let geometry = FakeGeometryModel()
+    geometry.makePoints = { TiltedPlane.points(width: $0, height: $1) }
+    let mogeDownloader = FakeDownloader()
+    mogeDownloader.contents = ["Manifest.json": Data("{}".utf8)]
+    let moge = DPModelStore(
+      folder: root.appendingPathComponent("moge"),
+      files: [DPModelFile(path: "G.mlpackage/Manifest.json", size: 2, sha256: nil)], packageName: "G.mlpackage",
+      downloader: mogeDownloader,
+      compile: { package in
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("c-\(UUID().uuidString).mlmodelc")
+        try FileManager.default.copyItem(at: package, to: out)
+        return out
+      }, validate: { _ in true })
+    if normalReady { try await moge.install { _ in } }
     let defaults = UserDefaults(suiteName: "dp-state-\(UUID().uuidString)")!
     let state = DPState(
       store: DPStore(defaults: defaults), models: models, detector: detector,
-      makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) }, italian: false)
+      makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) }, mogeModels: moge,
+      makeMoGe: { _ in MoGeEstimator(model: geometry) }, italian: false)
     state.tempFolder = root.appendingPathComponent("temp").path
     state.active = true
     await state.refreshModelState()
-    return Rig(state: state, detector: detector, downloader: downloader, models: models, temp: root, spy: ContributionSpy())
+    return Rig(
+      state: state, detector: detector, downloader: downloader, models: models, temp: root, spy: ContributionSpy(),
+      geometry: geometry, mogeDownloader: mogeDownloader)
   }
 
   private func picture() -> Data { Pictures.data(Pictures.image(width: 80, height: 60)) }
@@ -399,5 +420,140 @@ struct DPStateTests {
     #expect(!r.state.canCreate)
     r.state.setImage(data: picture(), name: "a.png")
     #expect(r.state.canCreate)
+  }
+
+  // MARK: Normals and the depth model choice
+
+  private func ready(_ r: Rig, depth: Bool, pose: Bool, normal: Bool, source: DPDepthSource = .depthAnything) {
+    r.state.select(depth: depth, pose: pose, normal: normal, depthSource: source)
+    r.state.setImage(data: picture(), name: "a.png")
+  }
+
+  @Test func normalAloneMakesOnlyTheNormalMap() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    ready(r, depth: false, pose: false, normal: true)
+    #expect(r.state.canCreate)
+    await r.state.create()
+    #expect(r.state.normalImage?.width == 80 && r.state.normalImage?.height == 60)
+    #expect(r.state.depthImage == nil && r.state.poseImage == nil && r.detector.calls == 0)
+    #expect(r.state.canSave && r.state.canSend)
+    #expect(r.state.status == L.text(.created, italian: false))
+  }
+
+  @Test func normalAloneWithoutItsModelAsksToDownload() async throws {
+    let r = try await rig(modelReady: true)
+    ready(r, depth: false, pose: false, normal: true)
+    #expect(!r.state.canCreate && r.state.showsNormalDownloadButton)
+    await r.state.create()
+    #expect(r.state.normalImage == nil)
+    #expect(r.state.status == L.text(.normalMissing, italian: false))
+  }
+
+  @Test func normalMissingBesidePoseSaysSo() async throws {
+    let r = try await rig(modelReady: true)
+    ready(r, depth: false, pose: true, normal: true)
+    await r.state.create()
+    #expect(r.state.poseImage != nil && r.state.normalImage == nil)
+    #expect(r.state.status == L.text(.normalModelMissing, italian: false))
+  }
+
+  @Test func depthAnythingMissingBesideNormalsSkipsOnlyTheDepth() async throws {
+    let r = try await rig(modelReady: false, normalReady: true)
+    ready(r, depth: true, pose: false, normal: true)
+    await r.state.create()
+    #expect(r.state.depthImage == nil && r.state.normalImage != nil)
+    #expect(r.state.status == L.text(.depthSkipped, italian: false))
+  }
+
+  @Test func mogeDepthUsesTheMoGeModelOnly() async throws {
+    let r = try await rig(modelReady: false, normalReady: true)
+    ready(r, depth: true, pose: false, normal: false, source: .moge)
+    #expect(r.state.depthAvailable && r.state.canCreate && !r.state.showsDownloadButton)
+    await r.state.create()
+    #expect(r.state.depthImage?.width == 80 && r.state.normalImage == nil)
+    #expect(r.geometry.received.count == 1)
+  }
+
+  @Test func mogeChosenButMissingDoesNotFallBack() async throws {
+    let r = try await rig(modelReady: true)
+    ready(r, depth: true, pose: true, normal: false, source: .moge)
+    #expect(!r.state.depthAvailable && r.state.showsNormalDownloadButton)
+    await r.state.create()
+    #expect(r.state.depthImage == nil && r.state.poseImage != nil)
+    #expect(r.state.status == L.text(.normalModelMissing, italian: false))
+  }
+
+  @Test func depthAndNormalsFromMoGeRunItOnce() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    ready(r, depth: true, pose: false, normal: true, source: .moge)
+    await r.state.create()
+    #expect(r.state.depthImage != nil && r.state.normalImage != nil)
+    #expect(r.geometry.received.count == 1)
+  }
+
+  @Test func aMoGeThatFailsIsDamaged() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    r.geometry.failure = Boom()
+    ready(r, depth: false, pose: true, normal: true)
+    await r.state.create()
+    #expect(r.state.normalImage == nil && r.state.poseImage != nil)
+    #expect(r.state.normalModelState == .damaged && r.state.showsNormalDownloadButton)
+    #expect(r.state.status == L.text(.normalModelDamaged, italian: false))
+  }
+
+  @Test func aNewPictureThrowsAwayTheLateNormalMap() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    let gate = DispatchSemaphore(value: 0)
+    r.geometry.gate = gate
+    ready(r, depth: false, pose: false, normal: true)
+    let work = Task { await r.state.create() }
+    while r.geometry.received.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    r.state.setImage(data: picture(), name: "b.png")
+    gate.signal()
+    await work.value
+    #expect(r.state.normalImage == nil && !r.state.isWorking)
+  }
+
+  @Test func theMoGeDownloadShowsOnlyWhenSomethingWantsIt() async throws {
+    let r = try await rig(modelReady: true)
+    #expect(!r.state.showsNormalDownloadButton)
+    r.state.wantsNormal = true
+    #expect(r.state.showsNormalDownloadButton)
+    await r.state.downloadModel(.moge)
+    #expect(r.state.normalModelState == .ready && r.state.normalAvailable && !r.state.showsNormalDownloadButton)
+  }
+
+  @Test func sendingPutsDepthPoseNormalInThatOrder() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    ready(r, depth: true, pose: true, normal: true)
+    await r.state.create()
+    await r.state.send { [spy = r.spy] in spy.contributions.append($0); return spy.answer }
+    let sent = try #require(r.spy.contributions.first?["moodboard"] as? [[String: Any]])
+    #expect(sent.map { $0["name"] as? String } == ["Depth", "Pose", "Normal"])
+    let path = try #require(sent.last?["path"] as? String)
+    #expect(path == r.state.tempFolder! + "/" + DPMessages.normalFile)
+    #expect(FileManager.default.fileExists(atPath: path))
+  }
+
+  @Test func savingWritesNormal001() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    let desk = try desktop()
+    defer { try? FileManager.default.removeItem(at: desk) }
+    ready(r, depth: false, pose: false, normal: true)
+    await r.state.create()
+    r.state.saveToDesktop(in: desk)
+    #expect(names(desk) == ["Normal 001.png"])
+  }
+
+  @Test func theProjectKeepsTheNormalAndTheDepthSource() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    let project = r.temp.appendingPathComponent("p")
+    r.state.switchProject(folder: project, adoptLegacy: false)
+    r.state.wantsNormal = true
+    r.state.depthSource = .moge
+    r.state.switchProject(folder: r.temp.appendingPathComponent("other"), adoptLegacy: false)
+    #expect(!r.state.wantsNormal && r.state.depthSource == .depthAnything)
+    r.state.switchProject(folder: project, adoptLegacy: false)
+    #expect(r.state.wantsNormal && r.state.depthSource == .moge)
   }
 }

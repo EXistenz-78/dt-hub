@@ -44,11 +44,24 @@ struct DPView: View {
       dropZone
       DSGroupHeader(title: state.text(.mode))
       HStack(spacing: DS.groupGap) {
-        Toggle(state.text(.depth), isOn: $state.wantsDepth)
-          .toggleStyle(DSCheckboxToggleStyle())
-          .disabled(!state.depthAvailable)
-          .opacity(state.depthAvailable ? 1 : 0.5)
+        Toggle(state.text(.depth), isOn: $state.wantsDepth).toggleStyle(DSCheckboxToggleStyle())
         Toggle(state.text(.pose), isOn: $state.wantsPose).toggleStyle(DSCheckboxToggleStyle())
+        if state.offersMoGe {
+          Toggle(state.text(.normal), isOn: $state.wantsNormal).toggleStyle(DSCheckboxToggleStyle())
+        }
+      }
+      if state.offersMoGe {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(state.text(.depthModelLabel)).font(.caption).foregroundStyle(.secondary)
+          Picker(state.text(.depthModelLabel), selection: $state.depthSource) {
+            Text(verbatim: "Depth Anything").tag(DPDepthSource.depthAnything)
+            Text(verbatim: "MoGe-3").tag(DPDepthSource.moge)
+          }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+        }
+        .disabled(!state.wantsDepth)
+        .opacity(state.wantsDepth ? 1 : 0.5)
       }
       modelSection
       Button(action: actions.create) {
@@ -89,7 +102,8 @@ struct DPView: View {
         }
       }
     }
-    .frame(height: 230)
+    // The picture gives up height before the choices below it do (three download buttons can be there at once).
+    .frame(minHeight: 90, maxHeight: 230)
     // A click chooses a file: what the «Open…» button did.
     .contentShape(Rectangle())
     .onTapGesture { chooseFile() }
@@ -105,12 +119,17 @@ struct DPView: View {
     VStack(alignment: .leading, spacing: DS.controlGap) {
       modelRow(.depth)
       modelRow(.pose)
+      modelRow(.moge)
     }
   }
 
   @ViewBuilder private func modelRow(_ kind: DPModelKind) -> some View {
-    let modelState = kind == .depth ? state.modelState : state.poseModelState
-    let shows = kind == .depth ? state.showsDownloadButton : state.showsPoseDownloadButton
+    let (modelState, shows, first, again): (DPState.ModelState, Bool, L.Key, L.Key) =
+      switch kind {
+      case .depth: (state.modelState, state.showsDownloadButton, .downloadModel, .redownload)
+      case .pose: (state.poseModelState, state.showsPoseDownloadButton, .downloadPoseModel, .redownloadPoseModel)
+      case .moge: (state.normalModelState, state.showsNormalDownloadButton, .downloadNormalModel, .redownloadNormalModel)
+      }
     if case .downloading(let value) = modelState {
       VStack(alignment: .leading, spacing: 6) {
         ProgressView(value: value).tint(DS.accent)
@@ -121,10 +140,7 @@ struct DPView: View {
         }
       }
     } else if shows {
-      let damaged = modelState == .damaged
-      let label: L.Key =
-        kind == .depth
-        ? (damaged ? .redownload : .downloadModel) : (damaged ? .redownloadPoseModel : .downloadPoseModel)
+      let label = modelState == .damaged ? again : first
       Button {
         actions.download(kind)
       } label: {
@@ -143,13 +159,14 @@ struct DPView: View {
     VStack(spacing: 0) {
       DSPanelHeader(icon: "square.stack.3d.up", title: state.text(.mode))
       VStack(alignment: .leading, spacing: DS.rowGap) {
-        if state.depthImage == nil && state.poseImage == nil {
+        if state.depthImage == nil && state.poseImage == nil && state.normalImage == nil {
           Text(state.text(.mapsPlaceholder)).font(.callout).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           VStack(spacing: DS.rowGap) {
             if let depth = state.depthImage { thumbnail(depth, title: state.text(.depth)) }
             if let pose = state.poseImage { thumbnail(pose, title: state.text(.pose)) }
+            if let normal = state.normalImage { thumbnail(normal, title: state.text(.normal)) }
           }
           .frame(maxHeight: .infinity)
         }

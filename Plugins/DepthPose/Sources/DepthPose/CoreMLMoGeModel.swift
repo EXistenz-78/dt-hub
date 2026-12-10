@@ -34,6 +34,13 @@ struct CoreMLMoGeModel: DPGeometryModel {
     self.compiledModel = compiledModel
   }
 
+  /// Whether the compiled model opens, the way it will be run.
+  static func opens(_ compiledModel: URL) -> Bool {
+    let configuration = MLModelConfiguration()
+    configuration.computeUnits = .cpuAndGPU
+    return (try? MLModel(contentsOf: compiledModel, configuration: configuration)) != nil
+  }
+
   /// Wider than 1.15:1 is landscape, taller than 1:1.15 is portrait, the rest square.
   static func shape(width: Int, height: Int) -> (name: String, width: Int, height: Int) {
     let ratio = Double(width) / Double(max(1, height))

@@ -74,4 +74,20 @@ struct DPStoreTests {
     store.adoptLegacy()  // a file exists now: nothing is taken again
     #expect(store.load() == DPSelection(depth: false, pose: true))
   }
+
+  @Test func aStateWithoutNormalReadsAsOffWithDepthAnything() throws {
+    let folder = try makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try Data(#"{"depth":false,"pose":true}"#.utf8).write(to: folder.appendingPathComponent("state.json"))
+    let loaded = folderStore(folder).load()
+    #expect(loaded == DPSelection(depth: false, pose: true, normal: false, depthSource: .depthAnything))
+  }
+
+  @Test func theNormalChoiceAndTheDepthSourceAreKept() throws {
+    let folder = try makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let choice = DPSelection(depth: true, pose: false, normal: true, depthSource: .moge)
+    folderStore(folder).save(choice)
+    #expect(folderStore(folder).load() == choice)
+  }
 }
