@@ -328,4 +328,15 @@ struct DPModelStoreTests {
     try await defaults.install { _ in }
     #expect(other.urls.first?.absoluteString.hasPrefix(DPModelManifest.baseURL.absoluteString) == true)
   }
+
+  @Test func theNormalModelManifestNamesThreeFilesOfOnePackage() {
+    let files = DPModelManifest.moge3ViTLF16
+    #expect(files.count == 3)
+    #expect(DPModelManifest.moge3PackageName == "MoGe3ViTLF16.mlpackage")
+    #expect(files.allSatisfy { $0.path.hasPrefix("MoGe3ViTLF16.mlpackage/") })
+    #expect(files.allSatisfy { $0.asset?.hasPrefix("MoGe3ViTLF16-") == true })
+    #expect(files.allSatisfy { $0.sha256?.count == 64 })
+    #expect(files.last!.size > 600_000_000)
+    #expect(DPModelManifest.moge3BaseURL.absoluteString.hasSuffix("/moge-3-vitl-coreml/"))
+  }
 }

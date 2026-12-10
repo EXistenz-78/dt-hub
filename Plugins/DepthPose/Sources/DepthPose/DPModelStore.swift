@@ -59,6 +59,26 @@ extension DPModelManifest {
   ]
 }
 
+/// MoGe-3 ViT-L, converted to Core ML for this plug-in (see `Scripts/convert_moge_model.py`): fp16, functions for
+/// landscape (896×672), portrait (672×896) and square (784×784) pictures; outputs normals, point map, validity mask and
+/// metric scale. MoGe is MIT (Microsoft); the DINOv2 code inside it is Apache-2.0.
+extension DPModelManifest {
+  static let moge3BaseURL = URL(
+    string: "https://github.com/EXistenz-78/dt-hub/releases/download/moge-3-vitl-coreml/")!
+  static let moge3PackageName = "MoGe3ViTLF16.mlpackage"
+  static let moge3ViTLF16: [DPModelFile] = [
+    DPModelFile(
+      path: "\(moge3PackageName)/Manifest.json", asset: "MoGe3ViTLF16-Manifest.json", size: 617,
+      sha256: "bbdf45f79ce3b452070261b813307b9d21074fd8cbb66fb7cbb88f8fb34be371"),
+    DPModelFile(
+      path: "\(moge3PackageName)/Data/com.apple.CoreML/model.mlmodel", asset: "MoGe3ViTLF16-model.mlmodel",
+      size: 1_184_176, sha256: "9c5d0aa9dfa0f10eef64da0bff57ee4f097c122f20c8673f9fce082698f84982"),
+    DPModelFile(
+      path: "\(moge3PackageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "MoGe3ViTLF16-weight.bin",
+      size: 690_698_816, sha256: "746071ea96244a01ec801bb5a2adf926d32bd913ee440ca3d4ec10201593737f"),
+  ]
+}
+
 /// A flag one install at a time can take.
 final class DPBusyFlag: @unchecked Sendable {
   private let lock = NSLock()
