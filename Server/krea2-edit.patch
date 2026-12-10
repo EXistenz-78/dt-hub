@@ -8052,10 +8052,10 @@ index 43fe271..8db2db9 100644
    }
    var index = height * width
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift b/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
-index 1026f4d..5bf2487 100644
+index 1026f4d..0f702fc 100644
 --- a/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
 +++ b/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
-@@ -15,6 +15,33 @@ func Ideogram4HasUnconditionalDiT(graph: DynamicGraph, filePath: String) -> Bool
+@@ -15,6 +15,45 @@ func Ideogram4HasUnconditionalDiT(graph: DynamicGraph, filePath: String) -> Bool
    return hasUnconditionalDiT
  }
  
@@ -8069,6 +8069,18 @@ index 1026f4d..5bf2487 100644
 +    hasReferenceProjector = store.read(like: "__ref_proj__[t-ref_latent_proj-0-0]") != nil
 +  }
 +  return hasReferenceProjector
++}
++
++/// Loads the reference projector, once compiled, from an Ideogram 4.6 file. A key that is not there leaves the
++/// weights as they were, without a word.
++public func Ideogram4ReadReferenceProjector(
++  _ projector: Model, graph: DynamicGraph, filePath: String, codec: DynamicGraph.Store.Codec
++) {
++  graph.openStore(
++    filePath, flags: .readOnly, externalStore: TensorData.externalStore(filePath: filePath)
++  ) { store in
++    store.read("ref_proj", model: projector, codec: codec)
++  }
 +}
 +
 +/// A reference token is 4x4 latents of 32 channels (512 values). Stored under "ref_proj"; the
@@ -8089,7 +8101,7 @@ index 1026f4d..5bf2487 100644
  public func Ideogram4TimeEmbedding<FloatType: TensorNumeric & BinaryFloatingPoint>(
    timestep: Float, dim: Int = 4_608, of dataType: FloatType.Type = FloatType.self
  ) -> Tensor<FloatType> {
-@@ -30,15 +57,17 @@ public func Ideogram4TimeEmbedding<FloatType: TensorNumeric & BinaryFloatingPoin
+@@ -30,15 +69,17 @@ public func Ideogram4TimeEmbedding<FloatType: TensorNumeric & BinaryFloatingPoin
  }
  
  public func Ideogram4RotaryPositionEmbedding<FloatType: TensorNumeric & BinaryFloatingPoint>(
@@ -8109,7 +8121,7 @@ index 1026f4d..5bf2487 100644
    for y in 0..<gridHeight {
      for x in 0..<gridWidth {
        let i = y * gridWidth + x
-@@ -65,6 +94,31 @@ public func Ideogram4RotaryPositionEmbedding<FloatType: TensorNumeric & BinaryFl
+@@ -65,6 +106,31 @@ public func Ideogram4RotaryPositionEmbedding<FloatType: TensorNumeric & BinaryFl
        rotary[0, offset, 0, k * 2 + 1] = FloatType(sin(angle))
      }
    }
@@ -11712,7 +11724,7 @@ index 9d167ee..2ed80b1 100644
                  fatalError()
                }
 diff --git a/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift b/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift
-index b364789..1d754df 100644
+index b364789..59e5df0 100644
 --- a/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift
 +++ b/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift
 @@ -20,6 +20,8 @@ public struct UNetFixedEncoder<FloatType: TensorNumeric & BinaryFloatingPoint> {
@@ -11760,7 +11772,7 @@ index b364789..1d754df 100644
        fatalError()
      }
    }
-@@ -718,12 +720,64 @@ extension UNetFixedEncoder {
+@@ -718,12 +720,60 @@ extension UNetFixedEncoder {
          useUnconditionalDiT
          ? tokenLengthCond
          : (isCfgEnabled ? max(tokenLengthUncond, tokenLengthCond) : tokenLengthCond)
@@ -11786,13 +11798,9 @@ index b364789..1d754df 100644
 +        let (_, referenceProjector) = Ideogram4ReferenceProjector()
 +        referenceProjector.maxConcurrency = .limit(4)
 +        referenceProjector.compile(inputs: tokens)
-+        graph.openStore(
-+          filePath, flags: .readOnly, externalStore: TensorData.externalStore(filePath: filePath)
-+        ) { store in
-+          store.read(
-+            "__ref_proj__", model: referenceProjector,
-+            codec: [.jit, .q6p, .q8p, .i8x, .ezm7, externalData])
-+        }
++        Ideogram4ReadReferenceProjector(
++          referenceProjector, graph: graph, filePath: filePath,
++          codec: [.jit, .q6p, .q8p, .i8x, .ezm7, externalData])
 +        let references = referenceProjector(inputs: tokens)[0].as(of: FloatType.self)
 +        let text = DynamicGraph.Tensor<FloatType>(context)
 +        // With guidance both halves get the references.
@@ -11827,7 +11835,7 @@ index b364789..1d754df 100644
        guard useUnconditionalDiT else { return (conditionalConditions, nil) }
  
        let (_, unconditionalFixed) = Ideogram4Fixed(
-@@ -869,12 +923,32 @@ extension UNetFixedEncoder {
+@@ -869,12 +919,32 @@ extension UNetFixedEncoder {
          weightsCache.attach("\(filePath):[fixed]", from: unetFixed.parameters)
        }
        let maxTextLength = isCfgEnabled ? max(tokenLengthUncond, tokenLengthCond) : tokenLengthCond
@@ -11862,7 +11870,7 @@ index b364789..1d754df 100644
      case .sdxlBase, .ssd1b:
        let batchSize = textEncoding[0].shape[0]
        let maxTokenLength = textEncoding[0].shape[1]
-@@ -1021,7 +1095,7 @@ extension UNetFixedEncoder {
+@@ -1021,7 +1091,7 @@ extension UNetFixedEncoder {
        kvs.append(
          contentsOf: unetFixed(inputs: zeroProj, numFramesEmb).map { $0.as(of: FloatType.self) })
        return (kvs, unetFixedWeightMapper)
@@ -11871,7 +11879,7 @@ index b364789..1d754df 100644
        return (textEncoding, nil)
      case .hiDreamO1:
        precondition(textEncoding.count == 36 * 2)
-@@ -1322,12 +1396,12 @@ extension UNetFixedEncoder {
+@@ -1322,12 +1392,12 @@ extension UNetFixedEncoder {
            dualAttentionLayers: [])
        case .v1, .v2, .auraflow, .flux1, .kandinsky21, .pixart, .sdxlBase, .sdxlRefiner, .ssd1b,
          .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -11887,7 +11895,7 @@ index b364789..1d754df 100644
          fatalError()
        }
        var timeEmbeds = graph.variable(
-@@ -2866,12 +2940,12 @@ extension UNetFixedEncoder {
+@@ -2866,12 +2936,12 @@ extension UNetFixedEncoder {
          let rotaryEmbeddingUncond = Tensor<FloatType>(
            from: ZImageRotaryPositionEmbedding(
              height: h, width: w, tokenLength: roundUpTokenLengthUncond,
@@ -11902,7 +11910,7 @@ index b364789..1d754df 100644
          ).toGPU(0)
          rotaryEmbeddings = [
            graph.variable(rotaryEmbeddingUncond), graph.variable(rotaryEmbeddingCond),
-@@ -2880,7 +2954,7 @@ extension UNetFixedEncoder {
+@@ -2880,7 +2950,7 @@ extension UNetFixedEncoder {
          let rotaryEmbedding = Tensor<FloatType>(
            from: ZImageRotaryPositionEmbedding(
              height: h, width: w, tokenLength: roundUpTokenLengthCond,
@@ -11911,7 +11919,7 @@ index b364789..1d754df 100644
          ).toGPU(0)
          let rot = graph.variable(rotaryEmbedding)
          rotaryEmbeddings = [rot, rot]
-@@ -3012,6 +3086,170 @@ extension UNetFixedEncoder {
+@@ -3012,6 +3082,170 @@ extension UNetFixedEncoder {
          ]
        }
        return (rotaryEmbeddings + conditions, nil)
@@ -12082,7 +12090,7 @@ index b364789..1d754df 100644
      case .mossImage:
        precondition(timesteps.count > 0)
        let c0 = textEncoding[0]
-@@ -3382,7 +3620,7 @@ extension UNetFixedEncoder {
+@@ -3382,7 +3616,7 @@ extension UNetFixedEncoder {
          from: Flux3RotaryPositionEmbedding(
            height: h, width: w, tokenLength: textLength,
            referenceSizes: referenceSizes.map { (height: $0.height / 2, width: $0.width / 2) },
@@ -12091,7 +12099,7 @@ index b364789..1d754df 100644
        ).toGPU(0)
        return ([graph.variable(rotaryEmbedding)] + conditions, nil)
      case .flux2, .flux2_9b, .flux2_4b:
-@@ -3597,7 +3835,7 @@ extension UNetFixedEncoder {
+@@ -3597,7 +3831,7 @@ extension UNetFixedEncoder {
        let rotaryEmbedding = Tensor<FloatType>(
          from: Flux2RotaryPositionEmbedding(
            height: h, width: w, tokenLength: textLength, referenceSizes: referenceSizes,
