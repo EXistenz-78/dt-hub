@@ -133,6 +133,63 @@ struct LiveTests {
     #expect(people.count >= 0)  // the answer can be empty: the point is that it comes without an error
   }
 
+  // MARK: MoGe (normals and the second depth)
+
+  /// MoGe in its live folder: from the package in `DP_LIVE_MOGE_DIR`, else downloaded (the release must exist).
+  private func readyMoGe() async throws -> MoGeEstimator {
+    let store = DPModelStore(
+      folder: FileManager.default.temporaryDirectory.appendingPathComponent("dthub-depthpose-live-moge", isDirectory: true),
+      files: DPModelManifest.moge3ViTLF16, packageName: DPModelManifest.moge3PackageName,
+      baseURL: DPModelManifest.moge3BaseURL, validate: { CoreMLMoGeModel.opens($0) })
+    store.cleanUpLeftovers()
+    if !store.isPresent() {
+      let started = Date()
+      if let dir = environment("DP_LIVE_MOGE_DIR") {
+        try await store.installLocalPackage(from: URL(fileURLWithPath: dir))
+      } else {
+        try await store.install { _ in }
+      }
+      print("LIVE MoGe install+compile: \(Date().timeIntervalSince(started)) s")
+    }
+    return MoGeEstimator(model: CoreMLMoGeModel(compiledModel: store.compiledURL))
+  }
+
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["DP_LIVE_MOGE_DIR"] != nil), arguments: [
+    (640, 480, "landscape"), (480, 640, "portrait"), (512, 512, "square"),
+  ])
+  func theRealMoGeSeesAFloorFacingUp(shape: (Int, Int, String)) async throws {
+    let estimator = try await readyMoGe()
+    let scene = floorScene(width: shape.0, height: shape.1)
+    let started = Date()
+    let maps = try estimator.maps(for: scene, normal: true, depth: true)
+    print("LIVE MoGe \(shape.2): \(Int(Date().timeIntervalSince(started) * 1000)) ms with the load")
+    let normal = try #require(maps.normal), depth = try #require(maps.depth)
+    save(normal, as: "live-moge-normal-\(shape.2).png")
+    save(depth, as: "live-moge-depth-\(shape.2).png")
+    #expect(normal.width == shape.0 && normal.height == shape.1 && depth.width == shape.0 && depth.height == shape.1)
+    let floor = Pictures.pixel(normal, shape.0 / 2, shape.1 - 20)
+    print("LIVE floor normal \(floor)")
+    #expect(floor[1] > 180 && (100...156).contains(floor[0]))
+    let near = meanGrey(depth, rows: (shape.1 - 40)..<shape.1)
+    let far = meanGrey(depth, rows: (shape.1 / 3 + 5)..<(shape.1 / 3 + 45))
+    print("LIVE MoGe mean grey near \(near) far \(far)")
+    #expect(near > far)
+  }
+
+  /// Writes the maps of a photo, to look at them.
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["DP_LIVE_MOGE_PHOTO"] != nil))
+  func theRealMoGeOnAPhoto() async throws {
+    let paths = environment("DP_LIVE_MOGE_PHOTO")!.split(separator: "\n").map(String.init)
+    let estimator = try await readyMoGe()
+    for (index, path) in paths.enumerated() {
+      let image = try #require(DPImage.load(file: URL(fileURLWithPath: path)))
+      let maps = try estimator.maps(for: image, normal: true, depth: true)
+      save(image, as: "live-moge-photo\(index).png")
+      save(try #require(maps.normal), as: "live-moge-photo\(index)-normal.png")
+      save(try #require(maps.depth), as: "live-moge-photo\(index)-depth.png")
+    }
+  }
+
   // MARK: The whole-body pose model
 
   private var poseFolder: URL {

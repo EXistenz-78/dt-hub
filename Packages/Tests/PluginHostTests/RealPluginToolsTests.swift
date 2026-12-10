@@ -438,4 +438,33 @@ struct RealPluginToolsTests {
     #expect(checked["isError"] == nil, Comment(rawValue: "\(checked)"))
     #expect((checked["text"] as? String)?.contains("leftRight") == true)
   }
+
+  nonisolated static let depthPosePath = ProcessInfo.processInfo.environment["DTHUB_DP_BUNDLE"]
+
+  /// `DTHUB_DP_BUNDLE=/path/DepthPose.dthubplugin swift test --filter RealPluginToolsTests`. Nothing of the user's is
+  /// touched: the tools asked here neither open a picture nor change the tab.
+  @Test(.enabled(if: RealPluginToolsTests.depthPosePath != nil))
+  func theRealDepthPoseBundleOffersNormals() async throws {
+    let bundle = URL(fileURLWithPath: try #require(Self.depthPosePath))
+    let host = RecordingHost()
+    let plugin = try BundlePluginLoader().load(bundle, info: try PluginBundleReader.read(bundle), host: host)
+    #expect(plugin.manifest.id == "com.exiztenz.dthub.depthpose")
+    let tools = try #require(plugin.manifest.tools)
+    #expect(tools.map(\.name) == ["get_status", "make_maps", "send_to_moodboard"])
+    let parameters = try #require(tools.first { $0.name == "make_maps" }).parameters.map(\.name)
+    #expect(parameters == ["image", "depth", "pose", "normal", "depth_model", "send_to_moodboard"])
+
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dp-real-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let context = try JSONSerialization.data(withJSONObject: [
+      "type": "context", "model": "flux.ckpt", "family": "flux2_9b", "tempFolder": folder.path,
+    ])
+    _ = await plugin.send(context)
+    _ = await plugin.send(PluginMessageType.bare("activate"))
+    let status = try await call(plugin, "get_status")
+    #expect((status["text"] as? String)?.contains("\"normalModel\"") == true, Comment(rawValue: "\(status)"))
+    let refused = try await call(plugin, "make_maps", ["depth_model": "midas"])
+    #expect(refused["isError"] as? Bool == true)
+  }
 }
