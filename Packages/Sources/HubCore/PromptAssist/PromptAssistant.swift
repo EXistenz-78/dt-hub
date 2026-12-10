@@ -28,6 +28,8 @@ public final class PromptAssistant {
   public enum Note: Equatable, Sendable {
     /// Enhance went with the text only: no LLM for it reads images.
     case imagesNotSent
+    /// Ideogram's magic prompt wrote from the text alone: the pictures of the Control tab were not sent.
+    case magicPromptTextOnly
   }
 
   /// Picks the LLM for a task on a family (nil = unknown); `LanguageModelNeeds` says whether the Control tab has
@@ -36,7 +38,12 @@ public final class PromptAssistant {
   public typealias Respond = @MainActor (String, [URL], LanguageModelOptions, LanguageModelDescriptor) async throws(
     LanguageModelError
   ) -> String
+  /// The two questions with a LoRA attached (`LanguageModelManager`); nil when the first answer was of no use.
+  public typealias RespondWithAdapter = @MainActor (
+    URL, AdapterRequest, @escaping @Sendable (String) -> AdapterRequest?, LanguageModelDescriptor
+  ) async throws(LanguageModelError) -> String?
 
+  @ObservationIgnored private let respondWithAdapter: RespondWithAdapter?
   @ObservationIgnored private let resolve: Resolve
   @ObservationIgnored private let respond: Respond
   @ObservationIgnored private let library: PromptLibrary
@@ -54,8 +61,9 @@ public final class PromptAssistant {
 
   public init(
     resolve: @escaping Resolve, respond: @escaping Respond, library: PromptLibrary = .builtIn,
-    imageRatio: @escaping (URL) -> String? = PromptBrief.aspectRatio
+    imageRatio: @escaping (URL) -> String? = PromptBrief.aspectRatio, respondWithAdapter: RespondWithAdapter? = nil
   ) {
+    self.respondWithAdapter = respondWithAdapter
     self.resolve = resolve
     self.respond = respond
     self.library = library
@@ -63,14 +71,19 @@ public final class PromptAssistant {
   }
 
   /// With `images` (the start image and the Moodboard pictures that are on) they go to the LLM, numbered; when no LLM
-  /// for Enhance reads images the text goes alone and `note` says so.
-  public func enhance(_ current: PromptPair, family: String?, images: EnhanceImages = EnhanceImages()) async -> PromptPair? {
+  /// for Enhance reads images the text goes alone and `note` says so. An Ideogram 4 model with an LLM that carries Ideogram's
+  /// LoRA gets the JSON caption instead, written for the shape of `canvas` (the size to generate).
+  public func enhance(
+    _ current: PromptPair, family: String?, images: EnhanceImages = EnhanceImages(), canvas: (width: Int, height: Int)? = nil
+  ) async -> PromptPair? {
     guard working == nil else { return nil }
     guard !current.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       failure = .emptyPrompt
       return nil
     }
-    return await run(.enhance, current: current, family: family, withImages: !images.isEmpty) { choice, withImages in
+    let ratio = canvas.flatMap { PromptBrief.reducedRatio(width: $0.width, height: $0.height) } ?? "1:1"
+    return await run(.enhance, current: current, family: family, withImages: !images.isEmpty, ratio: ratio) {
+      choice, withImages in
       let attached = withImages ? images : EnhanceImages()
       if let expander = choice.profile.expander {
         return PromptBrief.enhance(current, expander: expander, images: attached, ratio: imageRatio)
@@ -123,7 +136,8 @@ public final class PromptAssistant {
   }
 
   private func run(
-    _ kind: Kind, current: PromptPair, family: String?, withImages: Bool, request: (Choice, Bool) -> PromptRequest
+    _ kind: Kind, current: PromptPair, family: String?, withImages: Bool, ratio: String = "1:1",
+    request: (Choice, Bool) -> PromptRequest
   ) async -> PromptPair? {
     working = kind
     failure = nil
@@ -148,6 +162,10 @@ public final class PromptAssistant {
       return nil
     }
     if droppedImages { note = .imagesNotSent }
+    if kind == .enhance, family == IdeogramMagicPrompt.family, let magic = choice.profile.magicPrompt, let respondWithAdapter {
+      note = controlHasImages ? .magicPromptTextOnly : nil
+      return await caption(current, magic: magic, ratio: ratio, model: choice.model, respond: respondWithAdapter)
+    }
     let request = request(choice, withImages)
     var raw: String
     do {
@@ -169,8 +187,39 @@ public final class PromptAssistant {
       return nil
     }
     let usesNegative = library.family(family)?.negative == true
-    let result = PromptPair(
-      prompt: parsed.prompt, negative: usesNegative && !parsed.negative.isEmpty ? parsed.negative : current.negative)
+    return written(
+      PromptPair(prompt: parsed.prompt, negative: usesNegative && !parsed.negative.isEmpty ? parsed.negative : current.negative),
+      over: current)
+  }
+
+  /// Ideogram's magic prompt: a brief from the text, then the caption from the brief.
+  private func caption(
+    _ current: PromptPair, magic: LanguageModelProfile.MagicPrompt, ratio: String, model: LanguageModelDescriptor,
+    respond: RespondWithAdapter
+  ) async -> PromptPair? {
+    @Sendable func request(_ system: String, _ text: String) -> AdapterRequest {
+      AdapterRequest(
+        prompt: IdeogramMagicPrompt.userTurn(ratio: ratio, prompt: text),
+        options: LanguageModelOptions(
+          system: system, temperature: magic.temperature, topP: magic.topP, topK: magic.topK, maxTokens: magic.maxTokens))
+    }
+    let answer: String?
+    do {
+      answer = try await respond(
+        magic.adapter, request(magic.briefSystem, current.prompt),
+        { IdeogramMagicPrompt.brief(from: $0).map { request(magic.captionSystem, $0) } }, model)
+    } catch {
+      failure = .model(error)
+      return nil
+    }
+    guard let caption = answer.flatMap(IdeogramMagicPrompt.caption) else {
+      failure = .emptyAnswer
+      return nil
+    }
+    return written(PromptPair(prompt: caption, negative: current.negative), over: current)
+  }
+
+  private func written(_ result: PromptPair, over current: PromptPair) -> PromptPair {
     undo = (before: current, written: result)
     return result
   }

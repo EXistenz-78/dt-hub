@@ -10745,6 +10745,23 @@
         }
       }
     },
+    "prompt.assist.note.magicPromptTextOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideogram's magic prompt uses the text only: the images were not sent."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il magic prompt di Ideogram usa solo il testo: le immagini non sono state inviate."
+          }
+        }
+      }
+    },
     "prompt.assist.note.imagesNotSent": {
       "extractionState": "manual",
       "localizations": {

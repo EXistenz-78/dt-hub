@@ -45,6 +45,12 @@ struct PromptCard: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
+        if controller.assistant.note == .magicPromptTextOnly {
+          Text("prompt.assist.note.magicPromptTextOnly")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       }
     }
   }

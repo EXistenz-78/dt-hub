@@ -129,7 +129,10 @@ final class GenerationController {
       respond: { prompt, images, options, model throws(LanguageModelError) in
         try await languageModel.respond(to: prompt, images: images, options: options, model: model)
       },
-      library: .live)
+      library: .live,
+      respondWithAdapter: { adapter, first, next, model throws(LanguageModelError) in
+        try await languageModel.respond(adapter: adapter, first: first, then: next, model: model)
+      })
     self.sessionStore = sessionStore
     outputFolder = outputSettings.folder()
     gallery = GalleryModel(
@@ -340,7 +343,9 @@ final class GenerationController {
     let images = EnhanceImages(
       start: control.startImageURL,
       references: traits().usesMoodboard ? control.moodboardURLs : [])
-    if let result = await assistant.enhance(current, family: family(), images: images) {
+    if let result = await assistant.enhance(
+      current, family: family(), images: images, canvas: (width: parameters.width, height: parameters.height))
+    {
       prompt = result.prompt
       negativePrompt = result.negative
     }
