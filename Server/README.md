@@ -72,6 +72,10 @@ To use a Krea 2 Edit LoRA, set its category to **Edit** in DT Hub's LoRA Advisor
 
 With the manual entry, restart DT Hub. Put the picture in the DT Hub Moodboard or Canvas; recommended settings for General Edit V2: Krea 2 Turbo, 8 steps, guidance 1. Use one Edit LoRA at a time.
 
+## FLUX.2 with reference pictures and guidance above 1 (fix)
+
+Part of `krea2-edit.patch` (its last hunks, in `UNetProtocol.swift`). In the engine's revision `f4d03b02`, a FLUX.2 model that guides with CFG (the Base models at guidance above 1) aborted the whole server (`_ccv_cnnp_concat_build` assertion, `SIGABRT`) as soon as the request had a start image or a Moodboard picture: CFG runs the unconditional and the conditional branch one after the other with half of the batch each, but the reference latents kept the whole batch, so the two did not fit. The patch gives each branch the first half of the reference latents (both halves are the same picture), when compiling the graph and at each step. The distilled FLUX.2 models (guidance 1) were never affected. It is not tied to any plug-in.
+
 ## Credits
 
 **The engine work (MOSS edit LoRAs, MiniMax H3 Image and the rest of the fork) is by ianiv, the author of [Atelier](https://github.com/ianiv/Atelier).** The Krea 2 Edit, scheduler, seamless tile, Ming-Image and Kandinsky ImageSR patches are by the DT Hub author. This is not an official Draw Things build and not an Atelier release.
