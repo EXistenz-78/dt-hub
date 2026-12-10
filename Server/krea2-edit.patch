@@ -4318,7 +4318,7 @@ index 0000000..0297284
 +  }
 +}
 diff --git a/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift b/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift
-index 5e774de..4e72499 100644
+index 5e774de..9aef586 100644
 --- a/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift
 +++ b/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift
 @@ -30,13 +30,39 @@ public func xorshift(_ a: UInt32) -> UInt32 {
@@ -4375,7 +4375,46 @@ index 5e774de..4e72499 100644
        .minimaxH3, .minimaxH3Image:
        samplingTimesteps = []
        samplingSigmas = []
-@@ -1507,6 +1533,21 @@ extension LocalImageGenerator {
+@@ -314,6 +340,38 @@ extension LocalImageGenerator {
+           stretchesFinestGrid: !h3ImageGrids.isEmpty),
+         weightsCache: weightsCache)
+     }
++    // Ideogram 4.6 on DDIM Trailing, its native Euler sampler, steps on its own logit-normal grid.
++    if type == .dDIMTrailing && scheduler == .samplerDefault
++      && Ideogram4_6Schedule.appliesTo(
++        version: version,
++        hasReferenceProjector: version == .ideogram4
++          && Ideogram4HasReferenceProjector(graph: DynamicGraph(), filePath: filePath))
++    {
++      return DDIMSampler<FloatType, UNetWrapper<FloatType>, Denoiser.RFSigmaGridDiscretization>(
++        filePath: filePath, modifier: modifier, version: version, audioShiftRatio: audioShiftRatio,
++        qkNorm: qkNorm,
++        dualAttentionLayers: dualAttentionLayers, distilledGuidanceLayers: distilledGuidanceLayers,
++        activationQkScaling: activationQkScaling,
++        activationProjScaling: activationProjScaling,
++        activationFfnProjUpScaling: activationFfnProjUpScaling,
++        activationFfnScaling: activationFfnScaling,
++        usesFlashAttention: usesFlashAttention, usesSolAttention: usesSolAttention,
++        solAttentionStart: solAttentionStart, solAttentionTau: solAttentionTau,
++        upcastAttention: upcastAttention, externalOnDemand: externalOnDemand,
++        injectControls: injectControls, injectT2IAdapters: injectT2IAdapters,
++        injectAttentionKV: injectAttentionKV,
++        injectIPAdapterLengths: injectIPAdapterLengths, lora: lora,
++        classifierFreeGuidance: isCfgEnabled, isGuidanceEmbedEnabled: isGuidanceEmbedEnabled,
++        isQuantizedModel: isQuantizedModel,
++        canRunLoRASeparately: canRunLoRASeparately, deviceProperties: deviceProperties,
++        conditioning: conditioning,
++        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
++        cfgZeroStar: cfgZeroStar, isBF16: isBF16,
++        discretization: Denoiser.RFSigmaGridDiscretization(
++          parameterization, objective: objective, grids: Ideogram4_6Schedule.sigmaGrids,
++          stretchesFinestGrid: true),
++        weightsCache: weightsCache)
++    }
+     if scheduler != .samplerDefault {
+       return scheduledSampler(
+         from: type, isCfgEnabled: isCfgEnabled, filePath: filePath, modifier: modifier,
+@@ -1507,6 +1565,21 @@ extension LocalImageGenerator {
      feedback:
        @escaping (ImageGeneratorSignpost, Set<ImageGeneratorSignpost>, Tensor<FloatType>?) -> Bool
    ) -> ([Tensor<FloatType>]?, [Tensor<Float>]?, Int) {
@@ -4397,7 +4436,7 @@ index 5e774de..4e72499 100644
  
      let depth =
        (hints.first {
-@@ -1547,6 +1588,52 @@ extension LocalImageGenerator {
+@@ -1547,6 +1620,52 @@ extension LocalImageGenerator {
          ModelZoo.isModelDownloaded($0) ? $0 : nil
        }) ?? ModelZoo.defaultSpecification.file
      let modelVersion = ModelZoo.versionForModel(file)
@@ -4450,7 +4489,35 @@ index 5e774de..4e72499 100644
      if audio != nil || audioContext != nil {
        guard mask == nil else { return (nil, nil, 1) }
        switch modelVersion {
-@@ -2012,7 +2099,7 @@ extension LocalImageGenerator {
+@@ -1570,8 +1689,26 @@ extension LocalImageGenerator {
+     case .rf(let rf):
+       denoiserParameterization = .rf(rf)
+     }
++    let isIdeogram4_6 = Ideogram4_6Schedule.appliesTo(
++      version: modelVersion,
++      hasReferenceProjector: modelVersion == .ideogram4
++        && Ideogram4HasReferenceProjector(
++          graph: DynamicGraph(), filePath: ModelZoo.filePathForModelDownloaded(file)))
+     let shift: Double
+-    if ModelZoo.isResolutionDependentShiftAvailable(
++    if isIdeogram4_6 {
++      // Its own resolution rule, on top of the user's shift (1 is the original schedule); the
++      // generic resolution dependent shift does not apply.
++      let tiledWidth =
++        configuration.tiledDiffusion
++        ? min(configuration.diffusionTileWidth, configuration.startWidth) : configuration.startWidth
++      let tiledHeight =
++        configuration.tiledDiffusion
++        ? min(configuration.diffusionTileHeight, configuration.startHeight)
++        : configuration.startHeight
++      shift = Ideogram4_6Schedule.shift(
++        userShift: Double(configuration.shift),
++        pixels: Int(tiledWidth) * 64 * Int(tiledHeight) * 64)
++    } else if ModelZoo.isResolutionDependentShiftAvailable(
+       modelVersion, isConsistencyModel: ModelZoo.isConsistencyModelForModel(file)),
+       configuration.resolutionDependentShift
+     {
+@@ -2012,7 +2149,7 @@ extension LocalImageGenerator {
          graph: graph, tokenizer: tokenizerV2, text: text, negativeText: negativeText,
          paddingToken: 0, addSpecialTokens: true, conditionalLength: 1024, modifier: .clipL,
          potentials: potentials)
@@ -4459,7 +4526,7 @@ index 5e774de..4e72499 100644
        return tokenize(
          graph: graph, tokenizer: tokenizerV1, text: text, negativeText: negativeText,
          paddingToken: nil, addSpecialTokens: true, conditionalLength: 768, modifier: .clipL,
-@@ -2141,6 +2228,27 @@ extension LocalImageGenerator {
+@@ -2141,6 +2278,27 @@ extension LocalImageGenerator {
          negativeText: imagePrefix + audioPrefix + (negativeText.isEmpty ? " " : negativeText),
          paddingToken: nil, addSpecialTokens: false, conditionalLength: 5120, modifier: .qwen3,
          potentials: potentials, startLength: 0, endLength: 0, maxLength: 0, paddingLength: 0)
@@ -4487,7 +4554,7 @@ index 5e774de..4e72499 100644
      case .zImage:
        let promptWithTemplate =
          "<|im_start|>user\n\(text)<|im_end|>\n<|im_start|>assistant\n"
-@@ -3831,13 +3939,13 @@ extension LocalImageGenerator {
+@@ -3831,13 +3989,13 @@ extension LocalImageGenerator {
          fatalError()
        case .qwenImage, .qwenImage2_1, .cosmos2_5_2b, .cosmos2_5_2_9b, .krea2:
          fatalError()
@@ -4503,7 +4570,7 @@ index 5e774de..4e72499 100644
          .ideogram4, .minimaxH3, .minimaxH3Image:
          break
        }
-@@ -3913,7 +4021,7 @@ extension LocalImageGenerator {
+@@ -3913,7 +4071,7 @@ extension LocalImageGenerator {
        else { return (nil, []) }
        switch version {
        case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
@@ -4512,7 +4579,7 @@ index 5e774de..4e72499 100644
          return (Functional.averagePool(depth, filterSize: [8, 8], hint: Hint(stride: [8, 8])), [])
        case .flux1:
          let graph = depth.graph
-@@ -3931,7 +4039,7 @@ extension LocalImageGenerator {
+@@ -3931,7 +4089,7 @@ extension LocalImageGenerator {
          )
        case .hiDreamI1, .hiDreamO1:
          fatalError()
@@ -4521,7 +4588,7 @@ index 5e774de..4e72499 100644
          fatalError()
        case .flux2, .flux2_9b, .flux2_4b, .flux3_5b, .fibo2, .mossImage:
          fatalError()
-@@ -3951,10 +4059,10 @@ extension LocalImageGenerator {
+@@ -3951,10 +4109,10 @@ extension LocalImageGenerator {
        case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
          .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1, .cosmos2_5_2b,
@@ -4534,7 +4601,7 @@ index 5e774de..4e72499 100644
          .ideogram4, .krea2, .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
          return (nil, [])
        case .flux1:
-@@ -3981,8 +4089,62 @@ extension LocalImageGenerator {
+@@ -3981,8 +4139,62 @@ extension LocalImageGenerator {
          .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
          .hiDreamI1, .hiDreamO1, .wan22_5b, .zImage, .ernieImage, .cosmos2_5_2b,
          .cosmos2_5_2_9b, .seedvr2_3b,
@@ -4598,7 +4665,7 @@ index 5e774de..4e72499 100644
        case .minimaxH3Image:
          // Every picture (the canvas first, then the moodboard) is a reference latent. The VAE
          // sees each with its short edge within 1,024 to 2,048 pixels (ComfyUI's
-@@ -4133,10 +4295,10 @@ extension LocalImageGenerator {
+@@ -4133,10 +4345,10 @@ extension LocalImageGenerator {
        switch version {
        case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .svdI2v, .wurstchenStageC, .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4611,7 +4678,7 @@ index 5e774de..4e72499 100644
          .ideogram4, .krea2,
          .minimaxH3, .minimaxH3Image:
          return x
-@@ -4157,10 +4319,10 @@ extension LocalImageGenerator {
+@@ -4157,10 +4369,10 @@ extension LocalImageGenerator {
      switch version {
      case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
        .ssd1b, .wurstchenStageB, .wurstchenStageC, .flux1, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4624,7 +4691,7 @@ index 5e774de..4e72499 100644
        return false
      case .svdI2v:
        return true
-@@ -4177,8 +4339,8 @@ extension LocalImageGenerator {
+@@ -4177,8 +4389,8 @@ extension LocalImageGenerator {
      case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
        .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .flux1, .hiDreamI1,
        .hiDreamO1, .qwenImage, .qwenImage2_1, .cosmos2_5_2b, .cosmos2_5_2_9b, .wan22_5b,
@@ -4635,7 +4702,7 @@ index 5e774de..4e72499 100644
        .krea2,
        .minimaxH3Image:
        return (1, image, nil)
-@@ -4283,8 +4445,8 @@ extension LocalImageGenerator {
+@@ -4283,8 +4495,8 @@ extension LocalImageGenerator {
      case .hunyuanVideo, .auraflow, .flux1, .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1,
        .cosmos2_5_2b, .cosmos2_5_2_9b, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase,
        .sdxlRefiner, .ssd1b,
@@ -4646,7 +4713,7 @@ index 5e774de..4e72499 100644
        .ideogram4, .krea2,
        .minimaxH3, .minimaxH3Image:
        return (batchSize, 0)
-@@ -4346,7 +4508,7 @@ extension LocalImageGenerator {
+@@ -4346,7 +4558,7 @@ extension LocalImageGenerator {
        fatalError()
      case .qwenImage, .qwenImage2_1, .cosmos2_5_2b, .cosmos2_5_2_9b, .krea2:
        fatalError()
@@ -4655,7 +4722,7 @@ index 5e774de..4e72499 100644
        fatalError()
      case .flux1:
        let shape = encodedImage.shape
-@@ -4371,6 +4533,9 @@ extension LocalImageGenerator {
+@@ -4371,6 +4583,9 @@ extension LocalImageGenerator {
        fatalError()
      case .ltx2, .ltx2_3, .minimaxH3, .minimaxH3Image:
        fatalError()
@@ -4665,7 +4732,7 @@ index 5e774de..4e72499 100644
      }
    }
  
-@@ -4460,7 +4625,7 @@ extension LocalImageGenerator {
+@@ -4460,7 +4675,7 @@ extension LocalImageGenerator {
      // samplers trim a CFG-sized conditioning and keep the wrong rotary rows.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -4674,7 +4741,7 @@ index 5e774de..4e72499 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let noiseScalingFactor = ModelZoo.noiseScalingFactorForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
-@@ -4483,7 +4648,8 @@ extension LocalImageGenerator {
+@@ -4483,7 +4698,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -4684,7 +4751,7 @@ index 5e774de..4e72499 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -4493,7 +4659,7 @@ extension LocalImageGenerator {
+@@ -4493,7 +4709,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -4693,7 +4760,7 @@ index 5e774de..4e72499 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -4699,7 +4865,7 @@ extension LocalImageGenerator {
+@@ -4699,7 +4915,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -4702,7 +4769,7 @@ index 5e774de..4e72499 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -4726,6 +4892,7 @@ extension LocalImageGenerator {
+@@ -4726,6 +4942,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -4710,7 +4777,7 @@ index 5e774de..4e72499 100644
      let initTimestep = sampler.timestep(for: hiresFixStrength, sampling: sampling)
      let hiresFixEnabled =
        configuration.hiresFix && initTimestep.startStep > 0 && configuration.hiresFixStartWidth > 0
-@@ -4793,8 +4960,8 @@ extension LocalImageGenerator {
+@@ -4793,8 +5010,8 @@ extension LocalImageGenerator {
            * 4
          firstPassAudioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4721,7 +4788,7 @@ index 5e774de..4e72499 100644
          .longcatVideoAvatar1_5:
          firstPassChannels = 16
          firstPassScaleFactor = 8
-@@ -5031,6 +5198,7 @@ extension LocalImageGenerator {
+@@ -5031,6 +5248,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4729,7 +4796,7 @@ index 5e774de..4e72499 100644
        var batchSize = (batchSize, 0)
        switch modelVersion {
        case .minimaxH3:
-@@ -5058,10 +5226,10 @@ extension LocalImageGenerator {
+@@ -5058,10 +5276,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4742,7 +4809,7 @@ index 5e774de..4e72499 100644
          break
        }
        if modifier == .inpainting || modifier == .editing || modifier == .double {
-@@ -5268,6 +5436,7 @@ extension LocalImageGenerator {
+@@ -5268,6 +5486,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4750,7 +4817,7 @@ index 5e774de..4e72499 100644
  
        if DeviceCapability.isLowPerformance {
          graph.garbageCollect()
-@@ -5576,7 +5745,7 @@ extension LocalImageGenerator {
+@@ -5576,7 +5795,7 @@ extension LocalImageGenerator {
          secondPassModelVersion = modelVersion
          secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(file)
        }
@@ -4759,7 +4826,7 @@ index 5e774de..4e72499 100644
          from: configuration.sampler, isCfgEnabled: isCfgEnabled,
          filePath: secondPassModelFilePath, modifier: modifier,
          version: secondPassModelVersion,
-@@ -5603,6 +5772,7 @@ extension LocalImageGenerator {
+@@ -5603,6 +5822,7 @@ extension LocalImageGenerator {
          tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
          cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
          scheduler: scheduler, of: FloatType.self)
@@ -4767,7 +4834,7 @@ index 5e774de..4e72499 100644
        let startStep: (integral: Int, fractional: Float)
        let xEnc: DynamicGraph.Tensor<FloatType>
        let secondPassTextGuidance: Float
-@@ -5628,8 +5798,8 @@ extension LocalImageGenerator {
+@@ -5628,8 +5848,8 @@ extension LocalImageGenerator {
          case .qwenImage2_1:
            channels = 64
          case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4778,7 +4845,7 @@ index 5e774de..4e72499 100644
            .longcatVideoAvatar1_5:
            channels = 16
          case .hiDreamO1:
-@@ -5899,7 +6069,7 @@ extension LocalImageGenerator {
+@@ -5899,7 +6119,7 @@ extension LocalImageGenerator {
      // H3 Image never uses CFG; see generateTextOnly.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -4787,7 +4854,7 @@ index 5e774de..4e72499 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
      let conditioning = ModelZoo.conditioningForModel(file)
-@@ -5921,7 +6091,8 @@ extension LocalImageGenerator {
+@@ -5921,7 +6141,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -4797,7 +4864,7 @@ index 5e774de..4e72499 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -5931,7 +6102,7 @@ extension LocalImageGenerator {
+@@ -5931,7 +6152,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -4806,7 +4873,7 @@ index 5e774de..4e72499 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -6107,7 +6278,7 @@ extension LocalImageGenerator {
+@@ -6107,7 +6328,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -4815,7 +4882,7 @@ index 5e774de..4e72499 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -6134,6 +6305,7 @@ extension LocalImageGenerator {
+@@ -6134,6 +6355,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -4823,7 +4890,7 @@ index 5e774de..4e72499 100644
      let initTimestep = sampler.timestep(for: strength, sampling: sampling)
      guard
        initTimestep.startStep > 0 || modelVersion == .svdI2v || modelVersion == .seedvr2_3b
-@@ -6198,8 +6370,8 @@ extension LocalImageGenerator {
+@@ -6198,8 +6420,8 @@ extension LocalImageGenerator {
          startHeight = image.shape[1] / 16 / imageScaleFactor
          audioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4834,7 +4901,7 @@ index 5e774de..4e72499 100644
          .longcatVideoAvatar1_5:
          channels = 16
          startScaleFactor = 8
-@@ -6388,6 +6560,7 @@ extension LocalImageGenerator {
+@@ -6388,6 +6610,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4842,7 +4909,7 @@ index 5e774de..4e72499 100644
        // Check if strength is 0.
        guard initTimestep.roundedDownStartStep < sampling.steps && configuration.strength > 0 else {
          let image = faceRestoreImage(image, configuration: configuration)
-@@ -6432,10 +6605,10 @@ extension LocalImageGenerator {
+@@ -6432,10 +6655,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4855,7 +4922,7 @@ index 5e774de..4e72499 100644
          break
        }
        let imageSize: Int
-@@ -6623,6 +6796,7 @@ extension LocalImageGenerator {
+@@ -6623,6 +6846,7 @@ extension LocalImageGenerator {
            alternativeFilePath: alternativeDecoderFilePath,
            alternativeDecoderVersion: alternativeDecoderVersion,
            deviceProperties: DeviceCapability.deviceProperties)
@@ -4863,7 +4930,7 @@ index 5e774de..4e72499 100644
          let (sample, encodedImage) = modelPreloader.consumeFirstStageSample(
            firstStage.sample(
              image,
-@@ -6660,7 +6834,7 @@ extension LocalImageGenerator {
+@@ -6660,7 +6884,7 @@ extension LocalImageGenerator {
          let secondPassModelVersion = ModelVersion.wurstchenStageB
          let secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(
            ModelZoo.stageModelsForModel(file)[0])
@@ -4872,7 +4939,7 @@ index 5e774de..4e72499 100644
            from: configuration.sampler, isCfgEnabled: isCfgEnabled,
            filePath: secondPassModelFilePath, modifier: modifier,
            version: secondPassModelVersion,
-@@ -6688,6 +6862,7 @@ extension LocalImageGenerator {
+@@ -6688,6 +6912,7 @@ extension LocalImageGenerator {
            cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
            scheduler: scheduler, of: FloatType.self
          )
@@ -4880,7 +4947,7 @@ index 5e774de..4e72499 100644
          let noise = randomLatentNoise(
            graph: graph, batchSize: batchSize.0, startHeight: startHeight,
            startWidth: startWidth, channels: channels, seed: configuration.seed,
-@@ -6982,11 +7157,11 @@ extension LocalImageGenerator {
+@@ -6982,11 +7207,11 @@ extension LocalImageGenerator {
      }
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
        (ModelZoo.modifierForModel(configuration.model ?? "") == .qwenimageLayered
@@ -4894,7 +4961,7 @@ index 5e774de..4e72499 100644
        guard LoRAZoo.isModelDownloaded(file),
          modelVersion == loraVersion || refinerVersion == loraVersion
            || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -7049,11 +7224,11 @@ extension LocalImageGenerator {
+@@ -7049,11 +7274,11 @@ extension LocalImageGenerator {
      }
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
        (ModelZoo.modifierForModel(configuration.model ?? "") == .qwenimageLayered
@@ -4908,7 +4975,7 @@ index 5e774de..4e72499 100644
        guard LoRAZoo.isModelDownloaded(file),
          modelVersion == loraVersion || refinerVersion == loraVersion
            || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -7429,7 +7604,7 @@ extension LocalImageGenerator {
+@@ -7429,7 +7654,7 @@ extension LocalImageGenerator {
      // H3 Image never uses CFG; see generateTextOnly.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -4917,7 +4984,7 @@ index 5e774de..4e72499 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
      let conditioning = ModelZoo.conditioningForModel(file)
-@@ -7451,7 +7626,8 @@ extension LocalImageGenerator {
+@@ -7451,7 +7676,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -4927,7 +4994,7 @@ index 5e774de..4e72499 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -7461,7 +7637,7 @@ extension LocalImageGenerator {
+@@ -7461,7 +7687,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -4936,7 +5003,7 @@ index 5e774de..4e72499 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -7615,8 +7791,8 @@ extension LocalImageGenerator {
+@@ -7615,8 +7841,8 @@ extension LocalImageGenerator {
          startHeight = image.shape[1] / 16 / imageScaleFactor
          audioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4947,7 +5014,7 @@ index 5e774de..4e72499 100644
          .longcatVideoAvatar1_5:
          channels = 16
          startScaleFactor = 8
-@@ -7728,7 +7904,7 @@ extension LocalImageGenerator {
+@@ -7728,7 +7954,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -4956,7 +5023,7 @@ index 5e774de..4e72499 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -7755,6 +7931,7 @@ extension LocalImageGenerator {
+@@ -7755,6 +7981,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -4964,7 +5031,7 @@ index 5e774de..4e72499 100644
      let initTimestep = sampler.timestep(for: strength, sampling: sampling)
      let graph = DynamicGraph()
      if externalOnDemand
-@@ -7895,6 +8072,7 @@ extension LocalImageGenerator {
+@@ -7895,6 +8122,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4972,7 +5039,7 @@ index 5e774de..4e72499 100644
        var firstPassImage: DynamicGraph.Tensor<FloatType>
        if modelVersion == .wurstchenStageC {
          // Try to resize the input image so we can encode with EfficientNetv2s properly.
-@@ -7927,10 +8105,10 @@ extension LocalImageGenerator {
+@@ -7927,10 +8155,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4985,7 +5052,7 @@ index 5e774de..4e72499 100644
          break
        }
        let imageSize: Int
-@@ -8137,6 +8315,7 @@ extension LocalImageGenerator {
+@@ -8137,6 +8365,7 @@ extension LocalImageGenerator {
            alternativeFilePath: alternativeDecoderFilePath,
            alternativeDecoderVersion: alternativeDecoderVersion,
            deviceProperties: DeviceCapability.deviceProperties)
@@ -4993,7 +5060,7 @@ index 5e774de..4e72499 100644
          let (sample, _) = modelPreloader.consumeFirstStageSample(
            firstStage.sample(
              image,
-@@ -8151,7 +8330,7 @@ extension LocalImageGenerator {
+@@ -8151,7 +8380,7 @@ extension LocalImageGenerator {
          let secondPassModelVersion = ModelVersion.wurstchenStageB
          let secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(
            ModelZoo.stageModelsForModel(file)[0])
@@ -5002,7 +5069,7 @@ index 5e774de..4e72499 100644
            from: configuration.sampler, isCfgEnabled: isCfgEnabled,
            filePath: secondPassModelFilePath, modifier: modifier,
            version: secondPassModelVersion,
-@@ -8179,6 +8358,7 @@ extension LocalImageGenerator {
+@@ -8179,6 +8408,7 @@ extension LocalImageGenerator {
            cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
            scheduler: scheduler, of: FloatType.self
          )
@@ -5010,7 +5077,7 @@ index 5e774de..4e72499 100644
          let noise = randomLatentNoise(
            graph: graph, batchSize: batchSize.0, startHeight: startHeight,
            startWidth: startWidth, channels: channels, seed: configuration.seed,
-@@ -8400,7 +8580,7 @@ extension LocalImageGenerator {
+@@ -8400,7 +8630,7 @@ extension LocalImageGenerator {
      // H3 Image never uses CFG; see generateTextOnly.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -5019,7 +5086,7 @@ index 5e774de..4e72499 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
      let conditioning = ModelZoo.conditioningForModel(file)
-@@ -8422,7 +8602,8 @@ extension LocalImageGenerator {
+@@ -8422,7 +8652,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -5029,7 +5096,7 @@ index 5e774de..4e72499 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -8432,7 +8613,7 @@ extension LocalImageGenerator {
+@@ -8432,7 +8663,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -5038,7 +5105,7 @@ index 5e774de..4e72499 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -8586,8 +8767,8 @@ extension LocalImageGenerator {
+@@ -8586,8 +8817,8 @@ extension LocalImageGenerator {
          startHeight = image.shape[1] / 16 / imageScaleFactor
          audioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -5049,7 +5116,7 @@ index 5e774de..4e72499 100644
          .longcatVideoAvatar1_5:
          channels = 16
          startScaleFactor = 8
-@@ -8699,7 +8880,7 @@ extension LocalImageGenerator {
+@@ -8699,7 +8930,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -5058,7 +5125,7 @@ index 5e774de..4e72499 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -8726,6 +8907,7 @@ extension LocalImageGenerator {
+@@ -8726,6 +8957,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -5066,7 +5133,7 @@ index 5e774de..4e72499 100644
      let initTimestep = sampler.timestep(for: strength, sampling: sampling)
      let graph = DynamicGraph()
      if externalOnDemand
-@@ -8865,6 +9047,7 @@ extension LocalImageGenerator {
+@@ -8865,6 +9097,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -5074,7 +5141,7 @@ index 5e774de..4e72499 100644
        var firstPassImage: DynamicGraph.Tensor<FloatType>
        if modelVersion == .wurstchenStageC {
          // Try to resize the input image so we can encode with EfficientNetv2s properly.
-@@ -8897,10 +9080,10 @@ extension LocalImageGenerator {
+@@ -8897,10 +9130,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -5087,7 +5154,7 @@ index 5e774de..4e72499 100644
          break
        }
        let imageSize: Int
-@@ -9254,6 +9437,7 @@ extension LocalImageGenerator {
+@@ -9254,6 +9487,7 @@ extension LocalImageGenerator {
            alternativeFilePath: alternativeDecoderFilePath,
            alternativeDecoderVersion: alternativeDecoderVersion,
            deviceProperties: DeviceCapability.deviceProperties)
@@ -5095,7 +5162,7 @@ index 5e774de..4e72499 100644
          let (sample, _) = modelPreloader.consumeFirstStageSample(
            firstStage.sample(
              image,
-@@ -9268,7 +9452,7 @@ extension LocalImageGenerator {
+@@ -9268,7 +9502,7 @@ extension LocalImageGenerator {
          let secondPassModelVersion = ModelVersion.wurstchenStageB
          let secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(
            ModelZoo.stageModelsForModel(file)[0])
@@ -5104,7 +5171,7 @@ index 5e774de..4e72499 100644
            from: configuration.sampler, isCfgEnabled: isCfgEnabled,
            filePath: secondPassModelFilePath, modifier: modifier,
            version: secondPassModelVersion,
-@@ -9296,6 +9480,7 @@ extension LocalImageGenerator {
+@@ -9296,6 +9530,7 @@ extension LocalImageGenerator {
            cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
            scheduler: scheduler, of: FloatType.self
          )
@@ -5112,7 +5179,7 @@ index 5e774de..4e72499 100644
          let noise = randomLatentNoise(
            graph: graph, batchSize: batchSize.0, startHeight: startHeight,
            startWidth: startWidth, channels: channels, seed: configuration.seed,
-@@ -9539,3 +9724,125 @@ extension LocalImageGenerator {
+@@ -9539,3 +9774,125 @@ extension LocalImageGenerator {
      }
    }
  }
@@ -5683,6 +5750,91 @@ index 19ad220..e8abc8b 100644
            fatalError()
          }
          store.removeAll()
+diff --git a/Libraries/ModelOp/Sources/Ideogram4_6Importer.swift b/Libraries/ModelOp/Sources/Ideogram4_6Importer.swift
+new file mode 100644
+index 0000000..44aabd1
+--- /dev/null
++++ b/Libraries/ModelOp/Sources/Ideogram4_6Importer.swift
+@@ -0,0 +1,79 @@
++import Diffusion
++import Foundation
++import NNC
++
++/// The part of Ideogram 4.6 the Ideogram 4 import does not cover. The transformer is Ideogram 4's
++/// plus a projector for reference image tokens and a second indicator embedding. The latter is
++/// folded into weights that exist already, so the Ideogram 4 graph runs the model unchanged:
++/// - `indicator[i] = embed_image_indicator[i] + reference_latent_indicator[0]` (text and output),
++/// - `ref_proj.bias = ref_latent_proj.bias + embed_image_indicator[0] + reference_latent_indicator[1]`.
++public enum Ideogram4_6Importer {
++  public enum Error: Swift.Error, CustomStringConvertible {
++    case cannotOpen(String)
++    case missingTensor(String)
++    case alreadyAdded(String)
++    case outputExists(String)
++
++    public var description: String {
++      switch self {
++      case .cannotOpen(let path): return "Cannot open \(path)."
++      case .missingTensor(let name): return "Missing or unexpected tensor: \(name)."
++      case .alreadyAdded(let path): return "\(path) already has the reference weights."
++      case .outputExists(let path):
++        return "\(path) already exists: delete it, or use another name or folder."
++      }
++    }
++  }
++
++  private static let hidden = 4_608
++  private static let referenceChannels = 512
++
++  /// The Ideogram 4 import writes into an existing store: over an earlier 4.6 result it would restore the
++  /// unfolded indicator and keep the projector, a damaged file that still looks like 4.6.
++  public static func requireNewOutput(ckpt: String) throws {
++    guard !FileManager.default.fileExists(atPath: ckpt) else { throw Error.outputExists(ckpt) }
++  }
++
++  public static func addReferenceWeights(safetensors: String, ckpt: String) throws {
++    guard let safeTensors = SafeTensors(url: URL(fileURLWithPath: safetensors)) else {
++      throw Error.cannotOpen(safetensors)
++    }
++    // Read and check everything before touching the checkpoint.
++    func values(_ name: String, _ shape: [Int]) throws -> Tensor<Float> {
++      guard
++        let descriptor = safeTensors.states[name] ?? safeTensors.states["model." + name]
++          ?? safeTensors.states["model.diffusion_model." + name],
++        Array(descriptor.shape) == shape
++      else { throw Error.missingTensor(name) }
++      return try safeTensors.with(descriptor) { Tensor<Float>(from: $0).toCPU() }
++    }
++    let imageIndicator = try values("embed_image_indicator.weight", [2, hidden])
++    let referenceIndicator = try values("reference_latent_indicator.weight", [2, hidden])
++    let weight = try values("ref_latent_proj.weight", [hidden, referenceChannels])
++    let bias = try values("ref_latent_proj.bias", [hidden])
++
++    guard FileManager.default.fileExists(atPath: ckpt) else { throw Error.cannotOpen(ckpt) }
++    let graph = DynamicGraph()
++    guard !Ideogram4HasReferenceProjector(graph: graph, filePath: ckpt) else {
++      throw Error.alreadyAdded(ckpt)
++    }
++    var foldedIndicator = Tensor<Float16>(.CPU, .WC(2, hidden))
++    var foldedBias = Tensor<Float16>(.CPU, .C(hidden))
++    for i in 0..<hidden {
++      foldedIndicator[0, i] = Float16(imageIndicator[0, i] + referenceIndicator[0, i])
++      foldedIndicator[1, i] = Float16(imageIndicator[1, i] + referenceIndicator[0, i])
++      foldedBias[i] = Float16(bias[i] + imageIndicator[0, i] + referenceIndicator[1, i])
++    }
++    var wrote = false
++    graph.openStore(ckpt) { store in
++      guard store.read(like: "indicator_embedding") != nil else { return }
++      store.write("indicator_embedding", tensor: foldedIndicator)
++      store.write(
++        "__ref_proj__[t-ref_latent_proj-0-0]",
++        tensor: Tensor<Float16>(from: weight))
++      store.write("__ref_proj__[t-ref_latent_proj-0-1]", tensor: foldedBias)
++      wrote = true
++    }
++    guard wrote else { throw Error.missingTensor("indicator_embedding") }
++  }
++}
 diff --git a/Libraries/ModelOp/Sources/LoRAExporter.swift b/Libraries/ModelOp/Sources/LoRAExporter.swift
 index c4d5b2a..0222df1 100644
 --- a/Libraries/ModelOp/Sources/LoRAExporter.swift
@@ -6300,7 +6452,7 @@ index fe6a476..893f010 100644
        return " (Ideogram 4)"
      case .krea2:
 diff --git a/Libraries/ModelZoo/Sources/ModelZoo.swift b/Libraries/ModelZoo/Sources/ModelZoo.swift
-index de202bf..5afe54d 100644
+index de202bf..b923e1a 100644
 --- a/Libraries/ModelZoo/Sources/ModelZoo.swift
 +++ b/Libraries/ModelZoo/Sources/ModelZoo.swift
 @@ -77,6 +77,8 @@ public struct ModelZoo: DownloadZoo {
@@ -6497,7 +6649,128 @@ index de202bf..5afe54d 100644
      case .hunyuanVideo:
        return (nil, nil, 0.476986, nil, nil, nil)
      case .qwenImage2_1:
-@@ -3471,11 +3543,11 @@ public struct ModelZoo: DownloadZoo {
+@@ -3148,54 +3220,76 @@ public struct ModelZoo: DownloadZoo {
+         ], 1, nil, nil, nil
+       )
+     case .ideogram4:
++      // The reference implementation lists these by 2x2 patch position, 32 channels each. They
++      // are here by channel, 4 patch positions each, the order FirstStage applies them in.
+       return (
+         [
+-          0.01984364, 0.10149707, 0.29689495, 0.27188619, -0.21445648, -0.15979549,
+-          0.05021099, -0.15083604, -0.15360136, -0.20131799, 0.01922352, 0.0622626,
+-          0.10140969, -0.06739428, 0.3758261, -0.233712, 0.35164491, -0.02590912,
+-          -0.0271935, -0.10833897, -0.1476848, -0.01130957, -0.2298372, 0.23526423,
+-          -0.10893522, 0.11957631, 0.04047799, 0.3134589, -0.17225064, -0.18646109,
+-          -0.34691978, -0.03571246, 0.02583857, 0.10190072, 0.28402294, 0.26952152,
+-          -0.21634675, -0.17938656, 0.04358909, -0.15007621, -0.1548502, -0.18971131,
+-          0.02710861, 0.05609494, 0.10697846, -0.06854968, 0.38167698, -0.24269937,
+-          0.35705471, -0.03063305, -0.02946109, -0.11244286, -0.14336038, -0.01362137,
+-          -0.21863696, 0.23228983, -0.11739769, 0.11693044, 0.02563311, 0.31356594,
+-          -0.17420591, -0.19006285, -0.34905377, -0.04025005, 0.01924137, 0.07652984,
+-          0.2995608, 0.2628057, -0.22011674, -0.12715361, 0.04879879, -0.14075719,
+-          -0.15935895, -0.2123584, 0.01974813, 0.05523547, 0.10011992, -0.06428964,
+-          0.37781868, -0.21491644, 0.34254215, -0.03153528, -0.0310082, -0.10761415,
+-          -0.14730405, -0.02475182, -0.2285588, 0.2515081, -0.10445128, 0.12446,
+-          0.07062869, 0.30880162, -0.18016875, -0.18869164, -0.34533499, -0.0129177,
+-          0.02578168, 0.07993659, 0.28642181, 0.26038408, -0.22459419, -0.14820155,
+-          0.04059549, -0.14043529, -0.16111187, -0.2020305, 0.02602069, 0.04852717,
+-          0.10432153, -0.06309942, 0.38402443, -0.22397003, 0.34814481, -0.03774432,
+-          -0.03381438, -0.11245691, -0.14128767, -0.02853208, -0.21752016, 0.24872463,
+-          -0.11399775, 0.1222687, 0.05620835, 0.309178, -0.18065738, -0.19401479,
+-          -0.34495114, -0.01760592,
++          0.01984364, 0.02583857, 0.01924137, 0.02578168,
++          0.10149707, 0.10190072, 0.07652984, 0.07993659,
++          0.29689495, 0.28402294, 0.2995608, 0.28642181,
++          0.27188619, 0.26952152, 0.2628057, 0.26038408,
++          -0.21445648, -0.21634675, -0.22011674, -0.22459419,
++          -0.15979549, -0.17938656, -0.12715361, -0.14820155,
++          0.05021099, 0.04358909, 0.04879879, 0.04059549,
++          -0.15083604, -0.15007621, -0.14075719, -0.14043529,
++          -0.15360136, -0.1548502, -0.15935895, -0.16111187,
++          -0.20131799, -0.18971131, -0.2123584, -0.2020305,
++          0.01922352, 0.02710861, 0.01974813, 0.02602069,
++          0.0622626, 0.05609494, 0.05523547, 0.04852717,
++          0.10140969, 0.10697846, 0.10011992, 0.10432153,
++          -0.06739428, -0.06854968, -0.06428964, -0.06309942,
++          0.3758261, 0.38167698, 0.37781868, 0.38402443,
++          -0.233712, -0.24269937, -0.21491644, -0.22397003,
++          0.35164491, 0.35705471, 0.34254215, 0.34814481,
++          -0.02590912, -0.03063305, -0.03153528, -0.03774432,
++          -0.0271935, -0.02946109, -0.0310082, -0.03381438,
++          -0.10833897, -0.11244286, -0.10761415, -0.11245691,
++          -0.1476848, -0.14336038, -0.14730405, -0.14128767,
++          -0.01130957, -0.01362137, -0.02475182, -0.02853208,
++          -0.2298372, -0.21863696, -0.2285588, -0.21752016,
++          0.23526423, 0.23228983, 0.2515081, 0.24872463,
++          -0.10893522, -0.11739769, -0.10445128, -0.11399775,
++          0.11957631, 0.11693044, 0.12446, 0.1222687,
++          0.04047799, 0.02563311, 0.07062869, 0.05620835,
++          0.3134589, 0.31356594, 0.30880162, 0.309178,
++          -0.17225064, -0.17420591, -0.18016875, -0.18065738,
++          -0.18646109, -0.19006285, -0.18869164, -0.19401479,
++          -0.34691978, -0.34905377, -0.34533499, -0.34495114,
++          -0.03571246, -0.04025005, -0.0129177, -0.01760592,
+         ],
+         [
+-          1.63933691, 1.70204478, 1.73642566, 1.90004803, 1.6675316, 1.69059584,
+-          1.56853198, 1.62314944, 1.89106626, 1.58086668, 1.60822129, 1.60962993,
+-          1.63322129, 1.56074359, 1.73419528, 1.7919265, 1.64040632, 1.66802808,
+-          1.60390303, 1.75480492, 1.63187587, 1.64334594, 1.61722884, 1.60146046,
+-          1.63459219, 1.55291476, 1.68771497, 1.68415657, 1.78966054, 1.66631641,
+-          1.65626686, 1.65976433, 1.63487607, 1.69513249, 1.72933756, 1.91310663,
+-          1.67035057, 1.72286863, 1.56719251, 1.61934825, 1.88628859, 1.56911539,
+-          1.59455129, 1.60829869, 1.62470611, 1.56052853, 1.73677003, 1.77563606,
+-          1.63732541, 1.66370527, 1.59508952, 1.75153949, 1.63029275, 1.64517667,
+-          1.61659342, 1.59722044, 1.64103121, 1.5408531, 1.68610394, 1.67772755,
+-          1.78998563, 1.66621713, 1.65458955, 1.66041308, 1.64710857, 1.68163503,
+-          1.74000294, 1.92784786, 1.67411194, 1.67395548, 1.57406532, 1.62199356,
+-          1.87618195, 1.5584375, 1.57438785, 1.61711053, 1.63094305, 1.55644029,
+-          1.73124302, 1.80666627, 1.6463621, 1.65932006, 1.60816188, 1.75682671,
+-          1.64695873, 1.63121722, 1.61380832, 1.60478651, 1.63396035, 1.53505068,
+-          1.65534289, 1.67132281, 1.80317197, 1.6767314, 1.65700938, 1.68426259,
+-          1.65339716, 1.67540638, 1.73298504, 1.94067348, 1.67893609, 1.70635117,
+-          1.5730906, 1.61928553, 1.87148809, 1.56244866, 1.56697152, 1.61584394,
+-          1.62759496, 1.55480378, 1.73484107, 1.79055143, 1.64688773, 1.66121492,
+-          1.60135887, 1.75254572, 1.64798332, 1.62989921, 1.61381592, 1.60792883,
+-          1.63939668, 1.53075757, 1.65371318, 1.66801185, 1.80029087, 1.67591476,
+-          1.65655173, 1.68533454,
++          1.63933691, 1.63487607, 1.64710857, 1.65339716,
++          1.70204478, 1.69513249, 1.68163503, 1.67540638,
++          1.73642566, 1.72933756, 1.74000294, 1.73298504,
++          1.90004803, 1.91310663, 1.92784786, 1.94067348,
++          1.6675316, 1.67035057, 1.67411194, 1.67893609,
++          1.69059584, 1.72286863, 1.67395548, 1.70635117,
++          1.56853198, 1.56719251, 1.57406532, 1.5730906,
++          1.62314944, 1.61934825, 1.62199356, 1.61928553,
++          1.89106626, 1.88628859, 1.87618195, 1.87148809,
++          1.58086668, 1.56911539, 1.5584375, 1.56244866,
++          1.60822129, 1.59455129, 1.57438785, 1.56697152,
++          1.60962993, 1.60829869, 1.61711053, 1.61584394,
++          1.63322129, 1.62470611, 1.63094305, 1.62759496,
++          1.56074359, 1.56052853, 1.55644029, 1.55480378,
++          1.73419528, 1.73677003, 1.73124302, 1.73484107,
++          1.7919265, 1.77563606, 1.80666627, 1.79055143,
++          1.64040632, 1.63732541, 1.6463621, 1.64688773,
++          1.66802808, 1.66370527, 1.65932006, 1.66121492,
++          1.60390303, 1.59508952, 1.60816188, 1.60135887,
++          1.75480492, 1.75153949, 1.75682671, 1.75254572,
++          1.63187587, 1.63029275, 1.64695873, 1.64798332,
++          1.64334594, 1.64517667, 1.63121722, 1.62989921,
++          1.61722884, 1.61659342, 1.61380832, 1.61381592,
++          1.60146046, 1.59722044, 1.60478651, 1.60792883,
++          1.63459219, 1.64103121, 1.63396035, 1.63939668,
++          1.55291476, 1.5408531, 1.53505068, 1.53075757,
++          1.68771497, 1.68610394, 1.65534289, 1.65371318,
++          1.68415657, 1.67772755, 1.67132281, 1.66801185,
++          1.78966054, 1.78998563, 1.80317197, 1.80029087,
++          1.66631641, 1.66621713, 1.6767314, 1.67591476,
++          1.65626686, 1.65458955, 1.65700938, 1.65655173,
++          1.65976433, 1.66041308, 1.68426259, 1.68533454,
+         ], 1, nil, nil, nil
+       )
+     case .ernieImage, .flux2, .flux2_9b, .flux2_4b, .flux3_5b, .fibo2, .mossImage:
+@@ -3471,11 +3565,11 @@ public struct ModelZoo: DownloadZoo {
      case .v1, .v2, .kandinsky21, .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageC,
        .wurstchenStageB, .sd3, .pixart, .auraflow, .flux1, .sd3Large, .hunyuanVideo, .wan21_1_3b,
        .wan21_14b, .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1, .wan22_5b, .zImage,
@@ -6511,7 +6784,7 @@ index de202bf..5afe54d 100644
        return nil
      }
    }
-@@ -3488,8 +3560,8 @@ public struct ModelZoo: DownloadZoo {
+@@ -3488,8 +3582,8 @@ public struct ModelZoo: DownloadZoo {
      case .v1, .v2, .svdI2v, .ssd1b, .sdxlBase, .sdxlRefiner, .pixart, .auraflow, .kandinsky21,
        .wurstchenStageC, .wurstchenStageB, .sd3, .sd3Large, .flux1, .hiDreamI1, .hiDreamO1, .zImage,
        .ernieImage, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .qwenImage, .qwenImage2_1, .wan22_5b,
@@ -6522,7 +6795,7 @@ index de202bf..5afe54d 100644
        .ideogram4,
        .krea2:
        return 24_000
-@@ -3560,8 +3632,8 @@ public struct ModelZoo: DownloadZoo {
+@@ -3560,8 +3654,8 @@ public struct ModelZoo: DownloadZoo {
        .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .zImage,
        .ernieImage,
        .flux2, .flux2_9b,
@@ -6533,7 +6806,7 @@ index de202bf..5afe54d 100644
        return 30
      }
    }
-@@ -3585,9 +3657,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -3585,9 +3679,9 @@ public struct ModelZoo: DownloadZoo {
        case .v1, .v2, .kandinsky21, .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageC,
          .wurstchenStageB, .sd3, .pixart, .auraflow, .sd3Large, .wan21_1_3b, .wan21_14b, .qwenImage,
          .qwenImage2_1, .wan22_5b, .zImage, .ernieImage, .flux2, .flux2_9b, .flux2_4b, .flux3_5b, .fibo2, .minimaxH3Image,
@@ -6545,7 +6818,7 @@ index de202bf..5afe54d 100644
          .longcatVideoAvatar1_5:
          return nil
        case .minimaxH3:
-@@ -3688,7 +3760,7 @@ public struct ModelZoo: DownloadZoo {
+@@ -3688,7 +3782,7 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 13 * 1_024 * 1_024 * 1_024 + 512 * 1_024 * 1_024
        case .hiDreamO1:
          return false
@@ -6554,7 +6827,7 @@ index de202bf..5afe54d 100644
          return fileSize < 5 * 1_024 * 1_024 * 1_024
        case .ernieImage:
          return fileSize < 9 * 1_024 * 1_024 * 1_024
-@@ -3714,6 +3786,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -3714,6 +3808,9 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 9 * 1_024 * 1_024 * 1_024
        case .krea2:
          return fileSize < 9 * 1_024 * 1_024 * 1_024
@@ -6564,7 +6837,7 @@ index de202bf..5afe54d 100644
        case .minimaxH3, .minimaxH3Image:
          return fileSize < 28 * 1_024 * 1_024 * 1_024
        }
-@@ -3776,7 +3851,7 @@ public struct ModelZoo: DownloadZoo {
+@@ -3776,7 +3873,7 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 17 * 1_024 * 1_024 * 1_024
        case .hiDreamO1:
          return false
@@ -6573,7 +6846,7 @@ index de202bf..5afe54d 100644
          return fileSize < 8 * 1_024 * 1_024 * 1_024
        case .ernieImage:
          return fileSize < 9 * 1_024 * 1_024 * 1_024
-@@ -3802,6 +3877,9 @@ public struct ModelZoo: DownloadZoo {
+@@ -3802,6 +3899,9 @@ public struct ModelZoo: DownloadZoo {
          return fileSize < 18 * 1_024 * 1_024 * 1_024
        case .krea2:
          return fileSize < 13 * 1_024 * 1_024 * 1_024
@@ -6583,7 +6856,7 @@ index de202bf..5afe54d 100644
        case .minimaxH3, .minimaxH3Image:
          return fileSize < 36 * 1_024 * 1_024 * 1_024
        }
-@@ -3947,10 +4025,10 @@ extension ModelZoo {
+@@ -3947,10 +4047,10 @@ extension ModelZoo {
    public static func isCLIPSkipAvailable(_ version: ModelVersion) -> Bool {
      switch version {
      case .pixart, .auraflow, .wan21_14b, .wan21_1_3b, .qwenImage, .qwenImage2_1, .svdI2v, .wan22_5b,
@@ -7275,6 +7548,87 @@ index 0d475c2..dc52981 100644
      {
        // If this is the case, we need to switch alpha channel with rgb channel.
        let shape = pixel.shape
+diff --git a/Libraries/SwiftDiffusion/Sources/Ideogram4_6Schedule.swift b/Libraries/SwiftDiffusion/Sources/Ideogram4_6Schedule.swift
+new file mode 100644
+index 0000000..2fc8b53
+--- /dev/null
++++ b/Libraries/SwiftDiffusion/Sources/Ideogram4_6Schedule.swift
+@@ -0,0 +1,75 @@
++import Foundation
++
++/// Ideogram 4.6 dev's sampling schedule (ideogram-oss/ideogram4.6, scheduler.py): a logit-normal grid,
++/// `sigma = expit(mu + 2.25 * ndtri(i / steps))` for i from `steps` down to 0, with
++/// `mu = 1.25 + 0.25 * ln(pixels / 512^2)`. Adding to mu inside the logistic is exactly the flow shift,
++/// so the grid is the one at 512x512 and the resolution is a shift factor.
++public enum Ideogram4_6Schedule {
++  private static let mean = 1.25
++  private static let standardDeviation = 2.25
++  private static let resolutionExponent = 0.25
++  private static let referencePixels = 512 * 512
++  // The original clamps the log SNR to [-15, 18].
++  private static let sigmaMin = 1 - 1 / (1 + exp(-7.5))
++  private static let sigmaMax = 1 - 1 / (1 + exp(9.0))
++
++  public static func appliesTo(version: ModelVersion, hasReferenceProjector: Bool) -> Bool {
++    return version == .ideogram4 && hasReferenceProjector
++  }
++
++  public static func shift(userShift: Double, pixels: Int) -> Double {
++    return userShift * pow(Double(pixels) / Double(referencePixels), resolutionExponent)
++  }
++
++  /// `steps + 1` sigmas from nearly 1 down to exactly 0, where the engine expects a grid to end.
++  public static func sigmaGrid(steps: Int) -> [Double] {
++    return (0...steps).reversed().map { i in
++      if i == 0 { return 0 }
++      if i == steps { return sigmaMax }
++      let y = mean + standardDeviation * inverseNormalCDF(Double(i) / Double(steps))
++      return min(max(1 / (1 + exp(-y)), sigmaMin), sigmaMax)
++    }
++  }
++
++  public static let sigmaGrids: [Int: [Double]] = Dictionary(
++    uniqueKeysWithValues: (1...100).map { ($0, sigmaGrid(steps: $0)) })
++
++  /// The standard normal quantile for p in (0, 1): Acklam's rational approximation, refined by one
++  /// Halley step to full double precision.
++  static public func inverseNormalCDF(_ p: Double) -> Double {
++    let a = [
++      -3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02,
++      -3.066479806614716e+01, 2.506628277459239e+00,
++    ]
++    let b = [
++      -5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01,
++      -1.328068155288572e+01,
++    ]
++    let c = [
++      -7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
++      -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00,
++    ]
++    let d = [
++      7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00,
++    ]
++    func tail(_ q: Double) -> Double {
++      return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5])
++        / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
++    }
++    let x: Double
++    if p < 0.02425 {
++      x = tail((-2 * log(p)).squareRoot())
++    } else if p > 1 - 0.02425 {
++      x = -tail((-2 * log(1 - p)).squareRoot())
++    } else {
++      let q = p - 0.5
++      let r = q * q
++      x =
++        (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q
++        / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
++    }
++    let error = 0.5 * erfc(-x / 2.0.squareRoot()) - p
++    let u = error * (2 * Double.pi).squareRoot() * exp(x * x / 2)
++    return x - u / (1 + x * u / 2)
++  }
++}
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/Autoencoder.swift b/Libraries/SwiftDiffusion/Sources/Models/Autoencoder.swift
 index dfd57a1..4c8e8d6 100644
 --- a/Libraries/SwiftDiffusion/Sources/Models/Autoencoder.swift
@@ -7532,6 +7886,44 @@ index 43fe271..8db2db9 100644
      }
    }
    var index = height * width
+diff --git a/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift b/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
+index 1026f4d..67d3ba0 100644
+--- a/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
++++ b/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
+@@ -15,6 +15,33 @@ func Ideogram4HasUnconditionalDiT(graph: DynamicGraph, filePath: String) -> Bool
+   return hasUnconditionalDiT
+ }
+ 
++/// Ideogram 4.6 files carry one more projector than Ideogram 4 ones, for the reference image tokens:
++/// it is also how the engine tells them apart.
++public func Ideogram4HasReferenceProjector(graph: DynamicGraph, filePath: String) -> Bool {
++  var hasReferenceProjector = false
++  graph.openStore(
++    filePath, flags: .readOnly, externalStore: TensorData.externalStore(filePath: filePath)
++  ) { store in
++    hasReferenceProjector = store.read(like: "__ref_proj__[t-ref_latent_proj-0-0]") != nil
++  }
++  return hasReferenceProjector
++}
++
++/// A reference token is 4x4 latents of 32 channels (512 values). Stored under "ref_proj"; the
++/// indicator embeddings of Ideogram 4.6 are already folded into its bias.
++public func Ideogram4ReferenceProjector() -> (ModelWeightMapper, Model) {
++  let x = Input()
++  let referenceProj = Dense(count: 4_608, name: "ref_latent_proj")
++  let out = referenceProj(x)
++  let mapper: ModelWeightMapper = { _ in
++    var mapping = ModelWeightMapping()
++    mapping["ref_latent_proj.weight"] = [referenceProj.weight.name]
++    mapping["ref_latent_proj.bias"] = [referenceProj.bias.name]
++    return mapping
++  }
++  return (mapper, Model([x], [out]))
++}
++
+ public func Ideogram4TimeEmbedding<FloatType: TensorNumeric & BinaryFloatingPoint>(
+   timestep: Float, dim: Int = 4_608, of dataType: FloatType.Type = FloatType.self
+ ) -> Tensor<FloatType> {
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/KandinskySR.swift b/Libraries/SwiftDiffusion/Sources/Models/KandinskySR.swift
 new file mode 100644
 index 0000000..63508d8
@@ -8837,7 +9229,7 @@ index 219513b..dac4e42 100644
    return Model([x, rot], [out])
  }
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift b/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
-index 0e75799..7abe0c6 100644
+index 0e75799..329d51f 100644
 --- a/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
 +++ b/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
 @@ -131,11 +131,11 @@ extension UNetProtocol {
@@ -8925,7 +9317,7 @@ index 0e75799..7abe0c6 100644
        return false
      case .minimaxH3, .minimaxH3Image:
        return true
-@@ -696,10 +701,10 @@ public func externalOnDemandPartially(
+@@ -696,15 +701,27 @@ public func externalOnDemandPartially(
        .wurstchenStageB, .sd3, .pixart, .auraflow, .wan21_1_3b, .wan22_5b:
        return false
      case .flux1, .sd3Large, .hunyuanVideo, .hiDreamI1, .hiDreamO1, .wan21_14b, .qwenImage,
@@ -8938,7 +9330,24 @@ index 0e75799..7abe0c6 100644
        return true
      }
    }
-@@ -790,6 +795,9 @@ extension UNetFromNNC {
+ }
+ 
++/// With classifier-free guidance FLUX.2 runs the unconditional and the conditional branch one after the other, each
++/// with half of the batch. The reference latents are encoded once for the whole (unconditional + conditional) batch,
++/// and both halves are the same picture, so one branch takes the first half.
++private func firstHalfOfBatch<FloatType: TensorNumeric & BinaryFloatingPoint>(
++  _ tensor: DynamicGraph.AnyTensor, of: FloatType.Type
++) -> DynamicGraph.AnyTensor {
++  let shape = tensor.shape
++  guard shape.count == 3, shape[0] >= 2, shape[0] % 2 == 0 else { return tensor }
++  return DynamicGraph.Tensor<FloatType>(tensor)[0..<(shape[0] / 2), 0..<shape[1], 0..<shape[2]]
++    .copied()
++}
++
+ extension UNetFromNNC {
+   public var model: AnyModel? { return unet?.unwrapped }
+   public var modelAndWeightMapper: (AnyModel, ModelWeightMapper)? {
+@@ -790,6 +807,9 @@ extension UNetFromNNC {
      let isTeaCacheEnabled = teaCacheConfiguration.threshold > 0
      var unconditionalUNet: ModelBuilderOrModel? = nil
      switch version {
@@ -8948,7 +9357,7 @@ index 0e75799..7abe0c6 100644
      case .minimaxH3, .minimaxH3Image:
        let layout = MiniMaxH3Layout.load(filePath: filePath, isImage: version == .minimaxH3Image)
        // MiniMax H3 Image is the same transformer without the audio stream; it denoises one frame
-@@ -1836,7 +1844,7 @@ extension UNetFromNNC {
+@@ -1836,7 +1856,7 @@ extension UNetFromNNC {
              ).1
            })
        }
@@ -8957,7 +9366,7 @@ index 0e75799..7abe0c6 100644
        tiledWidth =
          tiledDiffusion.isEnabled ? min(tiledDiffusion.tileSize.width * 8, startWidth) : startWidth
        tiledHeight =
-@@ -1847,37 +1855,47 @@ extension UNetFromNNC {
+@@ -1847,37 +1867,47 @@ extension UNetFromNNC {
        didRunLoRASeparately =
          !lora.isEmpty && rankOfLoRA > 0 && !isLoHa && runLoRASeparatelyIsPreferred
          && canRunLoRASeparately
@@ -9011,7 +9420,7 @@ index 0e75799..7abe0c6 100644
              ).0
            })
        }
-@@ -1917,16 +1935,20 @@ extension UNetFromNNC {
+@@ -1917,16 +1947,20 @@ extension UNetFromNNC {
            })
        }
      case .krea2:
@@ -9034,7 +9443,7 @@ index 0e75799..7abe0c6 100644
        if didRunLoRASeparately {
          let keys = LoRALoader.keys(graph, of: lora.map { $0.file }, modelFile: filePath)
          configuration.keys = keys
-@@ -1936,7 +1958,8 @@ extension UNetFromNNC {
+@@ -1936,7 +1970,8 @@ extension UNetFromNNC {
              return LoRAKrea2(
                batchSize: inputs[0].shape[0], height: tiledHeight, width: tiledWidth,
                textLength: textShape[1], usesFlashAttention: valueOr(useFlashAttention, .scale1),
@@ -9044,7 +9453,7 @@ index 0e75799..7abe0c6 100644
              ).1
            })
        } else {
-@@ -1945,7 +1968,8 @@ extension UNetFromNNC {
+@@ -1945,7 +1980,8 @@ extension UNetFromNNC {
              let textShape = inputs[1].shape
              return Krea2(
                batchSize: inputs[0].shape[0], height: tiledHeight, width: tiledWidth,
@@ -9054,7 +9463,7 @@ index 0e75799..7abe0c6 100644
              ).1
            })
        }
-@@ -2404,9 +2428,9 @@ extension UNetFromNNC {
+@@ -2404,9 +2440,9 @@ extension UNetFromNNC {
          c.append(contentsOf: injectedIPAdapters)
        case .v2, .sd3, .sd3Large, .pixart, .auraflow, .kandinsky21, .svdI2v, .wurstchenStageC,
          .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1, .hiDreamO1,
@@ -9066,7 +9475,7 @@ index 0e75799..7abe0c6 100644
          .ideogram4, .krea2,
          .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
          fatalError()
-@@ -2472,12 +2496,12 @@ extension UNetFromNNC {
+@@ -2472,12 +2508,12 @@ extension UNetFromNNC {
      case .wurstchenStageC:
        modelKey = "stage_c"
      case .sd3, .pixart, .auraflow, .flux1, .sd3Large, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -9081,7 +9490,7 @@ index 0e75799..7abe0c6 100644
        modelKey = "dit"
      }
      let externalData: DynamicGraph.Store.Codec =
-@@ -2621,7 +2645,7 @@ extension UNetFromNNC {
+@@ -2621,7 +2657,7 @@ extension UNetFromNNC {
                  uniqueKeysWithValues: (0..<60).map {
                    return ($0, $0)
                  })
@@ -9090,7 +9499,7 @@ index 0e75799..7abe0c6 100644
                return [Int: Int](
                  uniqueKeysWithValues: (0..<30).map {
                    return ($0, $0)
-@@ -2676,7 +2700,7 @@ extension UNetFromNNC {
+@@ -2676,7 +2712,7 @@ extension UNetFromNNC {
                let layers = MiniMaxH3Layout.load(filePath: filePath).layers.count
                return [Int: Int](uniqueKeysWithValues: (0..<layers).map { ($0, $0) })
              case .kandinsky21, .svdI2v, .wurstchenStageC, .wurstchenStageB, .seedvr2_3b,
@@ -9099,7 +9508,7 @@ index 0e75799..7abe0c6 100644
                fatalError()
              }
            }()
-@@ -3122,7 +3146,8 @@ extension UNetFromNNC {
+@@ -3122,7 +3158,8 @@ extension UNetFromNNC {
            return finalEncoding
          }
        case .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner, .ssd1b,
@@ -9109,7 +9518,7 @@ index 0e75799..7abe0c6 100644
          break
        case .ideogram4:
          let imageLength = (originalShape[1] / 2) * (originalShape[2] / 2)
-@@ -3249,7 +3274,7 @@ extension UNetFromNNC {
+@@ -3249,7 +3286,7 @@ extension UNetFromNNC {
              tokenEncoding
            return finalEncoding
          }
@@ -9118,7 +9527,7 @@ index 0e75799..7abe0c6 100644
          if $0.0 == count - 131 || $0.0 == count - 132 {
            let shape = $0.1.shape
            let tokenLength = shape[1] - (originalShape[1] / 2) * (originalShape[2] / 2)
-@@ -3620,6 +3645,8 @@ extension UNetFromNNC {
+@@ -3620,6 +3657,8 @@ extension UNetFromNNC {
          teaCache.compile(model: unet, inputs: inputs)
          return
        }
@@ -9127,7 +9536,7 @@ index 0e75799..7abe0c6 100644
      case .seedvr2_3b, .seedvr2_7b:
        let x = DynamicGraph.Tensor<FloatType>(inputs[0])
        let shape = x.shape
-@@ -3773,17 +3800,24 @@ extension UNetFromNNC {
+@@ -3773,17 +3812,24 @@ extension UNetFromNNC {
        unet.compile(inputs: inputs)
        // TODO: TeaCache insert here.
        return
@@ -9157,7 +9566,24 @@ index 0e75799..7abe0c6 100644
        let inputs: [DynamicGraph.AnyTensor] = inputs.enumerated().compactMap {
          let shape = $0.1.shape
          switch $0.0 {
-@@ -4936,19 +4970,25 @@ extension UNetFromNNC {
+@@ -3904,12 +3950,16 @@ extension UNetFromNNC {
+         cachedKVCount = 0
+       }
+       let dynamicEndIndex = inputs.count - cachedKVCount
++      // The reference latents (right before the text condition) are not split like the image: take one half.
++      let hasDenseReferences = referenceImageCount > 0 && cachedKVCount == 0
+       let inputs: [DynamicGraph.AnyTensor] = inputs.enumerated().map {
+         let shape = $0.1.shape
+         switch $0.0 {
+         case 0:
+           return DynamicGraph.Tensor<FloatType>($0.1)[
+             0..<(shape[0] / 2), 0..<shape[1], 0..<shape[2], 0..<shape[3]]
++        case dynamicEndIndex - 19 where hasDenseReferences:
++          return firstHalfOfBatch($0.1, of: FloatType.self)
+         case dynamicEndIndex - 18:
+           return DynamicGraph.Tensor<Float>($0.1)[
+             0..<(shape[0] / 2), 0..<max(tokenLengthUncond, tokenLengthCond), 0..<shape[2]]
+@@ -4936,19 +4986,25 @@ extension UNetFromNNC {
          }
          return et
        }
@@ -9188,7 +9614,19 @@ index 0e75799..7abe0c6 100644
        if roundUpTokenLengthCond > roundUpTokenLengthUncond {
          // This if-clause is useful because we compiled the graph with longest token, so later we don't need to trigger the automatic re-compilation.
          let xCond = firstInput[
-@@ -5718,6 +5758,8 @@ extension UNetFromNNC {
+@@ -5272,6 +5328,11 @@ extension UNetFromNNC {
+         cachedKVCount = 0
+       }
+       let dynamicEndIndex = restInputs.count - cachedKVCount
++      // The reference latents (right before the text condition) are not split like the image: take one half.
++      let restInputs: [DynamicGraph.AnyTensor] =
++        referenceImageCount > 0 && cachedKVCount == 0
++        ? restInputs.enumerated().map { $0.0 == dynamicEndIndex - 19 ? firstHalfOfBatch($0.1, of: FloatType.self) : $0.1 }
++        : restInputs
+       if tokenLengthCond > tokenLengthUncond {
+         // This if-clause is useful because we compiled the graph with longest token, so later we don't need to trigger the automatic re-compilation.
+         let xCond = firstInput[
+@@ -5718,6 +5779,8 @@ extension UNetFromNNC {
          axis: 1, videoOutputCond,
          audioOutputCond.reshaped(.NHWC(batchSize, audioHeight, startWidth, shape[3])))
        return Functional.concat(axis: 0, etUncond, etCond)
@@ -9197,7 +9635,7 @@ index 0e75799..7abe0c6 100644
      case .seedvr2_3b, .seedvr2_7b:
        let timestep = DynamicGraph.Tensor<FloatType>(restInputs[0])
        let text = DynamicGraph.Tensor<FloatType>(restInputs[1])
-@@ -5825,9 +5867,9 @@ extension UNetFromNNC {
+@@ -5825,9 +5888,9 @@ extension UNetFromNNC {
        return ((rows * 32 + 23) / 24, height)
      case .v1, .v2, .kandinsky21, .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageC,
        .wurstchenStageB, .sd3, .pixart, .auraflow, .flux1, .sd3Large, .hunyuanVideo, .wan21_1_3b,
@@ -9209,7 +9647,7 @@ index 0e75799..7abe0c6 100644
        .ideogram4, .krea2, .longcatVideoAvatar1_5:
        return (0, 0)
      case .ltx2, .ltx2_3:
-@@ -5958,8 +6000,8 @@ extension UNetFromNNC {
+@@ -5958,8 +6021,8 @@ extension UNetFromNNC {
        .hiDreamI1,
        .kandinsky21, .qwenImage, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner, .ssd1b,
        .svdI2v, .v1, .v2,
@@ -9220,7 +9658,7 @@ index 0e75799..7abe0c6 100644
        tileScaleFactor = 8
      case .hiDreamO1:
        tileScaleFactor = 32
-@@ -6206,9 +6248,9 @@ extension UNetFromNNC {
+@@ -6206,9 +6269,9 @@ extension UNetFromNNC {
          c = newC
        case .v2, .sd3, .sd3Large, .pixart, .auraflow, .kandinsky21, .svdI2v, .wurstchenStageC,
          .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1, .hiDreamO1,
@@ -9232,7 +9670,7 @@ index 0e75799..7abe0c6 100644
          .ideogram4, .krea2,
          .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
          fatalError()
-@@ -6247,11 +6289,11 @@ extension UNetFromNNC {
+@@ -6247,11 +6310,11 @@ extension UNetFromNNC {
        return x
      case .v1, .v2, .sd3, .sd3Large, .pixart, .auraflow, .flux1, .sdxlBase, .sdxlRefiner, .ssd1b,
        .svdI2v, .kandinsky21, .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1,
@@ -12408,54 +12846,3 @@ index a8647f3..7fca0bc 100644
    ]
  )
  
-diff --git a/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift b/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
---- a/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
-+++ b/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
-@@ -710,6 +710,18 @@
-   }
- }
- 
-+/// With classifier-free guidance FLUX.2 runs the unconditional and the conditional branch one after the other, each
-+/// with half of the batch. The reference latents are encoded once for the whole (unconditional + conditional) batch,
-+/// and both halves are the same picture, so one branch takes the first half.
-+private func firstHalfOfBatch<FloatType: TensorNumeric & BinaryFloatingPoint>(
-+  _ tensor: DynamicGraph.AnyTensor, of: FloatType.Type
-+) -> DynamicGraph.AnyTensor {
-+  let shape = tensor.shape
-+  guard shape.count == 3, shape[0] >= 2, shape[0] % 2 == 0 else { return tensor }
-+  return DynamicGraph.Tensor<FloatType>(tensor)[0..<(shape[0] / 2), 0..<shape[1], 0..<shape[2]]
-+    .copied()
-+}
-+
- extension UNetFromNNC {
-   public var model: AnyModel? { return unet?.unwrapped }
-   public var modelAndWeightMapper: (AnyModel, ModelWeightMapper)? {
-@@ -3938,12 +3950,16 @@
-         cachedKVCount = 0
-       }
-       let dynamicEndIndex = inputs.count - cachedKVCount
-+      // The reference latents (right before the text condition) are not split like the image: take one half.
-+      let hasDenseReferences = referenceImageCount > 0 && cachedKVCount == 0
-       let inputs: [DynamicGraph.AnyTensor] = inputs.enumerated().map {
-         let shape = $0.1.shape
-         switch $0.0 {
-         case 0:
-           return DynamicGraph.Tensor<FloatType>($0.1)[
-             0..<(shape[0] / 2), 0..<shape[1], 0..<shape[2], 0..<shape[3]]
-+        case dynamicEndIndex - 19 where hasDenseReferences:
-+          return firstHalfOfBatch($0.1, of: FloatType.self)
-         case dynamicEndIndex - 18:
-           return DynamicGraph.Tensor<Float>($0.1)[
-             0..<(shape[0] / 2), 0..<max(tokenLengthUncond, tokenLengthCond), 0..<shape[2]]
-@@ -5312,6 +5328,11 @@
-         cachedKVCount = 0
-       }
-       let dynamicEndIndex = restInputs.count - cachedKVCount
-+      // The reference latents (right before the text condition) are not split like the image: take one half.
-+      let restInputs: [DynamicGraph.AnyTensor] =
-+        referenceImageCount > 0 && cachedKVCount == 0
-+        ? restInputs.enumerated().map { $0.0 == dynamicEndIndex - 19 ? firstHalfOfBatch($0.1, of: FloatType.self) : $0.1 }
-+        : restInputs
-       if tokenLengthCond > tokenLengthUncond {
-         // This if-clause is useful because we compiled the graph with longest token, so later we don't need to trigger the automatic re-compilation.
-         let xCond = firstInput[
