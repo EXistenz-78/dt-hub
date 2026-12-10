@@ -2,7 +2,7 @@
 
 This is a custom build of `gRPCServerCLI` (the Draw Things image server), so that [DT Hub](https://github.com/EXistenz-78/dt-hub) can use things the official server does not have:
 
-- **Ideogram 4.6 dev** (new, text to image; see below), and the corrected colours of Ideogram 4 / 4 Fast.
+- **Ideogram 4.6 dev** (new, text to image and editing; see below), and the corrected colours of Ideogram 4 / 4 Fast.
 - **Ming-Image 0.1 Design** (`ming_image`): text to image, transparent (RGBA) output, image editing with reference pictures, and Z-Image LoRAs (new in this build, see below).
 - **Ming-Image 0.1 Design-Layer** (new): splits a flat design into transparent layers (see below).
 - **Krea 2 Edit LoRAs** with reference pictures, for example [Krea 2 General Edit V2](https://huggingface.co/conradlocke/krea2-identity-edit).
@@ -24,11 +24,12 @@ This build uses only the models folder it is started with: it never lists, reads
 
 ## Ideogram 4.6 dev (new)
 
-[Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) (Ideogram, its own non-commercial licence; commercial use only below US$1,000,000 of yearly revenue and on the licence's conditions) is run with the engine's Ideogram 4 graph: its model version is `ideogram_4`, and a file that holds the reference projector (`__ref_proj__`) is recognised as 4.6. Text to image only; editing with reference pictures is not supported yet.
+[Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) (Ideogram, its own non-commercial licence; commercial use only below US$1,000,000 of yearly revenue and on the licence's conditions) is run with the engine's Ideogram 4 graph: its model version is `ideogram_4`, and a file that holds the reference projector (`__ref_proj__`) is recognised as 4.6. Text to image and editing.
 
 - **Converting the model:** [Model Converter](https://github.com/EXistenz-78/Fibo-Converter/releases/latest) 1.7, tab *Ideogram 4.6*. It writes `ideogram_4_6_dev_i8x.ckpt` (about 9 GB) or `_f16.ckpt` (about 19 GB) and the `custom.json` entry, which DT Hub imports into `DTH_models.json`. The text encoder (`qwen_3_vl_8b_instruct_q8p.ckpt`) and the VAE (`flux_2_vae_f16.ckpt`) are Ideogram 4's.
 - **Settings:** 12 steps, guidance 1, Shift 1, DDIM Trailing. The step spacing is Ideogram's own (logit-normal, shifted with the resolution), so Resolution Dependent Shift changes nothing.
 - **Time and memory:** on a Mac Studio, about 1.5 minutes at 1024 px and 8 minutes at 2048 px with the 8-bit file.
+- **Editing:** the model entry carries `"modifier": "kontext"`. The start image, then the Moodboard pictures that are on, are the references (“image 1”, “image 2”… in the prompt): each keeps its proportions, with sides multiple of 32, no larger than the output, and 20480 tokens in all. Guidance has no effect with references. Putting back the unchanged pixels is done by DT Hub, not by the server.
 - **Ideogram 4 and 4 Fast:** their VAE statistics were in the wrong order (upstream fix `fb309a61`), so the same seed now gives slightly different colours than with earlier builds.
 
 ## Ming-Image (new)

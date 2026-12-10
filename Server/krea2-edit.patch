@@ -4318,7 +4318,7 @@ index 0000000..0297284
 +  }
 +}
 diff --git a/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift b/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift
-index 5e774de..9aef586 100644
+index 5e774de..2e107e0 100644
 --- a/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift
 +++ b/Libraries/LocalImageGenerator/Sources/LocalImageGenerator.swift
 @@ -30,13 +30,39 @@ public func xorshift(_ a: UInt32) -> UInt32 {
@@ -4554,7 +4554,25 @@ index 5e774de..9aef586 100644
      case .zImage:
        let promptWithTemplate =
          "<|im_start|>user\n\(text)<|im_end|>\n<|im_start|>assistant\n"
-@@ -3831,13 +3989,13 @@ extension LocalImageGenerator {
+@@ -2227,10 +2385,13 @@ extension LocalImageGenerator {
+         paddingLength: paddedTextEncodingLength)
+       return result
+     case .ideogram4:
+-      let promptWithTemplate =
+-        "<|im_start|>user\n\(text)<|im_end|>\n<|im_start|>assistant\n"
+-      let negativePromptWithTemplate =
+-        "<|im_start|>user\n\(negativeText)<|im_end|>\n<|im_start|>assistant\n"
++      // Images to edit are passed with the kontext modifier: the canvas, then the shuffles.
++      // Ideogram 4.6 edits without guidance: the same text on both sides keeps the reference
++      // positions right and leaves guidance without effect.
++      let references = (modifier == .kontext || modifier == .kontextKv) ? images : 0
++      let promptWithTemplate = Ideogram4Prompt(text, references: references)
++      let negativePromptWithTemplate = Ideogram4Prompt(
++        references > 0 ? text : negativeText, references: references)
+       return tokenize(
+         graph: graph, tokenizer: tokenizerQwen3, text: promptWithTemplate,
+         negativeText: negativePromptWithTemplate,
+@@ -3831,13 +3992,13 @@ extension LocalImageGenerator {
          fatalError()
        case .qwenImage, .qwenImage2_1, .cosmos2_5_2b, .cosmos2_5_2_9b, .krea2:
          fatalError()
@@ -4570,7 +4588,20 @@ index 5e774de..9aef586 100644
          .ideogram4, .minimaxH3, .minimaxH3Image:
          break
        }
-@@ -3913,7 +4071,7 @@ extension LocalImageGenerator {
+@@ -3888,6 +4049,12 @@ extension LocalImageGenerator {
+     return (c, extraProjection)
+   }
+ 
++  private func promptImageCount(
++    _ shuffles: [(Tensor<FloatType>, Float)], version: ModelVersion
++  ) -> Int {
++    return version == .ideogram4 ? shuffles.filter { $0.1 > 0 }.count : shuffles.count
++  }
++
+   private func encodeImageCond(
+     startHeight: Int, startWidth: Int, graph: DynamicGraph,
+     image: DynamicGraph.Tensor<FloatType>?, depth: DynamicGraph.Tensor<FloatType>?,
+@@ -3913,7 +4080,7 @@ extension LocalImageGenerator {
        else { return (nil, []) }
        switch version {
        case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
@@ -4579,7 +4610,7 @@ index 5e774de..9aef586 100644
          return (Functional.averagePool(depth, filterSize: [8, 8], hint: Hint(stride: [8, 8])), [])
        case .flux1:
          let graph = depth.graph
-@@ -3931,7 +4089,7 @@ extension LocalImageGenerator {
+@@ -3931,7 +4098,7 @@ extension LocalImageGenerator {
          )
        case .hiDreamI1, .hiDreamO1:
          fatalError()
@@ -4588,7 +4619,7 @@ index 5e774de..9aef586 100644
          fatalError()
        case .flux2, .flux2_9b, .flux2_4b, .flux3_5b, .fibo2, .mossImage:
          fatalError()
-@@ -3951,10 +4109,10 @@ extension LocalImageGenerator {
+@@ -3951,10 +4118,10 @@ extension LocalImageGenerator {
        case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
          .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1, .cosmos2_5_2b,
@@ -4601,13 +4632,48 @@ index 5e774de..9aef586 100644
          .ideogram4, .krea2, .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
          return (nil, [])
        case .flux1:
-@@ -3981,8 +4139,62 @@ extension LocalImageGenerator {
+@@ -3981,8 +4148,97 @@ extension LocalImageGenerator {
          .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
          .hiDreamI1, .hiDreamO1, .wan22_5b, .zImage, .ernieImage, .cosmos2_5_2b,
          .cosmos2_5_2_9b, .seedvr2_3b,
 -        .seedvr2_7b, .ideogram4, .krea2, .minimaxH3:
-+        .seedvr2_7b, .kandinskySR, .ideogram4, .minimaxH3:
++        .seedvr2_7b, .kandinskySR, .minimaxH3:
          return (nil, [])
++      case .ideogram4:
++        // Ideogram 4.6 editing: the canvas, then each moodboard picture, keeping its proportions.
++        guard modifier == .kontext || modifier == .kontextKv else { return (nil, []) }
++        var sources = [DynamicGraph.Tensor<FloatType>]()
++        if let image = image {
++          sources.append(image)
++        }
++        for shuffle in shuffles where shuffle.1 > 0 {
++          sources.append(graph.variable(shuffle.0.toGPU(0)))
++        }
++        let sizes = Ideogram4ReferenceSizes(
++          sources.map { (height: $0.shape[1], width: $0.shape[2]) },
++          outputHeight: startHeight * 8, outputWidth: startWidth * 8)
++        let encoded = zip(sources, sizes).map { source, size in
++          let shape = source.shape
++          var fitted = source[0..<1, 0..<shape[1], 0..<shape[2], 0..<3].copied()
++          // Box-filter by whole factors first so large images don't alias when shrunk.
++          let reduction = min(shape[1] / size.height, shape[2] / size.width)
++          if reduction >= 2 {
++            fitted = Functional.averagePool(
++              fitted, filterSize: [reduction, reduction],
++              hint: Hint(stride: [reduction, reduction]))
++          }
++          let fittedShape = fitted.shape
++          if fittedShape[1] != size.height || fittedShape[2] != size.width {
++            fitted = Upsample(
++              .bilinear, widthScale: Float(size.width) / Float(fittedShape[2]),
++              heightScale: Float(size.height) / Float(fittedShape[1]))(fitted)
++          }
++          // The first 32 channels are the mean.
++          let latent = firstStage.encode(fitted, encoder: nil, cancellation: { _ in }).0
++          return firstStage.scale(
++            latent[0..<1, 0..<latent.shape[1], 0..<latent.shape[2], 0..<32].copied())
++        }
++        return (nil, encoded)
 +      case .krea2, .mingImage:
 +        // Krea 2 edit LoRAs read the source image(s) as clean latents with the target's grid: the
 +        // canvas when there is one, then each moodboard image. Each is center-cropped to the
@@ -4665,7 +4731,7 @@ index 5e774de..9aef586 100644
        case .minimaxH3Image:
          // Every picture (the canvas first, then the moodboard) is a reference latent. The VAE
          // sees each with its short edge within 1,024 to 2,048 pixels (ComfyUI's
-@@ -4133,10 +4345,10 @@ extension LocalImageGenerator {
+@@ -4133,10 +4389,10 @@ extension LocalImageGenerator {
        switch version {
        case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .svdI2v, .wurstchenStageC, .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4678,7 +4744,7 @@ index 5e774de..9aef586 100644
          .ideogram4, .krea2,
          .minimaxH3, .minimaxH3Image:
          return x
-@@ -4157,10 +4369,10 @@ extension LocalImageGenerator {
+@@ -4157,10 +4413,10 @@ extension LocalImageGenerator {
      switch version {
      case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
        .ssd1b, .wurstchenStageB, .wurstchenStageC, .flux1, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4691,7 +4757,7 @@ index 5e774de..9aef586 100644
        return false
      case .svdI2v:
        return true
-@@ -4177,8 +4389,8 @@ extension LocalImageGenerator {
+@@ -4177,8 +4433,8 @@ extension LocalImageGenerator {
      case .v1, .v2, .auraflow, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
        .ssd1b, .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .flux1, .hiDreamI1,
        .hiDreamO1, .qwenImage, .qwenImage2_1, .cosmos2_5_2b, .cosmos2_5_2_9b, .wan22_5b,
@@ -4702,7 +4768,7 @@ index 5e774de..9aef586 100644
        .krea2,
        .minimaxH3Image:
        return (1, image, nil)
-@@ -4283,8 +4495,8 @@ extension LocalImageGenerator {
+@@ -4283,8 +4539,8 @@ extension LocalImageGenerator {
      case .hunyuanVideo, .auraflow, .flux1, .hiDreamI1, .hiDreamO1, .qwenImage, .qwenImage2_1,
        .cosmos2_5_2b, .cosmos2_5_2_9b, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase,
        .sdxlRefiner, .ssd1b,
@@ -4713,7 +4779,7 @@ index 5e774de..9aef586 100644
        .ideogram4, .krea2,
        .minimaxH3, .minimaxH3Image:
        return (batchSize, 0)
-@@ -4346,7 +4558,7 @@ extension LocalImageGenerator {
+@@ -4346,7 +4602,7 @@ extension LocalImageGenerator {
        fatalError()
      case .qwenImage, .qwenImage2_1, .cosmos2_5_2b, .cosmos2_5_2_9b, .krea2:
        fatalError()
@@ -4722,7 +4788,7 @@ index 5e774de..9aef586 100644
        fatalError()
      case .flux1:
        let shape = encodedImage.shape
-@@ -4371,6 +4583,9 @@ extension LocalImageGenerator {
+@@ -4371,6 +4627,9 @@ extension LocalImageGenerator {
        fatalError()
      case .ltx2, .ltx2_3, .minimaxH3, .minimaxH3Image:
        fatalError()
@@ -4732,7 +4798,7 @@ index 5e774de..9aef586 100644
      }
    }
  
-@@ -4460,7 +4675,7 @@ extension LocalImageGenerator {
+@@ -4460,7 +4719,7 @@ extension LocalImageGenerator {
      // samplers trim a CFG-sized conditioning and keep the wrong rotary rows.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -4741,7 +4807,7 @@ index 5e774de..9aef586 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let noiseScalingFactor = ModelZoo.noiseScalingFactorForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
-@@ -4483,7 +4698,8 @@ extension LocalImageGenerator {
+@@ -4483,7 +4742,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -4751,7 +4817,7 @@ index 5e774de..9aef586 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -4493,7 +4709,7 @@ extension LocalImageGenerator {
+@@ -4493,7 +4753,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -4760,7 +4826,7 @@ index 5e774de..9aef586 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -4699,7 +4915,7 @@ extension LocalImageGenerator {
+@@ -4699,7 +4959,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -4769,7 +4835,7 @@ index 5e774de..9aef586 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -4726,6 +4942,7 @@ extension LocalImageGenerator {
+@@ -4726,6 +4986,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -4777,7 +4843,7 @@ index 5e774de..9aef586 100644
      let initTimestep = sampler.timestep(for: hiresFixStrength, sampling: sampling)
      let hiresFixEnabled =
        configuration.hiresFix && initTimestep.startStep > 0 && configuration.hiresFixStartWidth > 0
-@@ -4793,8 +5010,8 @@ extension LocalImageGenerator {
+@@ -4793,8 +5054,8 @@ extension LocalImageGenerator {
            * 4
          firstPassAudioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4788,7 +4854,16 @@ index 5e774de..9aef586 100644
          .longcatVideoAvatar1_5:
          firstPassChannels = 16
          firstPassScaleFactor = 8
-@@ -5031,6 +5248,7 @@ extension LocalImageGenerator {
+@@ -4924,7 +5185,7 @@ extension LocalImageGenerator {
+       clipL: configuration.separateClipL ? (configuration.clipLText ?? "") : nil,
+       openClipG: configuration.separateOpenClipG ? (configuration.openClipGText ?? "") : nil,
+       t5: configuration.separateT5 ? (configuration.t5Text ?? "") : nil,
+-      images: (image == nil ? 0 : 1) + shuffles.count, audios: audio == nil ? 0 : 1
++      images: (image == nil ? 0 : 1) + promptImageCount(shuffles, version: modelVersion), audios: audio == nil ? 0 : 1
+     )
+     return graph.withNoGrad {
+       let injectedTextEmbeddings = generateInjectedTextEmbeddings(
+@@ -5031,6 +5292,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4796,7 +4871,7 @@ index 5e774de..9aef586 100644
        var batchSize = (batchSize, 0)
        switch modelVersion {
        case .minimaxH3:
-@@ -5058,10 +5276,10 @@ extension LocalImageGenerator {
+@@ -5058,10 +5320,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4809,7 +4884,7 @@ index 5e774de..9aef586 100644
          break
        }
        if modifier == .inpainting || modifier == .editing || modifier == .double {
-@@ -5268,6 +5486,7 @@ extension LocalImageGenerator {
+@@ -5268,6 +5530,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4817,7 +4892,7 @@ index 5e774de..9aef586 100644
  
        if DeviceCapability.isLowPerformance {
          graph.garbageCollect()
-@@ -5576,7 +5795,7 @@ extension LocalImageGenerator {
+@@ -5576,7 +5839,7 @@ extension LocalImageGenerator {
          secondPassModelVersion = modelVersion
          secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(file)
        }
@@ -4826,7 +4901,7 @@ index 5e774de..9aef586 100644
          from: configuration.sampler, isCfgEnabled: isCfgEnabled,
          filePath: secondPassModelFilePath, modifier: modifier,
          version: secondPassModelVersion,
-@@ -5603,6 +5822,7 @@ extension LocalImageGenerator {
+@@ -5603,6 +5866,7 @@ extension LocalImageGenerator {
          tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
          cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
          scheduler: scheduler, of: FloatType.self)
@@ -4834,7 +4909,7 @@ index 5e774de..9aef586 100644
        let startStep: (integral: Int, fractional: Float)
        let xEnc: DynamicGraph.Tensor<FloatType>
        let secondPassTextGuidance: Float
-@@ -5628,8 +5848,8 @@ extension LocalImageGenerator {
+@@ -5628,8 +5892,8 @@ extension LocalImageGenerator {
          case .qwenImage2_1:
            channels = 64
          case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4845,7 +4920,7 @@ index 5e774de..9aef586 100644
            .longcatVideoAvatar1_5:
            channels = 16
          case .hiDreamO1:
-@@ -5899,7 +6119,7 @@ extension LocalImageGenerator {
+@@ -5899,7 +6163,7 @@ extension LocalImageGenerator {
      // H3 Image never uses CFG; see generateTextOnly.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -4854,7 +4929,7 @@ index 5e774de..9aef586 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
      let conditioning = ModelZoo.conditioningForModel(file)
-@@ -5921,7 +6141,8 @@ extension LocalImageGenerator {
+@@ -5921,7 +6185,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -4864,7 +4939,7 @@ index 5e774de..9aef586 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -5931,7 +6152,7 @@ extension LocalImageGenerator {
+@@ -5931,7 +6196,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -4873,7 +4948,7 @@ index 5e774de..9aef586 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -6107,7 +6328,7 @@ extension LocalImageGenerator {
+@@ -6107,7 +6372,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -4882,7 +4957,7 @@ index 5e774de..9aef586 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -6134,6 +6355,7 @@ extension LocalImageGenerator {
+@@ -6134,6 +6399,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -4890,7 +4965,7 @@ index 5e774de..9aef586 100644
      let initTimestep = sampler.timestep(for: strength, sampling: sampling)
      guard
        initTimestep.startStep > 0 || modelVersion == .svdI2v || modelVersion == .seedvr2_3b
-@@ -6198,8 +6420,8 @@ extension LocalImageGenerator {
+@@ -6198,8 +6464,8 @@ extension LocalImageGenerator {
          startHeight = image.shape[1] / 16 / imageScaleFactor
          audioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -4901,7 +4976,16 @@ index 5e774de..9aef586 100644
          .longcatVideoAvatar1_5:
          channels = 16
          startScaleFactor = 8
-@@ -6388,6 +6610,7 @@ extension LocalImageGenerator {
+@@ -6287,7 +6553,7 @@ extension LocalImageGenerator {
+       clipL: configuration.separateClipL ? (configuration.clipLText ?? "") : nil,
+       openClipG: configuration.separateOpenClipG ? (configuration.openClipGText ?? "") : nil,
+       t5: configuration.separateT5 ? (configuration.t5Text ?? "") : nil,
+-      images: 1 + shuffles.count
++      images: 1 + promptImageCount(shuffles, version: modelVersion)
+     )
+     var signposts = Set<ImageGeneratorSignpost>([
+       .textEncoded, .imageEncoded, .sampling(sampling.steps - initTimestep.roundedDownStartStep),
+@@ -6388,6 +6654,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -4909,7 +4993,7 @@ index 5e774de..9aef586 100644
        // Check if strength is 0.
        guard initTimestep.roundedDownStartStep < sampling.steps && configuration.strength > 0 else {
          let image = faceRestoreImage(image, configuration: configuration)
-@@ -6432,10 +6655,10 @@ extension LocalImageGenerator {
+@@ -6432,10 +6699,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -4922,7 +5006,7 @@ index 5e774de..9aef586 100644
          break
        }
        let imageSize: Int
-@@ -6623,6 +6846,7 @@ extension LocalImageGenerator {
+@@ -6623,6 +6890,7 @@ extension LocalImageGenerator {
            alternativeFilePath: alternativeDecoderFilePath,
            alternativeDecoderVersion: alternativeDecoderVersion,
            deviceProperties: DeviceCapability.deviceProperties)
@@ -4930,7 +5014,7 @@ index 5e774de..9aef586 100644
          let (sample, encodedImage) = modelPreloader.consumeFirstStageSample(
            firstStage.sample(
              image,
-@@ -6660,7 +6884,7 @@ extension LocalImageGenerator {
+@@ -6660,7 +6928,7 @@ extension LocalImageGenerator {
          let secondPassModelVersion = ModelVersion.wurstchenStageB
          let secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(
            ModelZoo.stageModelsForModel(file)[0])
@@ -4939,7 +5023,7 @@ index 5e774de..9aef586 100644
            from: configuration.sampler, isCfgEnabled: isCfgEnabled,
            filePath: secondPassModelFilePath, modifier: modifier,
            version: secondPassModelVersion,
-@@ -6688,6 +6912,7 @@ extension LocalImageGenerator {
+@@ -6688,6 +6956,7 @@ extension LocalImageGenerator {
            cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
            scheduler: scheduler, of: FloatType.self
          )
@@ -4947,7 +5031,7 @@ index 5e774de..9aef586 100644
          let noise = randomLatentNoise(
            graph: graph, batchSize: batchSize.0, startHeight: startHeight,
            startWidth: startWidth, channels: channels, seed: configuration.seed,
-@@ -6982,11 +7207,11 @@ extension LocalImageGenerator {
+@@ -6982,11 +7251,11 @@ extension LocalImageGenerator {
      }
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
        (ModelZoo.modifierForModel(configuration.model ?? "") == .qwenimageLayered
@@ -4961,7 +5045,7 @@ index 5e774de..9aef586 100644
        guard LoRAZoo.isModelDownloaded(file),
          modelVersion == loraVersion || refinerVersion == loraVersion
            || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -7049,11 +7274,11 @@ extension LocalImageGenerator {
+@@ -7049,11 +7318,11 @@ extension LocalImageGenerator {
      }
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
        (ModelZoo.modifierForModel(configuration.model ?? "") == .qwenimageLayered
@@ -4975,7 +5059,7 @@ index 5e774de..9aef586 100644
        guard LoRAZoo.isModelDownloaded(file),
          modelVersion == loraVersion || refinerVersion == loraVersion
            || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -7429,7 +7654,7 @@ extension LocalImageGenerator {
+@@ -7429,7 +7698,7 @@ extension LocalImageGenerator {
      // H3 Image never uses CFG; see generateTextOnly.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -4984,7 +5068,7 @@ index 5e774de..9aef586 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
      let conditioning = ModelZoo.conditioningForModel(file)
-@@ -7451,7 +7676,8 @@ extension LocalImageGenerator {
+@@ -7451,7 +7720,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -4994,7 +5078,7 @@ index 5e774de..9aef586 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -7461,7 +7687,7 @@ extension LocalImageGenerator {
+@@ -7461,7 +7731,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -5003,7 +5087,7 @@ index 5e774de..9aef586 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -7615,8 +7841,8 @@ extension LocalImageGenerator {
+@@ -7615,8 +7885,8 @@ extension LocalImageGenerator {
          startHeight = image.shape[1] / 16 / imageScaleFactor
          audioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -5014,7 +5098,7 @@ index 5e774de..9aef586 100644
          .longcatVideoAvatar1_5:
          channels = 16
          startScaleFactor = 8
-@@ -7728,7 +7954,7 @@ extension LocalImageGenerator {
+@@ -7728,7 +7998,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -5023,7 +5107,7 @@ index 5e774de..9aef586 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -7755,6 +7981,7 @@ extension LocalImageGenerator {
+@@ -7755,6 +8025,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -5031,7 +5115,16 @@ index 5e774de..9aef586 100644
      let initTimestep = sampler.timestep(for: strength, sampling: sampling)
      let graph = DynamicGraph()
      if externalOnDemand
-@@ -7895,6 +8122,7 @@ extension LocalImageGenerator {
+@@ -7803,7 +8074,7 @@ extension LocalImageGenerator {
+       clipL: configuration.separateClipL ? (configuration.clipLText ?? "") : nil,
+       openClipG: configuration.separateOpenClipG ? (configuration.openClipGText ?? "") : nil,
+       t5: configuration.separateT5 ? (configuration.t5Text ?? "") : nil,
+-      images: 1 + shuffles.count
++      images: 1 + promptImageCount(shuffles, version: modelVersion)
+     )
+     signposts.formUnion([
+       .textEncoded, .imageEncoded, .sampling(sampling.steps - initTimestep.roundedDownStartStep),
+@@ -7895,6 +8166,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -5039,7 +5132,7 @@ index 5e774de..9aef586 100644
        var firstPassImage: DynamicGraph.Tensor<FloatType>
        if modelVersion == .wurstchenStageC {
          // Try to resize the input image so we can encode with EfficientNetv2s properly.
-@@ -7927,10 +8155,10 @@ extension LocalImageGenerator {
+@@ -7927,10 +8199,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -5052,7 +5145,7 @@ index 5e774de..9aef586 100644
          break
        }
        let imageSize: Int
-@@ -8137,6 +8365,7 @@ extension LocalImageGenerator {
+@@ -8137,6 +8409,7 @@ extension LocalImageGenerator {
            alternativeFilePath: alternativeDecoderFilePath,
            alternativeDecoderVersion: alternativeDecoderVersion,
            deviceProperties: DeviceCapability.deviceProperties)
@@ -5060,7 +5153,7 @@ index 5e774de..9aef586 100644
          let (sample, _) = modelPreloader.consumeFirstStageSample(
            firstStage.sample(
              image,
-@@ -8151,7 +8380,7 @@ extension LocalImageGenerator {
+@@ -8151,7 +8424,7 @@ extension LocalImageGenerator {
          let secondPassModelVersion = ModelVersion.wurstchenStageB
          let secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(
            ModelZoo.stageModelsForModel(file)[0])
@@ -5069,7 +5162,7 @@ index 5e774de..9aef586 100644
            from: configuration.sampler, isCfgEnabled: isCfgEnabled,
            filePath: secondPassModelFilePath, modifier: modifier,
            version: secondPassModelVersion,
-@@ -8179,6 +8408,7 @@ extension LocalImageGenerator {
+@@ -8179,6 +8452,7 @@ extension LocalImageGenerator {
            cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
            scheduler: scheduler, of: FloatType.self
          )
@@ -5077,7 +5170,7 @@ index 5e774de..9aef586 100644
          let noise = randomLatentNoise(
            graph: graph, batchSize: batchSize.0, startHeight: startHeight,
            startWidth: startWidth, channels: channels, seed: configuration.seed,
-@@ -8400,7 +8630,7 @@ extension LocalImageGenerator {
+@@ -8400,7 +8674,7 @@ extension LocalImageGenerator {
      // H3 Image never uses CFG; see generateTextOnly.
      var isCfgEnabled =
        !ModelZoo.isConsistencyModelForModel(file) && !isGuidanceEmbedEnabled
@@ -5086,7 +5179,7 @@ index 5e774de..9aef586 100644
      let latentsScaling = ModelZoo.latentsScalingForModel(file)
      let paddedTextEncodingLength = ModelZoo.paddedTextEncodingLengthForModel(file)
      let conditioning = ModelZoo.conditioningForModel(file)
-@@ -8422,7 +8652,8 @@ extension LocalImageGenerator {
+@@ -8422,7 +8696,8 @@ extension LocalImageGenerator {
        ), tileOverlap: Int(configuration.diffusionTileOverlap))
      var alternativeDecoderFilePath: String? = nil
      var alternativeDecoderVersion: AlternativeDecoderVersion? =
@@ -5096,7 +5189,7 @@ index 5e774de..9aef586 100644
      let lora: [LoRAConfiguration] =
        (ModelZoo.builtinLoRAForModel(file)
          ? [
-@@ -8432,7 +8663,7 @@ extension LocalImageGenerator {
+@@ -8432,7 +8707,7 @@ extension LocalImageGenerator {
          ] : [])
        + configuration.loras.compactMap {
          guard let file = $0.file else { return nil }
@@ -5105,7 +5198,7 @@ index 5e774de..9aef586 100644
          guard LoRAZoo.isModelDownloaded(file),
            modelVersion == loraVersion || refinerVersion == loraVersion
              || (modelVersion == .kandinsky21 && loraVersion == .v1)
-@@ -8586,8 +8817,8 @@ extension LocalImageGenerator {
+@@ -8586,8 +8861,8 @@ extension LocalImageGenerator {
          startHeight = image.shape[1] / 16 / imageScaleFactor
          audioHeight = 0
        case .wurstchenStageC, .sd3, .sd3Large, .flux1, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -5116,7 +5209,7 @@ index 5e774de..9aef586 100644
          .longcatVideoAvatar1_5:
          channels = 16
          startScaleFactor = 8
-@@ -8699,7 +8930,7 @@ extension LocalImageGenerator {
+@@ -8699,7 +8974,7 @@ extension LocalImageGenerator {
        ? (Int(configuration.causalInference), max(0, Int(configuration.causalInferencePad))) : (0, 0)
      let cfgZeroStar = CfgZeroStarConfiguration(
        isEnabled: configuration.cfgZeroStar, zeroInitSteps: Int(configuration.cfgZeroInitSteps))
@@ -5125,7 +5218,7 @@ index 5e774de..9aef586 100644
        from: configuration.sampler, isCfgEnabled: isCfgEnabled,
        filePath: ModelZoo.filePathForModelDownloaded(file), modifier: modifier,
        version: modelVersion,
-@@ -8726,6 +8957,7 @@ extension LocalImageGenerator {
+@@ -8726,6 +9001,7 @@ extension LocalImageGenerator {
        tiledDiffusion: tiledDiffusion, teaCache: teaCache, causalInference: causalInference,
        cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
        scheduler: scheduler, of: FloatType.self)
@@ -5133,7 +5226,16 @@ index 5e774de..9aef586 100644
      let initTimestep = sampler.timestep(for: strength, sampling: sampling)
      let graph = DynamicGraph()
      if externalOnDemand
-@@ -8865,6 +9097,7 @@ extension LocalImageGenerator {
+@@ -8774,7 +9050,7 @@ extension LocalImageGenerator {
+       clipL: configuration.separateClipL ? (configuration.clipLText ?? "") : nil,
+       openClipG: configuration.separateOpenClipG ? (configuration.openClipGText ?? "") : nil,
+       t5: configuration.separateT5 ? (configuration.t5Text ?? "") : nil,
+-      images: 1 + shuffles.count
++      images: 1 + promptImageCount(shuffles, version: modelVersion)
+     )
+     signposts.formUnion([
+       .textEncoded, .imageEncoded, .sampling(sampling.steps), .imageDecoded,
+@@ -8865,6 +9141,7 @@ extension LocalImageGenerator {
          alternativeFilePath: alternativeDecoderFilePath,
          alternativeDecoderVersion: alternativeDecoderVersion,
          deviceProperties: DeviceCapability.deviceProperties)
@@ -5141,7 +5243,7 @@ index 5e774de..9aef586 100644
        var firstPassImage: DynamicGraph.Tensor<FloatType>
        if modelVersion == .wurstchenStageC {
          // Try to resize the input image so we can encode with EfficientNetv2s properly.
-@@ -8897,10 +9130,10 @@ extension LocalImageGenerator {
+@@ -8897,10 +9174,10 @@ extension LocalImageGenerator {
            hasCustom: custom != nil)
        case .auraflow, .flux1, .kandinsky21, .pixart, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner,
          .ssd1b, .v1, .v2, .wurstchenStageB, .wurstchenStageC, .hiDreamI1, .hiDreamO1, .qwenImage,
@@ -5154,7 +5256,7 @@ index 5e774de..9aef586 100644
          break
        }
        let imageSize: Int
-@@ -9254,6 +9487,7 @@ extension LocalImageGenerator {
+@@ -9254,6 +9531,7 @@ extension LocalImageGenerator {
            alternativeFilePath: alternativeDecoderFilePath,
            alternativeDecoderVersion: alternativeDecoderVersion,
            deviceProperties: DeviceCapability.deviceProperties)
@@ -5162,7 +5264,7 @@ index 5e774de..9aef586 100644
          let (sample, _) = modelPreloader.consumeFirstStageSample(
            firstStage.sample(
              image,
-@@ -9268,7 +9502,7 @@ extension LocalImageGenerator {
+@@ -9268,7 +9546,7 @@ extension LocalImageGenerator {
          let secondPassModelVersion = ModelVersion.wurstchenStageB
          let secondPassModelFilePath = ModelZoo.filePathForModelDownloaded(
            ModelZoo.stageModelsForModel(file)[0])
@@ -5171,7 +5273,7 @@ index 5e774de..9aef586 100644
            from: configuration.sampler, isCfgEnabled: isCfgEnabled,
            filePath: secondPassModelFilePath, modifier: modifier,
            version: secondPassModelVersion,
-@@ -9296,6 +9530,7 @@ extension LocalImageGenerator {
+@@ -9296,6 +9574,7 @@ extension LocalImageGenerator {
            cfgZeroStar: cfgZeroStar, isBF16: isBF16, weightsCache: weightsCache,
            scheduler: scheduler, of: FloatType.self
          )
@@ -5179,7 +5281,7 @@ index 5e774de..9aef586 100644
          let noise = randomLatentNoise(
            graph: graph, batchSize: batchSize.0, startHeight: startHeight,
            startWidth: startWidth, channels: channels, seed: configuration.seed,
-@@ -9539,3 +9774,125 @@ extension LocalImageGenerator {
+@@ -9539,3 +9818,125 @@ extension LocalImageGenerator {
      }
    }
  }
@@ -7548,6 +7650,69 @@ index 0d475c2..dc52981 100644
      {
        // If this is the case, we need to switch alpha channel with rgb channel.
        let shape = pixel.shape
+diff --git a/Libraries/SwiftDiffusion/Sources/Ideogram4_6References.swift b/Libraries/SwiftDiffusion/Sources/Ideogram4_6References.swift
+new file mode 100644
+index 0000000..74b749a
+--- /dev/null
++++ b/Libraries/SwiftDiffusion/Sources/Ideogram4_6References.swift
+@@ -0,0 +1,57 @@
++import Foundation
++import NNC
++
++/// The reference pictures of Ideogram 4.6's editing (ideogram-oss/ideogram4.6, pipeline_ideogram4_6.py).
++/// A reference token covers 32x32 pixels: 4x4 latents of 32 channels.
++
++/// The size, in pixels, each reference is encoded at: its own proportions, sides multiple of 32, no
++/// larger than the output, and all together within the model's 20480 reference tokens.
++public func Ideogram4ReferenceSizes(
++  _ sources: [(height: Int, width: Int)], outputHeight: Int, outputWidth: Int
++) -> [(height: Int, width: Int)] {
++  let maxTokens = 20_480
++  let outputPixels = Double(outputHeight) * Double(outputWidth)
++  var shrink = 1.0
++  while true {
++    let sizes = sources.map { source -> (height: Int, width: Int) in
++      let pixels = max(1, Double(source.height) * Double(source.width))
++      let scale = min(1, (outputPixels / pixels).squareRoot()) * shrink
++      return (
++        height: max(32, Int(Double(source.height) * scale) / 32 * 32),
++        width: max(32, Int(Double(source.width) * scale) / 32 * 32))
++    }
++    let tokens = sizes.reduce(0) { $0 + $1.height / 32 * ($1.width / 32) }
++    // One token per picture is as small as it gets.
++    guard tokens > maxTokens, tokens > sources.count else { return sizes }
++    shrink *= min(0.999, (Double(maxTokens) / Double(tokens)).squareRoot())
++  }
++}
++
++/// A normalized latent `[1, h, w, 32]` as `[1, h/4 * w/4, 512]`, each token holding its 4x4 patch in
++/// row, column, channel order.
++public func Ideogram4ReferenceTokens<FloatType: TensorNumeric & BinaryFloatingPoint>(
++  _ latent: DynamicGraph.Tensor<FloatType>
++) -> DynamicGraph.Tensor<FloatType> {
++  let shape = latent.shape
++  precondition(shape.count == 4 && shape[0] == 1 && shape[3] == 32)
++  precondition(shape[1] % 4 == 0 && shape[2] % 4 == 0)
++  let height = shape[1] / 4
++  let width = shape[2] / 4
++  return latent.copied().reshaped(format: .NHWC, shape: [height, 4, width, 4, 32])
++    .permuted(0, 2, 1, 3, 4).contiguous().reshaped(.HWC(1, height * width, 512))
++}
++
++/// With reference pictures the prompt has no final assistant turn.
++public func Ideogram4Prompt(_ text: String, references: Int) -> String {
++  return "<|im_start|>user\n\(text)<|im_end|>\n"
++    + (references > 0 ? "" : "<|im_start|>assistant\n")
++}
++
++/// How many reference tokens follow the text in the context the sampler gets. With guidance the
++/// context holds them twice, after the negative text and after the positive one.
++public func Ideogram4ReferenceLength(
++  contextLength: Int, tokenLengthUncond: Int, tokenLengthCond: Int, isCfgEnabled: Bool
++) -> Int {
++  let textLength = (isCfgEnabled ? tokenLengthUncond : 0) + tokenLengthCond
++  return max(0, contextLength - textLength) / (isCfgEnabled ? 2 : 1)
++}
 diff --git a/Libraries/SwiftDiffusion/Sources/Ideogram4_6Schedule.swift b/Libraries/SwiftDiffusion/Sources/Ideogram4_6Schedule.swift
 new file mode 100644
 index 0000000..2fc8b53
@@ -7887,7 +8052,7 @@ index 43fe271..8db2db9 100644
    }
    var index = height * width
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift b/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
-index 1026f4d..67d3ba0 100644
+index 1026f4d..5bf2487 100644
 --- a/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
 +++ b/Libraries/SwiftDiffusion/Sources/Models/Ideogram4.swift
 @@ -15,6 +15,33 @@ func Ideogram4HasUnconditionalDiT(graph: DynamicGraph, filePath: String) -> Bool
@@ -7924,6 +8089,58 @@ index 1026f4d..67d3ba0 100644
  public func Ideogram4TimeEmbedding<FloatType: TensorNumeric & BinaryFloatingPoint>(
    timestep: Float, dim: Int = 4_608, of dataType: FloatType.Type = FloatType.self
  ) -> Tensor<FloatType> {
+@@ -30,15 +57,17 @@ public func Ideogram4TimeEmbedding<FloatType: TensorNumeric & BinaryFloatingPoin
+ }
+ 
+ public func Ideogram4RotaryPositionEmbedding<FloatType: TensorNumeric & BinaryFloatingPoint>(
+-  textLength: Int, gridHeight: Int, gridWidth: Int, of dataType: FloatType.Type = FloatType.self
++  textLength: Int, gridHeight: Int, gridWidth: Int,
++  referenceGrids: [(height: Int, width: Int)] = [], of dataType: FloatType.Type = FloatType.self
+ ) -> Tensor<FloatType> {
+   let headDim = 256
+   let half = headDim / 2
+   let theta: Double = 5_000_000
+   let imagePositionOffset = 65_536
+   let imageLength = gridHeight * gridWidth
++  let referenceLength = referenceGrids.reduce(0) { $0 + $1.height * $1.width }
+   var rotary = Tensor<FloatType>(
+-    .CPU, .NHWC(1, imageLength + textLength, 1, headDim))
++    .CPU, .NHWC(1, imageLength + textLength + referenceLength, 1, headDim))
+   for y in 0..<gridHeight {
+     for x in 0..<gridWidth {
+       let i = y * gridWidth + x
+@@ -65,6 +94,31 @@ public func Ideogram4RotaryPositionEmbedding<FloatType: TensorNumeric & BinaryFl
+       rotary[0, offset, 0, k * 2 + 1] = FloatType(sin(angle))
+     }
+   }
++  // Reference tokens follow the text, as in Ideogram 4.6's `_reference_position_ids`: each picture's
++  // grid starts one position past the previous one's longest side.
++  var offset = imageLength + textLength
++  var base = textLength
++  for grid in referenceGrids {
++    for y in 0..<grid.height {
++      for x in 0..<grid.width {
++        for k in 0..<half {
++          let position: Int
++          if k < 60 && k % 3 == 1 {
++            position = base + y
++          } else if k < 60 && k % 3 == 2 {
++            position = base + x
++          } else {
++            position = base
++          }
++          let angle = Double(position) / pow(theta, Double(k * 2) / Double(headDim))
++          rotary[0, offset, 0, k * 2] = FloatType(cos(angle))
++          rotary[0, offset, 0, k * 2 + 1] = FloatType(sin(angle))
++        }
++        offset += 1
++      }
++    }
++    base += max(grid.height, grid.width) + 1
++  }
+   return rotary
+ }
+ 
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/KandinskySR.swift b/Libraries/SwiftDiffusion/Sources/Models/KandinskySR.swift
 new file mode 100644
 index 0000000..63508d8
@@ -9229,7 +9446,7 @@ index 219513b..dac4e42 100644
    return Model([x, rot], [out])
  }
 diff --git a/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift b/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
-index 0e75799..329d51f 100644
+index 0e75799..534720a 100644
 --- a/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
 +++ b/Libraries/SwiftDiffusion/Sources/Models/UNetProtocol.swift
 @@ -131,11 +131,11 @@ extension UNetProtocol {
@@ -9536,7 +9753,25 @@ index 0e75799..329d51f 100644
      case .seedvr2_3b, .seedvr2_7b:
        let x = DynamicGraph.Tensor<FloatType>(inputs[0])
        let shape = x.shape
-@@ -3773,17 +3812,24 @@ extension UNetFromNNC {
+@@ -3659,9 +3698,15 @@ extension UNetFromNNC {
+       let useUnconditionalDiT = unconditionalUNet != nil
+       let useConditional =
+         useUnconditionalDiT || (isCfgEnabled && tokenLengthCond > tokenLengthUncond)
++      // Ideogram 4.6 reference tokens follow each text.
++      let referenceLength = Ideogram4ReferenceLength(
++        contextLength: textShape[1], tokenLengthUncond: tokenLengthUncond,
++        tokenLengthCond: tokenLengthCond, isCfgEnabled: isCfgEnabled && !useUnconditionalDiT)
++      let uncondLength = tokenLengthUncond + referenceLength
++      let condLength = tokenLengthCond + referenceLength
+       let textOffset =
+-        useUnconditionalDiT ? 0 : (isCfgEnabled && useConditional ? tokenLengthUncond : 0)
+-      let textLength = useConditional || !isCfgEnabled ? tokenLengthCond : tokenLengthUncond
++        useUnconditionalDiT ? 0 : (isCfgEnabled && useConditional ? uncondLength : 0)
++      let textLength = useConditional || !isCfgEnabled ? condLength : uncondLength
+       let textInput = text[
+         0..<batchSize, textOffset..<(textOffset + textLength), 0..<textShape[2]
+       ].copied()
+@@ -3773,17 +3818,24 @@ extension UNetFromNNC {
        unet.compile(inputs: inputs)
        // TODO: TeaCache insert here.
        return
@@ -9566,7 +9801,7 @@ index 0e75799..329d51f 100644
        let inputs: [DynamicGraph.AnyTensor] = inputs.enumerated().compactMap {
          let shape = $0.1.shape
          switch $0.0 {
-@@ -3904,12 +3950,16 @@ extension UNetFromNNC {
+@@ -3904,12 +3956,16 @@ extension UNetFromNNC {
          cachedKVCount = 0
        }
        let dynamicEndIndex = inputs.count - cachedKVCount
@@ -9583,7 +9818,77 @@ index 0e75799..329d51f 100644
          case dynamicEndIndex - 18:
            return DynamicGraph.Tensor<Float>($0.1)[
              0..<(shape[0] / 2), 0..<max(tokenLengthUncond, tokenLengthCond), 0..<shape[2]]
-@@ -4936,19 +4986,25 @@ extension UNetFromNNC {
+@@ -4547,8 +4603,13 @@ extension UNetFromNNC {
+         let text = DynamicGraph.Tensor<FloatType>(restInputs[0])
+         let textShape = text.shape
+         precondition(textShape.count == 3 && textShape[0] == batchSize)
++        let condLength =
++          tokenLengthCond
++          + Ideogram4ReferenceLength(
++            contextLength: textShape[1], tokenLengthUncond: tokenLengthUncond,
++            tokenLengthCond: tokenLengthCond, isCfgEnabled: false)
+         let textCond = text[
+-          0..<batchSize, 0..<tokenLengthCond, 0..<textShape[2]
++          0..<batchSize, 0..<condLength, 0..<textShape[2]
+         ].copied()
+         let etCond = unet(
+           inputs: xCond,
+@@ -4570,12 +4631,17 @@ extension UNetFromNNC {
+       let text = DynamicGraph.Tensor<FloatType>(restInputs[0])
+       let textShape = text.shape
+       precondition(textShape.count == 3)
++      let referenceLength = Ideogram4ReferenceLength(
++        contextLength: textShape[1], tokenLengthUncond: tokenLengthUncond,
++        tokenLengthCond: tokenLengthCond, isCfgEnabled: isCfgEnabled)
++      let uncondLength = tokenLengthUncond + referenceLength
++      let condLength = tokenLengthCond + referenceLength
+       let imageIndicator = restInputs[1]
+       let fixedSuffix = Array(restInputs[2...])
+       let shape = firstInput.shape
+       guard isCfgEnabled else {
+         let textInput = text[
+-          0..<shape[0], 0..<tokenLengthCond, 0..<textShape[2]
++          0..<shape[0], 0..<condLength, 0..<textShape[2]
+         ].copied()
+         let et = unet(
+           inputs: firstInput, [textInput, imageIndicator] + fixedSuffix
+@@ -4590,7 +4656,7 @@ extension UNetFromNNC {
+           (shape[0] / 2)..<shape[0], 0..<shape[1], 0..<shape[2], 0..<shape[3]
+         ].copied()
+         let textCond = text[
+-          0..<batchSize, tokenLengthUncond..<(tokenLengthUncond + tokenLengthCond),
++          0..<batchSize, uncondLength..<(uncondLength + condLength),
+           0..<textShape[2]
+         ].copied()
+         etCond = unet(
+@@ -4604,7 +4670,7 @@ extension UNetFromNNC {
+           0..<(shape[0] / 2), 0..<shape[1], 0..<shape[2], 0..<shape[3]
+         ].copied()
+         let textUncond = text[
+-          0..<batchSize, 0..<tokenLengthUncond, 0..<textShape[2]
++          0..<batchSize, 0..<uncondLength, 0..<textShape[2]
+         ].copied()
+         etUncond = unet(
+           inputs: xUncond, [textUncond, imageIndicator] + fixedSuffix
+@@ -4614,7 +4680,7 @@ extension UNetFromNNC {
+           0..<(shape[0] / 2), 0..<shape[1], 0..<shape[2], 0..<shape[3]
+         ].copied()
+         let textUncond = text[
+-          0..<batchSize, 0..<tokenLengthUncond, 0..<textShape[2]
++          0..<batchSize, 0..<uncondLength, 0..<textShape[2]
+         ].copied()
+         etUncond = unet(
+           inputs: xUncond, [textUncond, imageIndicator] + fixedSuffix
+@@ -4627,7 +4693,7 @@ extension UNetFromNNC {
+           (shape[0] / 2)..<shape[0], 0..<shape[1], 0..<shape[2], 0..<shape[3]
+         ].copied()
+         let textCond = text[
+-          0..<batchSize, tokenLengthUncond..<(tokenLengthUncond + tokenLengthCond),
++          0..<batchSize, uncondLength..<(uncondLength + condLength),
+           0..<textShape[2]
+         ].copied()
+         etCond = unet(
+@@ -4936,19 +5002,25 @@ extension UNetFromNNC {
          }
          return et
        }
@@ -9614,7 +9919,7 @@ index 0e75799..329d51f 100644
        if roundUpTokenLengthCond > roundUpTokenLengthUncond {
          // This if-clause is useful because we compiled the graph with longest token, so later we don't need to trigger the automatic re-compilation.
          let xCond = firstInput[
-@@ -5272,6 +5328,11 @@ extension UNetFromNNC {
+@@ -5272,6 +5344,11 @@ extension UNetFromNNC {
          cachedKVCount = 0
        }
        let dynamicEndIndex = restInputs.count - cachedKVCount
@@ -9626,7 +9931,7 @@ index 0e75799..329d51f 100644
        if tokenLengthCond > tokenLengthUncond {
          // This if-clause is useful because we compiled the graph with longest token, so later we don't need to trigger the automatic re-compilation.
          let xCond = firstInput[
-@@ -5718,6 +5779,8 @@ extension UNetFromNNC {
+@@ -5718,6 +5795,8 @@ extension UNetFromNNC {
          axis: 1, videoOutputCond,
          audioOutputCond.reshaped(.NHWC(batchSize, audioHeight, startWidth, shape[3])))
        return Functional.concat(axis: 0, etUncond, etCond)
@@ -9635,7 +9940,7 @@ index 0e75799..329d51f 100644
      case .seedvr2_3b, .seedvr2_7b:
        let timestep = DynamicGraph.Tensor<FloatType>(restInputs[0])
        let text = DynamicGraph.Tensor<FloatType>(restInputs[1])
-@@ -5825,9 +5888,9 @@ extension UNetFromNNC {
+@@ -5825,9 +5904,9 @@ extension UNetFromNNC {
        return ((rows * 32 + 23) / 24, height)
      case .v1, .v2, .kandinsky21, .sdxlBase, .sdxlRefiner, .ssd1b, .svdI2v, .wurstchenStageC,
        .wurstchenStageB, .sd3, .pixart, .auraflow, .flux1, .sd3Large, .hunyuanVideo, .wan21_1_3b,
@@ -9647,7 +9952,7 @@ index 0e75799..329d51f 100644
        .ideogram4, .krea2, .longcatVideoAvatar1_5:
        return (0, 0)
      case .ltx2, .ltx2_3:
-@@ -5958,8 +6021,8 @@ extension UNetFromNNC {
+@@ -5958,8 +6037,8 @@ extension UNetFromNNC {
        .hiDreamI1,
        .kandinsky21, .qwenImage, .sd3, .sd3Large, .sdxlBase, .sdxlRefiner, .ssd1b,
        .svdI2v, .v1, .v2,
@@ -9658,7 +9963,7 @@ index 0e75799..329d51f 100644
        tileScaleFactor = 8
      case .hiDreamO1:
        tileScaleFactor = 32
-@@ -6206,9 +6269,9 @@ extension UNetFromNNC {
+@@ -6206,9 +6285,9 @@ extension UNetFromNNC {
          c = newC
        case .v2, .sd3, .sd3Large, .pixart, .auraflow, .kandinsky21, .svdI2v, .wurstchenStageC,
          .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1, .hiDreamO1,
@@ -9670,7 +9975,7 @@ index 0e75799..329d51f 100644
          .ideogram4, .krea2,
          .longcatVideoAvatar1_5, .minimaxH3, .minimaxH3Image:
          fatalError()
-@@ -6247,11 +6310,11 @@ extension UNetFromNNC {
+@@ -6247,11 +6326,11 @@ extension UNetFromNNC {
        return x
      case .v1, .v2, .sd3, .sd3Large, .pixart, .auraflow, .flux1, .sdxlBase, .sdxlRefiner, .ssd1b,
        .svdI2v, .kandinsky21, .wurstchenStageB, .hunyuanVideo, .wan21_1_3b, .wan21_14b, .hiDreamI1,
@@ -11407,7 +11712,7 @@ index 9d167ee..2ed80b1 100644
                  fatalError()
                }
 diff --git a/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift b/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift
-index b364789..1f8f32f 100644
+index b364789..1d754df 100644
 --- a/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift
 +++ b/Libraries/SwiftDiffusion/Sources/UNetFixedEncoder.swift
 @@ -20,6 +20,8 @@ public struct UNetFixedEncoder<FloatType: TensorNumeric & BinaryFloatingPoint> {
@@ -11455,7 +11760,74 @@ index b364789..1f8f32f 100644
        fatalError()
      }
    }
-@@ -869,12 +871,32 @@ extension UNetFixedEncoder {
+@@ -718,12 +720,64 @@ extension UNetFixedEncoder {
+         useUnconditionalDiT
+         ? tokenLengthCond
+         : (isCfgEnabled ? max(tokenLengthUncond, tokenLengthCond) : tokenLengthCond)
++      // Reference pictures (Ideogram 4.6 editing): projected here, once, and appended to the text.
++      var context: DynamicGraph.AnyTensor = fixedConditions[0]
++      var referenceGrids = [(height: Int, width: Int)]()
++      if !referenceImages.isEmpty
++        && Ideogram4HasReferenceProjector(graph: graph, filePath: filePath)
++      {
++        referenceGrids = referenceImages.map { (height: $0.shape[1] / 4, width: $0.shape[2] / 4) }
++        let referenceLength = referenceGrids.reduce(0) { $0 + $1.height * $1.width }
++        var tokens = graph.variable(
++          .GPU(0), .HWC(batchSize, referenceLength, 512), of: FloatType.self)
++        var offset = 0
++        for image in referenceImages {
++          let imageTokens = Ideogram4ReferenceTokens(image)
++          let length = imageTokens.shape[1]
++          for i in 0..<batchSize {
++            tokens[i..<(i + 1), offset..<(offset + length), 0..<512] = imageTokens
++          }
++          offset += length
++        }
++        let (_, referenceProjector) = Ideogram4ReferenceProjector()
++        referenceProjector.maxConcurrency = .limit(4)
++        referenceProjector.compile(inputs: tokens)
++        graph.openStore(
++          filePath, flags: .readOnly, externalStore: TensorData.externalStore(filePath: filePath)
++        ) { store in
++          store.read(
++            "__ref_proj__", model: referenceProjector,
++            codec: [.jit, .q6p, .q8p, .i8x, .ezm7, externalData])
++        }
++        let references = referenceProjector(inputs: tokens)[0].as(of: FloatType.self)
++        let text = DynamicGraph.Tensor<FloatType>(context)
++        // With guidance both halves get the references.
++        let textLengths =
++          isCfgEnabled && !useUnconditionalDiT
++          ? [tokenLengthUncond, tokenLengthCond] : [tokenLengthCond]
++        var joined = graph.variable(
++          .GPU(0),
++          .HWC(batchSize, textLength + referenceLength * textLengths.count, 4_608),
++          of: FloatType.self)
++        var source = 0
++        var target = 0
++        for length in textLengths {
++          joined[0..<batchSize, target..<(target + length), 0..<4_608] =
++            text[0..<batchSize, source..<(source + length), 0..<4_608]
++          source += length
++          target += length
++          joined[0..<batchSize, target..<(target + referenceLength), 0..<4_608] = references
++          target += referenceLength
++        }
++        context = joined
++      }
+       let rotary = graph.variable(
+         Ideogram4RotaryPositionEmbedding(
+-          textLength: maxTextLength, gridHeight: h, gridWidth: w, of: FloatType.self
++          textLength: maxTextLength, gridHeight: h, gridWidth: w, referenceGrids: referenceGrids,
++          of: FloatType.self
+         ).toGPU(0))
+       let conditionalConditions =
+-        [fixedConditions[0], fixedConditions[1], rotary] + Array(fixedConditions[2...])
++        [context, fixedConditions[1], rotary] + Array(fixedConditions[2...])
+       guard useUnconditionalDiT else { return (conditionalConditions, nil) }
+ 
+       let (_, unconditionalFixed) = Ideogram4Fixed(
+@@ -869,12 +923,32 @@ extension UNetFixedEncoder {
          weightsCache.attach("\(filePath):[fixed]", from: unetFixed.parameters)
        }
        let maxTextLength = isCfgEnabled ? max(tokenLengthUncond, tokenLengthCond) : tokenLengthCond
@@ -11490,7 +11862,7 @@ index b364789..1f8f32f 100644
      case .sdxlBase, .ssd1b:
        let batchSize = textEncoding[0].shape[0]
        let maxTokenLength = textEncoding[0].shape[1]
-@@ -1021,7 +1043,7 @@ extension UNetFixedEncoder {
+@@ -1021,7 +1095,7 @@ extension UNetFixedEncoder {
        kvs.append(
          contentsOf: unetFixed(inputs: zeroProj, numFramesEmb).map { $0.as(of: FloatType.self) })
        return (kvs, unetFixedWeightMapper)
@@ -11499,7 +11871,7 @@ index b364789..1f8f32f 100644
        return (textEncoding, nil)
      case .hiDreamO1:
        precondition(textEncoding.count == 36 * 2)
-@@ -1322,12 +1344,12 @@ extension UNetFixedEncoder {
+@@ -1322,12 +1396,12 @@ extension UNetFixedEncoder {
            dualAttentionLayers: [])
        case .v1, .v2, .auraflow, .flux1, .kandinsky21, .pixart, .sdxlBase, .sdxlRefiner, .ssd1b,
          .svdI2v, .wurstchenStageB, .wurstchenStageC, .hunyuanVideo, .wan21_1_3b, .wan21_14b,
@@ -11515,7 +11887,7 @@ index b364789..1f8f32f 100644
          fatalError()
        }
        var timeEmbeds = graph.variable(
-@@ -2866,12 +2888,12 @@ extension UNetFixedEncoder {
+@@ -2866,12 +2940,12 @@ extension UNetFixedEncoder {
          let rotaryEmbeddingUncond = Tensor<FloatType>(
            from: ZImageRotaryPositionEmbedding(
              height: h, width: w, tokenLength: roundUpTokenLengthUncond,
@@ -11530,7 +11902,7 @@ index b364789..1f8f32f 100644
          ).toGPU(0)
          rotaryEmbeddings = [
            graph.variable(rotaryEmbeddingUncond), graph.variable(rotaryEmbeddingCond),
-@@ -2880,7 +2902,7 @@ extension UNetFixedEncoder {
+@@ -2880,7 +2954,7 @@ extension UNetFixedEncoder {
          let rotaryEmbedding = Tensor<FloatType>(
            from: ZImageRotaryPositionEmbedding(
              height: h, width: w, tokenLength: roundUpTokenLengthCond,
@@ -11539,7 +11911,7 @@ index b364789..1f8f32f 100644
          ).toGPU(0)
          let rot = graph.variable(rotaryEmbedding)
          rotaryEmbeddings = [rot, rot]
-@@ -3012,6 +3034,170 @@ extension UNetFixedEncoder {
+@@ -3012,6 +3086,170 @@ extension UNetFixedEncoder {
          ]
        }
        return (rotaryEmbeddings + conditions, nil)
@@ -11710,7 +12082,7 @@ index b364789..1f8f32f 100644
      case .mossImage:
        precondition(timesteps.count > 0)
        let c0 = textEncoding[0]
-@@ -3382,7 +3568,7 @@ extension UNetFixedEncoder {
+@@ -3382,7 +3620,7 @@ extension UNetFixedEncoder {
          from: Flux3RotaryPositionEmbedding(
            height: h, width: w, tokenLength: textLength,
            referenceSizes: referenceSizes.map { (height: $0.height / 2, width: $0.width / 2) },
@@ -11719,7 +12091,7 @@ index b364789..1f8f32f 100644
        ).toGPU(0)
        return ([graph.variable(rotaryEmbedding)] + conditions, nil)
      case .flux2, .flux2_9b, .flux2_4b:
-@@ -3597,7 +3783,7 @@ extension UNetFixedEncoder {
+@@ -3597,7 +3835,7 @@ extension UNetFixedEncoder {
        let rotaryEmbedding = Tensor<FloatType>(
          from: Flux2RotaryPositionEmbedding(
            height: h, width: w, tokenLength: textLength, referenceSizes: referenceSizes,
