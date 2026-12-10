@@ -493,7 +493,7 @@ struct DPStateTests {
 
   @Test func aMoGeThatFailsIsDamaged() async throws {
     let r = try await rig(modelReady: true, normalReady: true)
-    r.geometry.failure = Boom()
+    r.geometry.failure = DPMoGeError.cannotLoad
     ready(r, depth: false, pose: true, normal: true)
     await r.state.create()
     #expect(r.state.normalImage == nil && r.state.poseImage != nil)
@@ -555,5 +555,70 @@ struct DPStateTests {
     #expect(!r.state.wantsNormal && r.state.depthSource == .depthAnything)
     r.state.switchProject(folder: project, adoptLegacy: false)
     #expect(r.state.wantsNormal && r.state.depthSource == .moge)
+  }
+
+  @Test func aPassingFailureDoesNotCallTheModelDamaged() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    r.geometry.failure = Boom()
+    ready(r, depth: false, pose: true, normal: true)
+    await r.state.create()
+    #expect(r.state.normalImage == nil && r.state.poseImage != nil)
+    #expect(r.state.normalModelState == .ready && !r.state.showsNormalDownloadButton)
+    #expect(r.state.status == L.text(.normalFailed, italian: false))
+  }
+
+  @Test func aSecondRunWaitsForTheFirstAndACancelledOneNeverStarts() async throws {
+    let r = try await rig(modelReady: true, normalReady: true)
+    let gate = DispatchSemaphore(value: 0)
+    r.geometry.gate = gate
+    ready(r, depth: false, pose: false, normal: true)
+    let first = Task { await r.state.create() }
+    while r.geometry.received.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    r.state.setImage(data: picture(), name: "b.png")
+    let second = Task { await r.state.create() }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(r.geometry.received.count == 1, "the second copy of the model is not loaded beside the first")
+    r.state.setImage(data: picture(), name: "c.png")  // the second run is stale before it starts
+    let third = Task { await r.state.create() }
+    try await Task.sleep(for: .milliseconds(50))
+    gate.signal()
+    gate.signal()
+    await first.value
+    await second.value
+    await third.value
+    #expect(r.geometry.received.count == 2, "first and third only")
+    #expect(r.state.normalImage != nil && !r.state.isWorking)
+  }
+
+  @Test func aDisabledCreateSaysWhatToDownload() async throws {
+    let r = try await rig(modelReady: false)
+    ready(r, depth: false, pose: false, normal: true)
+    #expect(r.state.notice == L.text(.normalMissing, italian: false))
+    r.state.select(depth: true, pose: false, normal: false)
+    #expect(r.state.notice == L.text(.depthMissing, italian: false))
+    r.state.wantsPose = true
+    #expect(r.state.notice.isEmpty)
+  }
+
+  @Test func moGeIsKnownBeforeTheSlowerChecksEnd() async throws {
+    let root = try folder()
+    let gate = DispatchSemaphore(value: 0)
+    func store(_ name: String, validate: @escaping @Sendable (URL) -> Bool) throws -> DPModelStore {
+      let store = DPModelStore(
+        folder: root.appendingPathComponent(name), files: [DPModelFile(path: "\(name).mlpackage/f", size: 1, sha256: nil)],
+        packageName: "\(name).mlpackage", downloader: FakeDownloader(), compile: { $0 }, validate: validate)
+      try FileManager.default.createDirectory(at: store.compiledURL, withIntermediateDirectories: true)
+      return store
+    }
+    let state = DPState(
+      store: DPStore(defaults: UserDefaults(suiteName: "dp-order-\(UUID().uuidString)")!),
+      models: try store("slow", validate: { _ in gate.wait(); return true }), detector: FakeDetector(people: []),
+      makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) }, mogeModels: try store("moge", validate: { _ in true }),
+      makeMoGe: { _ in MoGeEstimator(model: FakeGeometryModel()) }, italian: false)
+    let refresh = Task { await state.refreshModelState() }
+    for _ in 0..<200 where state.normalModelState != .ready { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(state.normalModelState == .ready)
+    gate.signal()
+    await refresh.value
   }
 }

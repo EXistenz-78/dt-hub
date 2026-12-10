@@ -140,7 +140,7 @@ struct LiveTests {
     let store = DPModelStore(
       folder: FileManager.default.temporaryDirectory.appendingPathComponent("dthub-depthpose-live-moge", isDirectory: true),
       files: DPModelManifest.moge3ViTLF16, packageName: DPModelManifest.moge3PackageName,
-      baseURL: DPModelManifest.moge3BaseURL, validate: { CoreMLMoGeModel.opens($0) })
+      baseURL: DPModelManifest.moge3BaseURL, validate: { CoreMLMoGeModel.looksCompiled($0) })
     store.cleanUpLeftovers()
     if !store.isPresent() {
       let started = Date()

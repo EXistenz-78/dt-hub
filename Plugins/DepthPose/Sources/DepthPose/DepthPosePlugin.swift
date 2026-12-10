@@ -21,8 +21,8 @@ final class DepthPosePlugin: DTHubPlugin {
     mogeModels: DPModelStore(
       files: DPModelManifest.moge3ViTLF16, packageName: DPModelManifest.moge3PackageName,
       baseURL: DPModelManifest.moge3BaseURL,
-      // The default check loads on every unit, the Neural Engine included: this model must not go there.
-      validate: { CoreMLMoGeModel.opens($0) }),
+      // The default check opens the model, on every unit: too heavy for this one, and the Neural Engine must not get it.
+      validate: { CoreMLMoGeModel.looksCompiled($0) }),
     makeMoGe: { url in MoGeEstimator(model: CoreMLMoGeModel(compiledModel: url)) })
   private var host: DTHubHost?
 

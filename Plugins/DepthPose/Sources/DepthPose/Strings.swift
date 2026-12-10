@@ -12,7 +12,7 @@ enum L {
     case downloadFailed, modelDamaged, noMapsToSend, writeFailed, saveToDesktop, savedDesktop, saveFailed
     case active, inactive
     case normal, depthModelLabel, downloadNormalModel, redownloadNormalModel, normalMissing, normalModelMissing
-    case normalModelDamaged, depthSkipped
+    case normalModelDamaged, depthSkipped, normalFailed
   }
 
   static var systemIsItalian: Bool {
@@ -64,6 +64,7 @@ enum L {
     .normalModelMissing: "MoGe-3 is missing: what it makes (normals, its depth) was skipped.",
     .normalModelDamaged: "MoGe-3 on disk does not work: download it again.",
     .depthSkipped: "The depth model is missing: no depth map.",
+    .normalFailed: "MoGe-3 could not make its maps this time: try again.",
   ]
 
   private static let it: [Key: String] = [
@@ -98,5 +99,6 @@ enum L {
     .normalModelMissing: "Manca MoGe-3: quello che fa lui (normali, la sua depth) è stato saltato.",
     .normalModelDamaged: "MoGe-3 su disco non funziona: scaricalo di nuovo.",
     .depthSkipped: "Manca il modello della depth: niente depth map.",
+    .normalFailed: "Stavolta MoGe-3 non è riuscito a fare le sue mappe: riprova.",
   ]
 }

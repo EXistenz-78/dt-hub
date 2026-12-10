@@ -97,4 +97,19 @@ struct MoGeEstimatorTests {
     let alone = try MoGeEstimator(model: model).maps(for: Pictures.image(width: 80, height: 60), normal: false, depth: true)
     #expect(alone.normal == nil && alone.depth != nil)
   }
+
+  @Test func theCheckOfAnInstalledModelOnlyLooksAtItsFiles() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("moge-check-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root.appendingPathComponent("weights"), withIntermediateDirectories: true)
+    for name in ["coremldata.bin", "model.mil"] { try Data("x".utf8).write(to: root.appendingPathComponent(name)) }
+    #expect(!CoreMLMoGeModel.looksCompiled(root), "no weights")
+    try Data("x".utf8).write(to: root.appendingPathComponent("weights/weight.bin"))
+    #expect(CoreMLMoGeModel.looksCompiled(root))
+  }
+
+  @Test func aModelThatDoesNotOpenSaysSo() {
+    let model = CoreMLMoGeModel(compiledModel: URL(fileURLWithPath: "/nonexistent.mlmodelc"))
+    #expect(throws: DPMoGeError.cannotLoad) { try model.predict(Pictures.image(width: 784, height: 784)) }
+  }
 }

@@ -3,6 +3,11 @@ import CoreML
 import CoreVideo
 import Foundation
 
+/// The model on disk does not open (a failure of one run is something else, and does not condemn the files).
+enum DPMoGeError: Error, Equatable {
+  case cannotLoad
+}
+
 /// MoGe-3 as a Core ML model with one function per shape of picture (`landscape`, `portrait`, `square`). Only the function
 /// last used is kept loaded, so there is one copy of the weights in memory. It runs on CPU and GPU: the Neural Engine
 /// compiler can hang on this model.
@@ -19,7 +24,7 @@ struct CoreMLMoGeModel: DPGeometryModel {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuAndGPU
         configuration.functionName = function
-        let loaded = try MLModel(contentsOf: url, configuration: configuration)
+        guard let loaded = try? MLModel(contentsOf: url, configuration: configuration) else { throw DPMoGeError.cannotLoad }
         name = function
         model = loaded
         return loaded
@@ -34,11 +39,12 @@ struct CoreMLMoGeModel: DPGeometryModel {
     self.compiledModel = compiledModel
   }
 
-  /// Whether the compiled model opens, the way it will be run.
-  static func opens(_ compiledModel: URL) -> Bool {
-    let configuration = MLModelConfiguration()
-    configuration.computeUnits = .cpuAndGPU
-    return (try? MLModel(contentsOf: compiledModel, configuration: configuration)) != nil
+  /// Whether the compiled model is all there. It is not opened: that would load 660 MB at every launch of the app just to
+  /// say it exists. A model that is there and does not open is found at the first Create.
+  static func looksCompiled(_ compiledModel: URL) -> Bool {
+    ["coremldata.bin", "model.mil", "weights/weight.bin"].allSatisfy {
+      FileManager.default.fileExists(atPath: compiledModel.appendingPathComponent($0).path)
+    }
   }
 
   /// Wider than 1.15:1 is landscape, taller than 1:1.15 is portrait, the rest square.

@@ -45,6 +45,8 @@ final class DPState: ObservableObject {
   private let italian: Bool
   private var loadingChoice = false
   private var generation = 0
+  /// The last MoGe run asked for: the next one waits for it, so two copies of the model are never in memory.
+  private var mogeRun: Task<DPMoGeMaps, any Error>?
   private var installTasks: [DPModelKind: Task<Void, any Error>] = [:]
 
   /// `poseModels` and `makeFullPose` bring the whole-body pose (face and hands); without them the pose is Vision's.
@@ -119,6 +121,12 @@ final class DPState: ObservableObject {
   var showsPoseDownloadButton: Bool {
     poseModels != nil && (poseModelState == .missing || poseModelState == .damaged)
   }
+  /// The line under the Create button: what happened last, or, when nothing ticked can be made, what to download.
+  var notice: String {
+    guard status.isEmpty, image != nil, !isWorking, !canCreate else { return status }
+    if wantsDepth && depthSource == .depthAnything { return text(.depthMissing) }
+    return wantsNormal || wantsDepth ? text(.normalMissing) : ""
+  }
   var canCreate: Bool {
     image != nil && !isWorking && ((wantsDepth && depthAvailable) || wantsPose || (wantsNormal && normalAvailable))
   }
@@ -161,6 +169,7 @@ final class DPState: ObservableObject {
 
   private func replaceImage(_ loaded: CGImage, name: String) {
     generation += 1
+    mogeRun?.cancel()
     isWorking = false
     image = loaded
     imageName = name
@@ -205,6 +214,7 @@ final class DPState: ObservableObject {
     var poseDamaged = false
     var normal: CGImage?
     var mogeDamaged = false
+    var mogeFailed = false
     if wantDepth && source == .depthAnything {
       do {
         depth = try await Task.detached(priority: .userInitiated) {
@@ -218,15 +228,23 @@ final class DPState: ObservableObject {
     let mogeDepth = wantDepth && source == .moge
     if (wantNormal || mogeDepth), let store = mogeModels, let makeMoGe {
       do {
+        guard token == generation else { return }
         let wantsNormals = wantNormal
-        let maps = try await Task.detached(priority: .userInitiated) {
+        let previous = mogeRun
+        let run = Task.detached(priority: .userInitiated) {
+          _ = await previous?.result
+          try Task.checkCancellation()
           let made = try makeMoGe(store.compiledURL).maps(for: image, normal: wantsNormals, depth: mogeDepth)
           return DPMoGeMaps(normal: made.normal, depth: made.depth)
-        }.value
+        }
+        mogeRun = run
+        let maps = try await run.value
         normal = maps.normal
         if mogeDepth { depth = maps.depth }
-      } catch {
+      } catch DPMoGeError.cannotLoad {
         mogeDamaged = true
+      } catch {
+        mogeFailed = true
       }
     }
     if wantPose {
@@ -259,6 +277,7 @@ final class DPState: ObservableObject {
       modelStates[.moge] = .damaged
       notes.append(text(.normalModelDamaged))
     }
+    if mogeFailed { notes.append(text(.normalFailed)) }
     if damaged {
       modelStates[.depth] = .damaged
       notes.append(text(.modelDamaged))
@@ -357,7 +376,8 @@ final class DPState: ObservableObject {
     }
   }
 
-  private var kinds: [DPModelKind] { [.depth, .pose, .moge].filter { store(for: $0) != nil } }
+  /// MoGe first: its check only looks at files, while the others open their model.
+  private var kinds: [DPModelKind] { [.moge, .depth, .pose].filter { store(for: $0) != nil } }
 
   private func isDownloading(_ kind: DPModelKind) -> Bool {
     if case .downloading = modelStates[kind] ?? .missing { return true }
@@ -447,6 +467,7 @@ final class DPState: ObservableObject {
     depthSource = selection.depthSource
     loadingChoice = false
     generation += 1
+    mogeRun?.cancel()
     isWorking = false
     image = nil
     imageName = ""

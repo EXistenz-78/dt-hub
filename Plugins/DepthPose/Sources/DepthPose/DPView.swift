@@ -76,8 +76,8 @@ struct DPView: View {
       }
       .buttonStyle(DSPillButtonStyle(prominent: true))
       .disabled(!state.canCreate)
-      if !state.status.isEmpty {
-        Text(state.status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if !state.notice.isEmpty {
+        Text(state.notice).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       Spacer(minLength: 0)
     }
