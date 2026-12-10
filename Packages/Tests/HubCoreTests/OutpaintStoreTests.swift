@@ -119,6 +119,8 @@ struct OutpaintStoreTests {
     let plain = store.pendingInputs(canvasWidth: 256, canvasHeight: 192, marginFill: .gray)
     let noMask = try await Task.detached { try plain.render() }.value
     #expect(noMask.image != nil && noMask.mask == nil)
+    // What happens after the RUN still has to know where the margins are.
+    #expect(cornerAlpha(try #require(noMask.margins)) == 0)
     var painted = MaskBitmap(width: store.maskSize!.width, height: store.maskSize!.height)
     painted.stroke(from: CGPoint(x: 200, y: 150), to: CGPoint(x: 200, y: 150), radius: 20, erase: false)
     try store.commitMask(painted)
@@ -132,6 +134,17 @@ struct OutpaintStoreTests {
       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     context.draw(mask, in: CGRect(x: 0, y: -(mask.height - 1), width: mask.width, height: mask.height))
     #expect(bytes[3] == 255)
+    #expect(cornerAlpha(try #require(inputs.margins)) == 0)
+  }
+
+  /// The alpha of the bottom-left pixel.
+  private func cornerAlpha(_ image: CGImage) -> UInt8 {
+    var bytes = [UInt8](repeating: 0, count: 4)
+    let context = CGContext(
+      data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return bytes[3]
   }
 
   @Test func theBiggestZoomOfAHugeImageStillRenders() async throws {

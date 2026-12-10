@@ -18,8 +18,8 @@ public enum SnapbackStep {
     guard enabled, applies(family: family, editModel: editModel) else { return nil }
     let canvas = inputs.image
     let picture = inputs.hints.first { $0.weight > 0 }?.imageData
-    // The canvas comes with its mask: what was to be regenerated counts as changed.
-    let mask = canvas == nil ? nil : inputs.mask
+    // What was to be regenerated, and the margins whatever fills them, count as changed.
+    let mask = canvas == nil ? nil : inputs.margins ?? inputs.mask
     guard canvas != nil || picture != nil else { return nil }
     return { result in
       let reference = canvas ?? picture.flatMap { data in

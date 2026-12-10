@@ -774,7 +774,8 @@ public struct PendingInputs: Sendable {
     ).isEmpty
     // Margins make a mask only when they are regenerated; a flat fill is left to the model.
     let regenerated = margins && marginFill.sendsMask
-    if mask == nil, !regenerated { return GenerationInputs(image: framed, hints: hints) }
+    let flat = margins && !marginFill.sendsMask
+    if mask == nil, !margins { return GenerationInputs(image: framed, hints: hints) }
     var bitmap: MaskBitmap?
     if let mask {
       guard let stored = storage.image(named: mask.fileName, maxPixel: MaskBitmap.maxSide),
@@ -782,12 +783,18 @@ public struct PendingInputs: Sendable {
       else { throw .unreadable(image.name) }
       bitmap = decodedMask
     }
-    guard
-      let scaled = InputComposer.mask(
-        bitmap, imageWidth: image.pixelWidth, imageHeight: image.pixelHeight, toWidth: canvasWidth,
-        height: canvasHeight, framing: framing, marginsRegenerated: marginFill.sendsMask)
-    else { throw .unreadable(image.name) }
-    return GenerationInputs(image: framed, hints: hints, mask: scaled)
+    func scaled(marginsRegenerated: Bool) throws(ControlError) -> CGImage {
+      guard
+        let result = InputComposer.mask(
+          bitmap, imageWidth: image.pixelWidth, imageHeight: image.pixelHeight, toWidth: canvasWidth,
+          height: canvasHeight, framing: framing, marginsRegenerated: marginsRegenerated)
+      else { throw .unreadable(image.name) }
+      return result
+    }
+    var inputs = GenerationInputs(image: framed, hints: hints)
+    if mask != nil || regenerated { inputs.mask = try scaled(marginsRegenerated: marginFill.sendsMask) }
+    if flat { inputs.margins = try scaled(marginsRegenerated: true) }
+    return inputs
   }
 }
 

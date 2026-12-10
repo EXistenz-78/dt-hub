@@ -255,6 +255,9 @@ public struct GenerationInputs: Sendable {
   public var enableInpainting: Bool
   /// The Moodboard's pictures that are on, in order.
   public var hints: [GenerationHint]
+  /// Set only when the margins of the canvas hold a flat fill that `mask` does not mark: a mask like it with the
+  /// margins transparent too. Not sent: it tells what happens after the RUN that those pixels are not the picture's.
+  public var margins: CGImage?
 
   public init(image: CGImage? = nil, hints: [GenerationHint] = [], mask: CGImage? = nil, enableInpainting: Bool = false) {
     self.image = image

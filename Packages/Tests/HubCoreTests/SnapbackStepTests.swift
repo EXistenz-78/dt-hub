@@ -47,6 +47,26 @@ import UniformTypeIdentifiers
     #expect(corner(step(result)) == corner(canvas))
   }
 
+  /// A flat fill leaves `mask` nil; the margins still must not come back over what the model painted there.
+  @Test func marginsOfAFlatFillAreNotRestored() throws {
+    let grey = snapbackPicture(256, 256) { _, _ in (128, 128, 128) }
+    let painted = snapbackPicture(256, 256) { x, _ in x < 128 ? (128, 128, 128) : (133, 133, 133) }
+    var bytes = [UInt8](repeating: 0, count: 256 * 256 * 4)
+    for y in 0..<256 { for x in 0..<128 { bytes[(y * 256 + x) * 4 + 3] = 255 } }
+    let margins = CGImage(
+      width: 256, height: 256, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 256 * 4,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+      provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false,
+      intent: .defaultIntent)!
+    var inputs = GenerationInputs(image: grey)
+    inputs.margins = margins
+    let step = try #require(SnapbackStep.make(enabled: true, family: "ideogram_4", editModel: true, inputs: inputs))
+    let result = snapbackBytes(step(painted))
+    #expect(abs(result[128 * 256 + 220][0] - 133) <= 1)
+    #expect(result[128 * 256 + 10][0] == 128)
+  }
+
   @Test func anotherSizeLeavesTheResultAlone() throws {
     let small = snapbackPicture(64, 64) { _, _ in (0, 0, 0) }
     let step = try #require(
