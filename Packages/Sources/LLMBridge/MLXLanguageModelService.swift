@@ -3,6 +3,7 @@ import HubKit
 import MLX
 import MLXLLM
 import MLXLMCommon
+import MLXNN
 import MLXVLM
 
 /// The language model on MLX (spec §9): loads a model from a folder in Hugging Face format,
@@ -12,6 +13,8 @@ public actor MLXLanguageModelService: LanguageModelService {
   private var container: ModelContainer?
   /// Why a vision-language model was loaded without its vision part (nil when it has it, or is a text model).
   private var visionLoadError: String?
+  /// Bumped by every `unload`, so a run with an adapter knows its memory was asked back.
+  private var unloads = 0
 
   public init() {
     // The two model families register themselves when their modules are linked: touch both so
@@ -43,6 +46,7 @@ public actor MLXLanguageModelService: LanguageModelService {
   }
 
   public func unload() async {
+    unloads += 1
     container = nil
     visionLoadError = nil
     MLX.Memory.clearCache()
@@ -53,6 +57,43 @@ public actor MLXLanguageModelService: LanguageModelService {
   ) async throws -> String {
     guard let container else { throw LanguageModelError.loadFailed("No model is loaded.") }
     if let error = Self.visionRequestError(images: images, visionLoadError: visionLoadError) { throw error }
+    return try await ask(container, prompt, images, options, history)
+  }
+
+  /// The two questions with the LoRA of `adapter` on the loaded model. The LoRA comes off whatever happens; `unload` between
+  /// the two ends the run.
+  public func respond(
+    adapter: URL, first: AdapterRequest, then next: @escaping @Sendable (String) -> AdapterRequest?
+  ) async throws -> String? {
+    guard let container else { throw LanguageModelError.loadFailed("No model is loaded.") }
+    let ticket = unloads
+    try await container.perform { context in
+      guard let model = context.model as? Module else { throw LanguageModelError.loadFailed("This model takes no LoRA.") }
+      _ = try LoRAAttachment.attach(folder: adapter, to: model)
+    }
+    func detach() async {
+      await container.perform { context in
+        if let model = context.model as? Module { LoRAAttachment.detach(from: model) }
+      }
+      MLX.Memory.clearCache()
+    }
+    do {
+      let answer = try await ask(container, first.prompt, [], first.options, [])
+      guard unloads == ticket else { throw LanguageModelError.interrupted }
+      var second: String?
+      if let request = next(answer) { second = try await ask(container, request.prompt, [], request.options, []) }
+      await detach()
+      return second
+    } catch {
+      await detach()
+      throw error
+    }
+  }
+
+  private func ask(
+    _ container: ModelContainer, _ prompt: String, _ images: [URL], _ options: LanguageModelOptions,
+    _ history: [LanguageModelTurn]
+  ) async throws -> String {
     // A new session per question. A plug-in's chat sends its earlier turns each time, and the session starts from them;
     // a single question has none.
     let session =
