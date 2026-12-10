@@ -228,6 +228,12 @@ If the LLM assigned to a family is MiniMax's prompt expander ([`MiniMaxAI/MiniMa
 
 The model has no MLX conversion on Hugging Face: [`Scripts/minimax-h3/`](Scripts/minimax-h3/) has the script that makes one (about 29 GB at 8 bit) and a tool that writes a 4-bit copy of the model's text encoder. Mind the model's licence, which excludes some territories (the European Union, the United Kingdom, the Republic of Korea and the United States). The plug-ins do not use these prompts yet.
 
+### Ideogram's magic prompt
+
+Ideogram 4 and 4.6 are trained on a JSON caption. Ideogram publishes a LoRA that writes it: the `magic_prompt_lora` folder of [`ideogram-ai/Ideogram-4.6-dev`](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev), under Ideogram's non-commercial licence (DT Hub neither ships nor downloads it). Put that folder inside the folder of Qwen3-VL-8B-Instruct (`…/Qwen3-VL-8B-Instruct-4bit/magic_prompt_lora/`, with `adapter_config.json`, `adapter_model.safetensors` and `system_prompts.json`).
+
+With an Ideogram 4 model selected and that LLM serving *Enhance Prompt*, the button attaches the LoRA to the model in memory, writes the JSON caption for the size set, puts it in the prompt field (Undo brings your text back) and takes the LoRA off. Only the text is used: pictures of the Control tab are not sent. It needs a model folder, not LM Studio's server. Expect one to two minutes, and check the caption before running: the LoRA invents details such as signs, dates or prices.
+
 ### The prompts that guide the LLM
 
 What *Enhance Prompt* and *Generate Prompt* tell the LLM is not hidden in the code: it is a set of Markdown files in `~/Library/Application Support/DT Hub/Data/DTHub/`, written by the app at launch and read at every request.
