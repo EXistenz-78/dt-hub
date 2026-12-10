@@ -63,7 +63,7 @@ struct DepthEstimator: Sendable {
   }
 
   /// The picture on a black canvas of the model's size, at `place`.
-  private static func padded(_ image: CGImage, into input: (width: Int, height: Int), at place: Fit) -> CGImage? {
+  static func padded(_ image: CGImage, into input: (width: Int, height: Int), at place: Fit) -> CGImage? {
     guard
       let context = CGContext(
         data: nil, width: input.width, height: input.height, bitsPerComponent: 8, bytesPerRow: 0,
