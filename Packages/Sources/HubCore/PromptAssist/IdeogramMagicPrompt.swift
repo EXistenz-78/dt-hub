@@ -1,7 +1,8 @@
 import Foundation
 
 /// The two requests of Ideogram's magic prompt and what their answers must look like. The LoRA first writes a brief, then the
-/// JSON caption from the brief; the caption is cleaned the way Ideogram's own pipeline does it.
+/// JSON caption from the brief; the caption is cleaned the way Ideogram's own pipeline does it (and laid out for the
+/// prompt field by `IdeogramCaptionText`).
 enum IdeogramMagicPrompt {
   static let family = "ideogram_4"
 

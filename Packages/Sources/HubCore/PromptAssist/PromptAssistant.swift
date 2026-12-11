@@ -221,7 +221,7 @@ public final class PromptAssistant {
       failure = .emptyAnswer
       return nil
     }
-    return written(PromptPair(prompt: caption, negative: current.negative), over: current)
+    return written(PromptPair(prompt: IdeogramCaptionText.indented(caption), negative: current.negative), over: current)
   }
 
   private func written(_ result: PromptPair, over current: PromptPair) -> PromptPair {

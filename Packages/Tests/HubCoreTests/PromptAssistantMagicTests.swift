@@ -16,8 +16,21 @@ struct PromptAssistantMagicTests {
     var error: LanguageModelError?
   }
 
-  static let cleaned =
-    #"{"high_level_description":"h","compositional_deconstruction":{"background":"b","elements":[{"type":"obj","desc":"d"}]}}"#
+  /// What lands in the prompt field: the caption laid out to be read.
+  static let cleaned = """
+    {
+      "high_level_description": "h",
+      "compositional_deconstruction": {
+        "background": "b",
+        "elements": [
+          {
+            "type": "obj",
+            "desc": "d"
+          }
+        ]
+      }
+    }
+    """
   static let magic = LanguageModelProfile(
     magicPrompt: .init(adapter: URL(fileURLWithPath: "/m/qwen/magic_prompt_lora"), briefSystem: "BRIEF", captionSystem: "CAPTION"))
   let model = LanguageModelDescriptor(path: "/m/qwen", name: "qwen", sizeBytes: 1, supportsImages: true)

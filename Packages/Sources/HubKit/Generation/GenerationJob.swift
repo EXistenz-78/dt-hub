@@ -71,10 +71,10 @@ public struct GenerationJob: Equatable, Codable, Sendable {
   public var videoSeconds: Double? { videoFPS.map { Double(parameters.video.numFrames) / $0 } }
 
   /// What Draw Things receives: the trigger words of the job's LoRAs, in order, then the
-  /// prompt, separated by spaces; edges trimmed where they join.
+  /// prompt, separated by spaces; edges trimmed where they join. An Ideogram caption goes on one line.
   public var promptWithTriggers: String {
     let triggers = parameters.loras.map { $0.trigger.trimmingCharacters(in: .whitespacesAndNewlines) }
-    let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    let text = IdeogramCaptionText.forModel(prompt.trimmingCharacters(in: .whitespacesAndNewlines))
     return (triggers + [text]).filter { !$0.isEmpty }.joined(separator: " ")
   }
 

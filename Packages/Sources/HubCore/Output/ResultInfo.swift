@@ -46,7 +46,7 @@ public struct ResultInfo: Equatable, Sendable {
     if !job.prompt.isEmpty { prompt.append(Row(field: .prompt, value: job.prompt)) }
     if !job.negativePrompt.isEmpty { prompt.append(Row(field: .negativePrompt, value: job.negativePrompt)) }
     let sent = job.promptWithTriggers
-    if sent != job.prompt.trimmingCharacters(in: .whitespacesAndNewlines) {
+    if sent != IdeogramCaptionText.forModel(job.prompt.trimmingCharacters(in: .whitespacesAndNewlines)) {
       prompt.append(Row(field: .sentPrompt, value: sent))
     }
 

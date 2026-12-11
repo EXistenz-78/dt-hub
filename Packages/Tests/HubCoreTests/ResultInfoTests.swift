@@ -72,6 +72,13 @@ struct ResultInfoTests {
     #expect(value(info(result(job())), .sentPrompt) == nil)
   }
 
+  /// An Ideogram caption goes to the model on one line: that alone is not a different prompt to show.
+  @Test func anIndentedCaptionIsNotShownTwice() {
+    let caption = "{\n  \"compositional_deconstruction\": {}\n}"
+    let made = GenerationJob(prompt: caption, model: "m", parameters: GenerationParameters())
+    #expect(value(info(result(made)), .sentPrompt) == nil)
+  }
+
   @Test func sizeAndSeedAreFormattedPlainly() {
     let p = GenerationParameters(width: 1024, height: 1024, seed: 4_294_967_295)
     let i = info(result(job(params: p)), it)
