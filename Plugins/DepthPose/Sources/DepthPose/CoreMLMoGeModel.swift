@@ -50,9 +50,9 @@ struct CoreMLMoGeModel: DPGeometryModel {
   /// Wider than 1.15:1 is landscape, taller than 1:1.15 is portrait, the rest square.
   static func shape(width: Int, height: Int) -> (name: String, width: Int, height: Int) {
     let ratio = Double(width) / Double(max(1, height))
-    if ratio > 1.15 { return ("landscape", 896, 672) }
-    if ratio < 0.87 { return ("portrait", 672, 896) }
-    return ("square", 784, 784)
+    if ratio > 1.15 { return ("landscape", 966, 728) }
+    if ratio < 0.87 { return ("portrait", 728, 966) }
+    return ("square", 840, 840)
   }
 
   func inputSize(forWidth width: Int, height: Int) -> (width: Int, height: Int) {

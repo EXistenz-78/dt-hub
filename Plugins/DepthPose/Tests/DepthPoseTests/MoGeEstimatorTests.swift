@@ -43,11 +43,11 @@ struct MoGeEstimatorTests {
     #expect(name(1160, 1000) == "landscape")
     #expect(name(860, 1000) == "portrait")
     let land = CoreMLMoGeModel.shape(width: 1600, height: 900)
-    #expect(land.width == 896 && land.height == 672)
+    #expect(land.width == 966 && land.height == 728)
     let port = CoreMLMoGeModel.shape(width: 900, height: 1600)
-    #expect(port.width == 672 && port.height == 896)
+    #expect(port.width == 728 && port.height == 966)
     let square = CoreMLMoGeModel.shape(width: 5, height: 5)
-    #expect(square.width == 784 && square.height == 784)
+    #expect(square.width == 840 && square.height == 840)
   }
 
   @Test func theNormalMapHasThePicturesSizeAndColours() throws {
@@ -64,7 +64,7 @@ struct MoGeEstimatorTests {
     let model = FakeGeometryModel()
     let maps = try MoGeEstimator(model: model).maps(for: Pictures.image(width: 3000, height: 600), normal: true, depth: false)
     #expect(maps.normal?.width == 2048 && maps.normal?.height == 410)
-    #expect(model.received.first! == (896, 672))
+    #expect(model.received.first! == (966, 728))
   }
 
   @Test func thePaddingIsCutAway() throws {

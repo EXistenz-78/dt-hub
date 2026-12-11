@@ -21,8 +21,8 @@ anche geometria, maschera e scala, che in questa versione nessuno legge: servira
 ## Modello (verificato in una prova il 10/12)
 - Pesi ufficiali `Ruicheng/moge-3-vitl` (`model.pt`, 1,48 GB), codice `microsoft/MoGe` commit 74fbce0. Licenza MIT; il codice
   DINOv2 incluso è Apache-2.0.
-- Pacchetto `MoGe3ViTLF16.mlpackage`, fp16, tre funzioni con pesi condivisi: `landscape` 896×672, `portrait` 672×896,
-  `square` 784×784.
+- Pacchetto `MoGe3ViTLF16.mlpackage`, fp16, tre funzioni con pesi condivisi: `landscape` 966×728, `portrait` 728×966,
+  `square` 840×840.
 - Ingresso `image` (RGB 0–255). Uscite: `normal` (immagine RGB: rosso a destra, verde in alto, blu verso chi guarda),
   `points` (Float32 1×3×H×W, mappa di punti a meno di uno shift su z), `mask` (Float32 1×1×H×W, 0–1),
   `metric_scale` (Float32, 1 numero).

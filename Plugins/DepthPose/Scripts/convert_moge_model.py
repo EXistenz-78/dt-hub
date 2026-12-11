@@ -7,8 +7,8 @@
     # model.pt from https://huggingface.co/Ruicheng/moge-3-vitl
     python convert_moge_model.py MoGe model.pt OUT_DIR
 
-Writes OUT_DIR/MoGe3ViTLF16.mlpackage: three functions with shared weights, `landscape` (input 896x672), `portrait`
-(672x896) and `square` (784x784), input `image` (RGB). Outputs:
+Writes OUT_DIR/MoGe3ViTLF16.mlpackage: three functions with shared weights, `landscape` (input 966x728), `portrait`
+(728x966) and `square` (840x840), about 3600 tokens, the most the model was trained for, input `image` (RGB). Outputs:
 - `normal`: a picture, x right = red, y up = green, z to the viewer = blue;
 - `points`: Float32 1x3xHxW, the affine point map (x, y, z); z lacks a shift, which the app solves when it needs depth;
 - `mask`: Float32 1x1xHxW, 0..1, where the geometry is valid;
@@ -39,7 +39,7 @@ import torch.nn.functional as F
 from coremltools.models.utils import MultiFunctionDescriptor, save_multifunction
 
 NAME = "MoGe3ViTLF16"
-SHAPES = {"landscape": (672, 896), "portrait": (896, 672), "square": (784, 784)}  # (height, width), multiples of 14
+SHAPES = {"landscape": (728, 966), "portrait": (966, 728), "square": (840, 840)}  # (height, width), multiples of 14
 
 
 def load_class(repo):

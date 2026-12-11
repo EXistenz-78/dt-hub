@@ -60,7 +60,7 @@ extension DPModelManifest {
 }
 
 /// MoGe-3 ViT-L, converted to Core ML for this plug-in (see `Scripts/convert_moge_model.py`): fp16, functions for
-/// landscape (896×672), portrait (672×896) and square (784×784) pictures; outputs normals, point map, validity mask and
+/// landscape (966×728), portrait (728×966) and square (840×840) pictures; outputs normals, point map, validity mask and
 /// metric scale. MoGe is MIT (Microsoft); the DINOv2 code inside it is Apache-2.0.
 extension DPModelManifest {
   static let moge3BaseURL = URL(
@@ -69,13 +69,13 @@ extension DPModelManifest {
   static let moge3ViTLF16: [DPModelFile] = [
     DPModelFile(
       path: "\(moge3PackageName)/Manifest.json", asset: "MoGe3ViTLF16-Manifest.json", size: 617,
-      sha256: "bbdf45f79ce3b452070261b813307b9d21074fd8cbb66fb7cbb88f8fb34be371"),
+      sha256: "ee2e41d99300769553a80ecce2738ec81fb34e8f9aa2bf646d36d99770450a87"),
     DPModelFile(
       path: "\(moge3PackageName)/Data/com.apple.CoreML/model.mlmodel", asset: "MoGe3ViTLF16-model.mlmodel",
-      size: 1_184_176, sha256: "9c5d0aa9dfa0f10eef64da0bff57ee4f097c122f20c8673f9fce082698f84982"),
+      size: 1_184_191, sha256: "75b8784a2e5d57c38dc558eef9aea09eef474d2b2232662a19062cfb797e5c53"),
     DPModelFile(
       path: "\(moge3PackageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "MoGe3ViTLF16-weight.bin",
-      size: 690_698_816, sha256: "746071ea96244a01ec801bb5a2adf926d32bd913ee440ca3d4ec10201593737f"),
+      size: 695_803_264, sha256: "0ee22626e3338c7f0655c806dac9a77b150b69b74b3a1897b1efd6fd7a47f8c7"),
   ]
 }
 

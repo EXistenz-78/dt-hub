@@ -25,7 +25,7 @@ The first map of each orientation takes up to half a minute, while Core ML prepa
 
 ## Normals
 
-Which way each visible surface faces, as colours: **red** to the right, **green** up, **blue** towards the viewer (a wall facing you is lavender, a floor is light green). The background is kept. It comes from [MoGe-3](https://github.com/microsoft/MoGe) ViT-L by Microsoft, in a few seconds per picture, on the GPU (loading the model included). The picture is fitted inside one of three input shapes (896×672, 672×896, 784×784) without being deformed.
+Which way each visible surface faces, as colours: **red** to the right, **green** up, **blue** towards the viewer (a wall facing you is lavender, a floor is light green). The background is kept. It comes from [MoGe-3](https://github.com/microsoft/MoGe) ViT-L by Microsoft, in a few seconds per picture, on the GPU (loading the model included). The picture is fitted inside one of three input shapes (966×728, 728×966, 840×840) without being deformed.
 
 ## Pose
 
