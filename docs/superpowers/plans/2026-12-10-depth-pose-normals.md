@@ -44,7 +44,7 @@
 **Interfaces:**
 - Produces: `DPModelManifest.moge3BaseURL: URL`, `.moge3PackageName: String`, `.moge3ViTLF16: [DPModelFile]` (Manifest.json, model.mlmodel, weight.bin; assets `MoGe3ViTLF16-<name>`).
 
-- [ ] **Step 1: Write the script.** Start from `build/moge3-spike/convert_full.py` and `v3stub.py` (merge the stub into the script). Usage `python convert_moge_model.py MOGE_REPO_DIR model.pt OUT_DIR`; docstring like `convert_depth_model.py` (source commit 74fbce0, MIT + Apache-2.0 DINOv2, why the refiner is stubbed and why the position embedding is a constant, computed as `interpolate_pos_encoding(tokens, height, width)`). Like the depth script it prints size and SHA-256 of the three files and copies them under the asset names.
+- [ ] **Step 1: Write the script.** Start from `build/moge3-spike/convert_full.py` and `v3stub.py` (merge the stub into the script). Usage `python convert_moge_model.py MOGE_REPO_DIR model.pt OUT_DIR`; docstring like `convert_depth_model.py` (source commit 74fbce0, licences as in the spec, why the refiner is stubbed and why the position embedding is a constant, computed as `interpolate_pos_encoding(tokens, height, width)`). Like the depth script it prints size and SHA-256 of the three files and copies them under the asset names.
 - [ ] **Step 2: Run it** with the scratch environment (Python 3.12, `requirements-convert.txt` pins plus `huggingface-hub opencv-python-headless scipy` and `utils3d_moge`; add them to `requirements-convert.txt` under a comment for this script) into `build/moge3/`.
   Expected: three SHA-256 lines, weight.bin about 660 MB.
 - [ ] **Step 3: Failing test** `theNormalModelManifestNamesThreeFilesOfOnePackage`: `moge3ViTLF16.count == 3`; every `path` starts with `"MoGe3ViTLF16.mlpackage/"`; every `asset` starts with `"MoGe3ViTLF16-"`; every `sha256?.count == 64`; the weight file size > 600_000_000; `moge3BaseURL.absoluteString.hasSuffix("/moge-3-vitl-coreml/")`.
@@ -134,7 +134,7 @@ The algorithm is `solve_optimal_focal_shift` of `moge/utils/geometry_numpy.py`: 
 - Consumes: Task 4.
 - Produces: `make_maps` parameters `normal` (boolean) and `depth_model` (`depth_anything` | `moge`); `get_status` key `depthModelChoice`; `get_status` keys `normal`, `normalModel`, `normalMapMade`; the answer of `make_maps` has `normalMapMade` and `normalMap {width,height}`.
 
-- [ ] **Step 1: Failing tests.** `makeMapsWithNormalMakesTheNormalMap`; `normalOnlyWithoutTheModelIsRefusedAndTheTabIsUntouched` (error text contains "660 MB" and "MIT"; `state.image == nil`, `wantsNormal == false`); `sendToMoodboardCarriesNormal`; `statusReportsTheNormalModel` (`"normalModel": "missing"`); `depthModelMoGeIsChosenByTheAgent`; `anUnknownDepthModelIsRefused`.
+- [ ] **Step 1: Failing tests.** `makeMapsWithNormalMakesTheNormalMap`; `normalOnlyWithoutTheModelIsRefusedAndTheTabIsUntouched` (error text contains "660 MB" and the weights' licence; `state.image == nil`, `wantsNormal == false`); `sendToMoodboardCarriesNormal`; `statusReportsTheNormalModel` (`"normalModel": "missing"`); `depthModelMoGeIsChosenByTheAgent`; `anUnknownDepthModelIsRefused`.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement and update the three descriptions and the header comment. **Step 4:** `swift test` → PASS; run the RealPluginToolsTests case for Depth & Pose as its file says.
 - [ ] **Step 5:** Commit `feat(depthpose): normals for agents`.
 
@@ -145,7 +145,7 @@ The algorithm is `solve_optimal_focal_shift` of `moge/utils/geometry_numpy.py`: 
 
 - [ ] **Step 1: Live test** `theRealNormalModelSeesAFloorFacingUp`, gated on `DP_LIVE_MODEL_DIR`: normal map of `floorScene()`, pixel at (320, 460): green > 180, red within 100…156. Also a square and a portrait picture give maps of their own size; MoGe depth of `floorScene()` is brighter at the bottom than under the horizon. Save the depth of a cat-on-plain-background picture (`DP_LIVE_OUT`) and look for ragged black patches.
   Run: `DTHUB_LIVE_DEPTH=1 DP_LIVE_MODEL_DIR=<build/moge3> swift test --filter LiveTests` → PASS.
-- [ ] **Step 2:** Version 1.3; README: a «Normals» section, the depth model choice (what, size, MoGe-3 by Microsoft, MIT + Apache-2.0, converted to Core ML without the refiner, colour convention), models list, MCP paragraph, network paragraph.
+- [ ] **Step 2:** Version 1.3; README: a «Normals» section, the depth model choice (what, size, MoGe-3 by Microsoft, licences as in the spec, converted to Core ML without the refiner, colour convention), models list, MCP paragraph, network paragraph.
 - [ ] **Step 3:** `swift test` → PASS. `Plugins/DepthPose/Scripts/build.sh build/depthpose-1.3` → prints the bundle path.
 - [ ] **Step 4:** Commit `feat(depthpose): version 1.3`.
 - [ ] **Step 5:** Stop and tell the user how to try it (install the bundle in DT Hub's plug-ins and copy the package into `~/Library/Application Support/DT Hub/Data/DepthPose/`): those two writes are the user's go-ahead, ask before doing them.

@@ -63,7 +63,8 @@ extension DPModelManifest {
 
 /// MoGe-3 ViT-L, converted to Core ML for this plug-in (see `Scripts/convert_moge_model.py`): fp16, functions for
 /// landscape (966×728), portrait (728×966) and square (840×840) pictures; outputs normals, point map, validity mask and
-/// metric scale. MoGe is MIT (Microsoft); the DINOv2 code inside it is Apache-2.0.
+/// metric scale. The weights are CC BY-NC-SA 4.0, non-commercial use only (Microsoft); MoGe's code is MIT and the DINOv2
+/// code inside it Apache-2.0.
 extension DPModelManifest {
   static let moge3BaseURL = URL(
     string: "https://github.com/EXistenz-78/dt-hub/releases/download/moge-3-vitl-coreml/")!

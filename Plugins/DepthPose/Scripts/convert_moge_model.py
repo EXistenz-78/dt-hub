@@ -4,7 +4,7 @@
     uv venv --python 3.12 env && source env/bin/activate
     uv pip install -r requirements-convert.txt
     git clone https://github.com/microsoft/MoGe && git -C MoGe checkout 74fbce0
-    # model.pt from https://huggingface.co/Ruicheng/moge-3-vitl
+    # model.pt from https://huggingface.co/microsoft/moge-3-vitl
     python convert_moge_model.py MoGe model.pt OUT_DIR
 
 Writes OUT_DIR/MoGe3ViTLF16.mlpackage: three functions with shared weights, `landscape` (input 966x728), `portrait`
@@ -24,7 +24,8 @@ Why it is not a plain `ct.convert`:
 - The coordinate grids are plain constant tensors (as parameters the converted model gave wrong normals).
 - The model is not loaded after conversion: the Neural Engine compiler can hang on it. The app runs it on CPU + GPU.
 
-MoGe is MIT (Microsoft, https://github.com/microsoft/MoGe); the DINOv2 code inside it is Apache-2.0 (Meta).
+Licences (MoGe by Microsoft, https://github.com/microsoft/MoGe): the code is MIT and the DINOv2 code inside it Apache-2.0
+(Meta); the weights are CC BY-NC-SA 4.0, non-commercial use only, and so is the converted package.
 """
 import hashlib
 import shutil

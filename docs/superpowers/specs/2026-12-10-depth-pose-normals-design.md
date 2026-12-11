@@ -19,8 +19,10 @@ anche geometria, maschera e scala, che in questa versione nessuno legge: servira
 - MoGe-2 ViT-B: 207 MB, 0,16 s, ma volti e finestre piccole escono lisci.
 
 ## Modello (verificato in una prova il 10/12)
-- Pesi ufficiali `Ruicheng/moge-3-vitl` (`model.pt`, 1,48 GB), codice `microsoft/MoGe` commit 74fbce0. Licenza MIT; il codice
-  DINOv2 incluso è Apache-2.0.
+- Pesi ufficiali `Ruicheng/moge-3-vitl` (`model.pt`, 1,48 GB), codice `microsoft/MoGe` commit 74fbce0. Licenza dei pesi
+  **CC BY-NC-SA 4.0** (solo uso non commerciale); codice MoGe MIT, codice DINOv2 incluso Apache-2.0. *Corretto l'11/12:
+  alla conversione (revisione `184008f`) la scheda diceva MIT; i pesi, stesso file, ora stanno in `microsoft/moge-3-vitl`
+  con CC BY-NC-SA 4.0.*
 - Pacchetto `MoGe3ViTLF16.mlpackage`, fp16, tre funzioni con pesi condivisi: `landscape` 966×728, `portrait` 728×966,
   `square` 840×840.
 - Ingresso `image` (RGB 0–255). Uscite: `normal` (immagine RGB: rosso a destra, verde in alto, blu verso chi guarda),

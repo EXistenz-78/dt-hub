@@ -300,7 +300,7 @@ struct DPToolsTests {
 
   @Test func normalOnlyWithoutTheModelIsRefusedAndTheTabIsUntouched() async {
     let answer = await call("make_maps", ["image": picture(), "depth": false, "pose": false, "normal": true])
-    #expect(answer.isError && answer.text.contains("660 MB") && answer.text.contains("MIT"))
+    #expect(answer.isError && answer.text.contains("660 MB") && answer.text.contains("CC BY-NC-SA"))
     #expect(state.image == nil && !state.wantsNormal)
   }
 

@@ -125,7 +125,7 @@ enum DPTools {
       }
       throw Failure(
         text:
-          "MoGe-3 is not downloaded (about 660 MB, MIT): the user has to tick Normals on the Depth & Pose tab and press Download. Ask other maps only, or ask the user.")
+          "MoGe-3 is not downloaded (about 660 MB, CC BY-NC-SA 4.0, non-commercial use only): the user has to tick Normals on the Depth & Pose tab and press Download. Ask other maps only, or ask the user.")
     }
     // Everything is checked: now the tab changes.
     if let loaded { state.setImage(loaded.image, name: loaded.name) }
