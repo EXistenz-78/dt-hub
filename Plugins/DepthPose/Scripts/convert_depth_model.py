@@ -5,8 +5,8 @@
     uv pip install -r requirements-convert.txt
     python convert_depth_model.py OUT_DIR [base|large]
 
-Writes OUT_DIR/DepthAnythingV2<Base|Large>F16.mlpackage: two functions with shared weights, `landscape` (input 1036x784) and
-`portrait` (784x1036), input `image` (RGB), output `depth` (a grey picture, 0..1 stretched per picture, near is bright).
+Writes OUT_DIR/DepthAnythingV2<Base|Large>1036F16.mlpackage: two functions with shared weights, `landscape` (input 1372x1036) and
+`portrait` (1036x1372), input `image` (RGB), output `depth` (a grey picture, 0..1 stretched per picture, near is bright).
 Then prints the size and SHA-256 of the three files (the weights come out byte-for-byte the same on every run; the two
 small files carry fresh identifiers each time, so the release uses the files that `DPModelManifest` has the hashes of), which `DPModelManifest` (Sources/DepthPose/DPModelStore.swift)
 repeats, and copies them under the flat names a GitHub release needs.
@@ -34,8 +34,8 @@ from transformers import AutoModelForDepthEstimation
 SIZES = {"base": "Base", "large": "Large"}
 SIZE = SIZES[sys.argv[2] if len(sys.argv) > 2 else "base"]
 REPO = f"depth-anything/Depth-Anything-V2-{SIZE}-hf"
-NAME = f"DepthAnythingV2{SIZE}F16"
-SHAPES = {"landscape": (784, 1036), "portrait": (1036, 784)}  # (height, width), multiples of 14
+NAME = f"DepthAnythingV2{SIZE}1036F16"
+SHAPES = {"landscape": (1036, 1372), "portrait": (1372, 1036)}  # (height, width), multiples of 14
 
 
 class Wrapped(torch.nn.Module):

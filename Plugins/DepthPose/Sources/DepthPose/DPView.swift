@@ -140,7 +140,7 @@ struct DPView: View {
         }
       }
     } else if shows {
-      let label = modelState == .damaged ? again : first
+      let label = modelState == .damaged ? again : modelState == .outdated ? .updateDepthModel : first
       Button {
         actions.download(kind)
       } label: {

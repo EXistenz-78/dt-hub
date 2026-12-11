@@ -27,12 +27,12 @@ struct DPToolsTests {
     var json: [String: Any] { (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:] }
   }
 
-  init(depthReady: Bool = true, normalReady: Bool = false) async throws {
+  init(depthReady: Bool = true, normalReady: Bool = false, previousDepth: Bool = false) async throws {
     root = FileManager.default.temporaryDirectory.appendingPathComponent("dptools-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let downloader = FakeDownloader()
     downloader.contents = ["Manifest.json": Data("{}".utf8)]
-    let models = DPModelStore(
+    var models = DPModelStore(
       folder: root.appendingPathComponent("model"),
       files: [DPModelFile(path: "M.mlpackage/Manifest.json", size: 2, sha256: nil)], packageName: "M.mlpackage",
       downloader: downloader,
@@ -44,6 +44,12 @@ struct DPToolsTests {
       },
       validate: { FileManager.default.fileExists(atPath: $0.appendingPathComponent("marker").path) })
     if depthReady { try await models.install { _ in } }
+    if previousDepth {
+      models.previousPackageName = "Old.mlpackage"
+      let old = models.folder.appendingPathComponent("Old.mlmodelc")
+      try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+      try Data("ok".utf8).write(to: old.appendingPathComponent("marker"))
+    }
     let mogeDownloader = FakeDownloader()
     mogeDownloader.contents = ["Manifest.json": Data("{}".utf8)]
     let moge = DPModelStore(
@@ -115,6 +121,15 @@ struct DPToolsTests {
   }
 
   // MARK: Reading
+
+  @Test func anAgentCanUseTheDepthModelOfBefore() async throws {
+    let suite = try await DPToolsTests(depthReady: false, previousDepth: true)
+    let status = await suite.call("get_status")
+    #expect((status.json["depthModel"] as? String)?.hasPrefix("ready (an update") == true)
+    let made = await suite.call("make_maps", ["image": suite.picture(), "depth": true, "pose": false, "normal": false])
+    #expect(!made.isError, Comment(rawValue: made.text))
+    #expect(suite.state.depthImage != nil)
+  }
 
   @Test func statusOfAnEmptyTab() async {
     let answer = await call("get_status")

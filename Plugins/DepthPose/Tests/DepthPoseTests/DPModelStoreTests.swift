@@ -270,14 +270,17 @@ struct DPModelStoreTests {
 
   @Test func theRealManifestIsTheOneOfTheConvertedModel() {
     let all = DPModelManifest.depthAnythingBaseF16
-    #expect(all.map(\.size) == [617, 411_200, 204_996_928])
+    #expect(all.map(\.size) == [617, 418_024, 214_544_704])
     #expect(all.allSatisfy { $0.sha256?.count == 64 })
-    #expect(all.last?.sha256 == "f4a5f30746786b06e46a1a13bac7eee33ea0b64bb8d80461cae3a3e61893524d")
-    #expect(all.allSatisfy { $0.path.hasPrefix("DepthAnythingV2BaseF16.mlpackage/") })
+    #expect(all.last?.sha256 == "5c442eb71db66511eee820fddb6439ba45bd8c7b985708c315ffb75fdf7f74bc")
+    #expect(all.allSatisfy { $0.path.hasPrefix("DepthAnythingV2Base1036F16.mlpackage/") })
     #expect(all.map(\.asset) == [
-      "DepthAnythingV2BaseF16-Manifest.json", "DepthAnythingV2BaseF16-model.mlmodel", "DepthAnythingV2BaseF16-weight.bin",
+      "DepthAnythingV2Base1036F16-Manifest.json", "DepthAnythingV2Base1036F16-model.mlmodel",
+      "DepthAnythingV2Base1036F16-weight.bin",
     ])
-    #expect(DPModelManifest.baseURL.absoluteString == "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-v2-base-coreml/")
+    #expect(DPModelManifest.baseURL.absoluteString == "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-v2-base-1036-coreml/")
+    #expect(DPModelManifest.previousPackageName == "DepthAnythingV2BaseF16.mlpackage", "what 1.2 downloaded")
+    #expect(DPModelStore().previousPackageName == DPModelManifest.previousPackageName)
     for file in all { #expect(DPHosts.isAllowed(DPModelManifest.baseURL.appendingPathComponent(file.asset ?? file.path))) }
   }
 
@@ -362,7 +365,7 @@ struct DPModelStoreTests {
     DPModelStore.adoptModels(from: old, into: new)  // a first install: nothing to move
     #expect(manager.fileExists(atPath: new.path), "the folder is made anyway")
 
-    let names = ["DepthAnythingV2BaseF16", "DWPoseL384F16", "MoGe3ViTLF16"].flatMap { ["\($0).mlpackage", "\($0).mlmodelc"] }
+    let names = ["DepthAnythingV2BaseF16", "DepthAnythingV2Base1036F16", "DWPoseL384F16", "MoGe3ViTLF16"].flatMap { ["\($0).mlpackage", "\($0).mlmodelc"] }
     for name in names { try make(old, name, "old") }
     try make(new, "DWPoseL384F16.mlmodelc", "already there")  // another plug-in put it there
     try make(old, "someone-elses.txt", "kept")
@@ -436,5 +439,59 @@ struct DPModelStoreTests {
     await good.prepareOnDisk()
     #expect(!FileManager.default.fileExists(atPath: good.packageURL.path))
     #expect(good.isPresent())
+  }
+
+  // MARK: The model of the version before
+
+  private func upgrading(_ folder: URL, opens: Bool = true) throws -> DPModelStore {
+    let old = folder.appendingPathComponent("Old.mlmodelc")
+    try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+    try Data("ok".utf8).write(to: old.appendingPathComponent("marker"))
+    var made = store(folder, files: files(), downloader: downloader(), opens: opens)
+    made.previousPackageName = "Old.mlpackage"
+    return made
+  }
+
+  @Test func theModelOfBeforeIsUsedUntilTheNewOneIsThere() async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try upgrading(folder)
+    #expect(!store.isPresent() && store.previousIsPresent())
+    #expect(store.usableURL.lastPathComponent == "Old.mlmodelc")
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("Old.mlpackage"), withIntermediateDirectories: true)
+    try await store.install { _ in }
+    #expect(store.usableURL == store.compiledURL)
+    #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("Old.mlmodelc").path))
+    #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("Old.mlpackage").path))
+  }
+
+  @Test func aFailedUpdateKeepsTheModelOfBefore() async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var store = try upgrading(folder)
+    let d = downloader()
+    d.failOn = "weight.bin"
+    store = DPModelStore(
+      folder: folder, files: files(), packageName: "M.mlpackage", downloader: d, compile: store.compile,
+      validate: store.validate)
+    store.previousPackageName = "Old.mlpackage"
+    await #expect(throws: DPModelError.network("boom")) { try await store.install { _ in } }
+    #expect(store.previousIsPresent())
+  }
+
+  @Test func atLaunchThePackageOfBeforeGoesAndTheModelStays() async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try upgrading(folder)
+    let package = folder.appendingPathComponent("Old.mlpackage")
+    try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+    await store.prepareOnDisk()
+    #expect(!FileManager.default.fileExists(atPath: package.path))
+    #expect(store.previousIsPresent())
+    // Once the new one is there (another run, another plug-in), the old one goes at the next launch.
+    try FileManager.default.createDirectory(at: store.compiledURL, withIntermediateDirectories: true)
+    try Data("ok".utf8).write(to: store.compiledURL.appendingPathComponent("marker"))
+    await store.prepareOnDisk()
+    #expect(!store.previousIsPresent())
   }
 }

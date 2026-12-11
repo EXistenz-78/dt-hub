@@ -13,6 +13,8 @@ enum DPModelKind: Hashable, Sendable {
 final class DPState: ObservableObject {
   enum ModelState: Equatable, Sendable {
     case missing, downloading(Double), ready, damaged
+    /// The model of an earlier version is there and works; the current one can be downloaded.
+    case outdated
   }
 
   /// The three checkboxes of the tab and the model chosen for the depth map.
@@ -109,9 +111,13 @@ final class DPState: ObservableObject {
   /// Whether the tab has a second depth model to offer.
   var offersMoGe: Bool { mogeModels != nil }
   /// The model chosen for the depth map is there (the other one never stands in for it).
-  var depthAvailable: Bool { depthSource == .moge ? normalAvailable : modelState == .ready }
+  var depthAvailable: Bool { depthSource == .moge ? normalAvailable : depthAnythingUsable }
+  /// Depth Anything can make a map: with the current model, or with the one of before (also while updating).
+  var depthAnythingUsable: Bool {
+    modelState == .ready || modelState == .outdated || (isDownloading(.depth) && models.hasPreviousOnDisk)
+  }
   var showsDownloadButton: Bool {
-    depthSource == .depthAnything && (modelState == .missing || modelState == .damaged)
+    depthSource == .depthAnything && (modelState == .missing || modelState == .damaged || modelState == .outdated)
   }
   /// MoGe is not there and something asks for it.
   var showsNormalDownloadButton: Bool {
@@ -218,7 +224,7 @@ final class DPState: ObservableObject {
     if wantDepth && source == .depthAnything {
       do {
         depth = try await Task.detached(priority: .userInitiated) {
-          try makeDepth(models.compiledURL).depthMap(for: image)
+          try makeDepth(models.usableURL).depthMap(for: image)
         }.value
       } catch {
         damaged = true
@@ -279,7 +285,7 @@ final class DPState: ObservableObject {
     }
     if mogeFailed { notes.append(text(.normalFailed)) }
     if damaged {
-      modelStates[.depth] = .damaged
+      if !isDownloading(.depth) { modelStates[.depth] = .damaged }
       notes.append(text(.modelDamaged))
     }
     if poseDamaged {
@@ -400,7 +406,8 @@ final class DPState: ObservableObject {
       guard !isDownloading(kind), let store = store(for: kind) else { continue }
       let found = await Task.detached { () -> ModelState in
         if store.isPresent() { return .ready }
-        return FileManager.default.fileExists(atPath: store.compiledURL.path) ? .damaged : .missing
+        if FileManager.default.fileExists(atPath: store.compiledURL.path) { return .damaged }
+        return store.previousIsPresent() ? .outdated : .missing
       }.value
       if !isDownloading(kind) { modelStates[kind] = found }
     }
@@ -409,7 +416,8 @@ final class DPState: ObservableObject {
   /// Another plug-in may have put a missing model in the shared folder since the last look.
   func noticeNewModels() async {
     for kind in kinds {
-      guard (modelStates[kind] ?? .missing) == .missing, let store = store(for: kind) else { continue }
+      let known = modelStates[kind] ?? .missing
+      guard known == .missing || known == .outdated, let store = store(for: kind) else { continue }
       if await Task.detached(operation: { store.isPresent() }).value, !isDownloading(kind) { modelStates[kind] = .ready }
     }
   }
@@ -435,8 +443,9 @@ final class DPState: ObservableObject {
     } catch {
       installTasks[kind] = nil
       modelStates[kind] = .missing
-      if let error = error as? DPModelError, error == .cancelled { return }
-      status = L.format(.downloadFailed, Self.reason(for: error), italian: italian)
+      if (error as? DPModelError) != .cancelled {
+        status = L.format(.downloadFailed, Self.reason(for: error), italian: italian)
+      }
       await refreshModelState()
     }
   }

@@ -53,3 +53,11 @@ anche geometria, maschera e scala, che in questa versione nessuno legge: servira
 
 ## Lasciato a chi costruisce
 Testi, disposizione delle tre caselle nel pannello da 320 pt, struttura dei test.
+
+## Aggiunta dopo la revisione: Depth Anything più grande (approvata il 11 dicembre)
+
+- Ingressi 1372×1036 / 1036×1372 (prima 1036×784 / 784×1036), eseguito su GPU: sul Mac di prova il Neural Engine è 2–3
+  volte più lento. Sulle foto di prova la mappa è la stessa, con bordi e ciocche un po' più netti.
+- È un modello con un nome nuovo (`DepthAnythingV2Base1036F16`, release `depth-anything-v2-base-1036-coreml`): chi viene
+  dalla 1.2 continua col vecchio finché non preme «Aggiorna il modello della depth»; a quel punto il vecchio si cancella.
+

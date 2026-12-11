@@ -116,12 +116,12 @@ enum DPTools {
       source = named
     }
     guard depth || pose || normal else { throw Failure(text: "Choose at least one map: 'depth', 'pose' or 'normal'.") }
-    let depthPossible = depth && (source == .moge ? state.normalAvailable : state.modelState == .ready)
+    let depthPossible = depth && (source == .moge ? state.normalAvailable : state.depthAnythingUsable)
     if !pose && !depthPossible && !(normal && state.normalAvailable) {
       if depth && source == .depthAnything {
         throw Failure(
           text:
-            "The depth model is not downloaded (about 200 MB, CC BY-NC 4.0): the user has to press Download on the Depth & Pose tab. Ask 'pose' only, or ask the user.")
+            "The depth model is not downloaded (about 215 MB, CC BY-NC 4.0): the user has to press Download on the Depth & Pose tab. Ask 'pose' only, or ask the user.")
       }
       throw Failure(
         text:
@@ -202,6 +202,7 @@ enum DPTools {
     case .downloading(let fraction): "downloading \(Int((fraction * 100).rounded())) %"
     case .ready: "ready"
     case .damaged: "damaged"
+    case .outdated: "ready (an update can be downloaded)"
     }
   }
 

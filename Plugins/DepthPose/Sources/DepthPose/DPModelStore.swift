@@ -20,22 +20,24 @@ struct DPModelFile: Sendable, Equatable {
 }
 
 /// Depth Anything V2 Base, converted to Core ML for this plug-in (see `Scripts/convert_depth_model.py`): fp16, one
-/// function for landscape pictures (1036×784) and one for portrait ones (784×1036), output already a 0–1 grey picture.
-/// The original weights are CC BY-NC 4.0 (Lihe Yang et al.): the converted files carry that licence.
+/// function for landscape pictures (1372×1036) and one for portrait ones (1036×1372), output already a 0–1 grey picture.
+/// It runs on the GPU. The original weights are CC BY-NC 4.0 (Lihe Yang et al.): the converted files carry that licence.
 enum DPModelManifest {
   static let baseURL = URL(
-    string: "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-v2-base-coreml/")!
-  static let packageName = "DepthAnythingV2BaseF16.mlpackage"
+    string: "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-v2-base-1036-coreml/")!
+  static let packageName = "DepthAnythingV2Base1036F16.mlpackage"
+  /// What 1.2 downloaded (1036×784): still used until the new one is downloaded, then removed.
+  static let previousPackageName = "DepthAnythingV2BaseF16.mlpackage"
   static let depthAnythingBaseF16: [DPModelFile] = [
     DPModelFile(
-      path: "\(packageName)/Manifest.json", asset: "DepthAnythingV2BaseF16-Manifest.json", size: 617,
-      sha256: "173102fdb3d61ff6a3135377fff5f613a91536d35e9c0fe143154854f3b7a519"),
+      path: "\(packageName)/Manifest.json", asset: "DepthAnythingV2Base1036F16-Manifest.json", size: 617,
+      sha256: "c9aec3911db8a6968467afd619cecd812db4ee92c777aa886d5cd96e9fb67de2"),
     DPModelFile(
-      path: "\(packageName)/Data/com.apple.CoreML/model.mlmodel", asset: "DepthAnythingV2BaseF16-model.mlmodel",
-      size: 411_200, sha256: "90484372e75ffabc60b93b9a4cf40fecc58f32e53a227399501a9e683ddf58d5"),
+      path: "\(packageName)/Data/com.apple.CoreML/model.mlmodel", asset: "DepthAnythingV2Base1036F16-model.mlmodel",
+      size: 418_024, sha256: "2feb4aa7c4e6a3956ee382651c8f2e488bbf67a9d6283a9f43dfb206a2c49bfe"),
     DPModelFile(
-      path: "\(packageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "DepthAnythingV2BaseF16-weight.bin",
-      size: 204_996_928, sha256: "f4a5f30746786b06e46a1a13bac7eee33ea0b64bb8d80461cae3a3e61893524d"),
+      path: "\(packageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "DepthAnythingV2Base1036F16-weight.bin",
+      size: 214_544_704, sha256: "5c442eb71db66511eee820fddb6439ba45bd8c7b985708c315ffb75fdf7f74bc"),
   ]
 }
 
@@ -99,6 +101,8 @@ struct DPModelStore: Sendable {
   let folder: URL
   let files: [DPModelFile]
   let packageName: String
+  /// The model an earlier version used for the same job: it stands in until this one is there.
+  var previousPackageName: String?
   /// The release the files are asked from (`DPModelManifest.baseURL` for the depth model).
   let baseURL: URL
   let downloader: any DPFileDownloading
@@ -116,6 +120,7 @@ struct DPModelStore: Sendable {
     self.folder = folder
     self.files = files
     self.packageName = packageName
+    self.previousPackageName = packageName == DPModelManifest.packageName ? DPModelManifest.previousPackageName : nil
     self.baseURL = baseURL
     self.downloader = downloader
     self.compile = compile
@@ -140,7 +145,10 @@ struct DPModelStore: Sendable {
   static func adoptModels(from old: URL = oldFolder, into folder: URL = defaultFolder) {
     let manager = FileManager.default
     try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-    let packages = [DPModelManifest.packageName, DPModelManifest.dwposeLPackageName, DPModelManifest.moge3PackageName]
+    let packages = [
+      DPModelManifest.packageName, DPModelManifest.previousPackageName, DPModelManifest.dwposeLPackageName,
+      DPModelManifest.moge3PackageName,
+    ]
     for package in packages {
       let compiled = (package as NSString).deletingPathExtension + ".mlmodelc"
       for name in [package, compiled] {
@@ -163,6 +171,34 @@ struct DPModelStore: Sendable {
   var packageURL: URL { folder.appendingPathComponent(packageName, isDirectory: true) }
   var compiledURL: URL {
     folder.appendingPathComponent((packageName as NSString).deletingPathExtension + ".mlmodelc", isDirectory: true)
+  }
+
+  private var previousCompiledURL: URL? {
+    previousPackageName.map {
+      folder.appendingPathComponent(($0 as NSString).deletingPathExtension + ".mlmodelc", isDirectory: true)
+    }
+  }
+
+  /// A compiled model of before is on the disk (not opened).
+  var hasPreviousOnDisk: Bool { previousCompiledURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+
+  func previousIsPresent() -> Bool { hasPreviousOnDisk && previousCompiledURL.map(validate) == true }
+
+  /// The model to run: this one, or the one of before while this one is not there.
+  var usableURL: URL {
+    if !FileManager.default.fileExists(atPath: compiledURL.path), hasPreviousOnDisk, let previousCompiledURL {
+      return previousCompiledURL
+    }
+    return compiledURL
+  }
+
+  private func discardPreviousPackage() {
+    if let previousPackageName { try? FileManager.default.removeItem(at: folder.appendingPathComponent(previousPackageName)) }
+  }
+
+  private func discardPrevious() {
+    discardPreviousPackage()
+    if let previousCompiledURL { try? FileManager.default.removeItem(at: previousCompiledURL) }
   }
 
   /// The compiled model is there and opens.
@@ -193,8 +229,10 @@ struct DPModelStore: Sendable {
     cleanUpLeftovers()
     if isPresent() {
       try? FileManager.default.removeItem(at: packageURL)
-    } else if hasPackageOnDisk() {
-      try? await installLocalPackage(from: folder)
+      discardPrevious()
+    } else {
+      if hasPreviousOnDisk { discardPreviousPackage() }
+      if hasPackageOnDisk() { try? await installLocalPackage(from: folder) }
     }
   }
 
@@ -267,6 +305,7 @@ struct DPModelStore: Sendable {
         throw DPModelError.compileFailed
       }
       try? manager.removeItem(at: packageURL)
+      discardPrevious()
       progress(1)
     } catch let error as DPModelError {
       throw error

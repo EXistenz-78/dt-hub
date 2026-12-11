@@ -37,6 +37,7 @@ struct DPStateTests {
     let spy: ContributionSpy
     var geometry = FakeGeometryModel()
     var mogeDownloader = FakeDownloader()
+    var depthURLs = LockedValue<[String]>([])
   }
 
   @MainActor final class ContributionSpy {
@@ -58,7 +59,7 @@ struct DPStateTests {
     let downloader = FakeDownloader()
     downloader.contents = ["Manifest.json": Data("{}".utf8)]
     let opensNow = LockedValue(true)
-    let models = DPModelStore(
+    var models = DPModelStore(
       folder: root.appendingPathComponent("model"),
       files: [DPModelFile(path: "M.mlpackage/Manifest.json", size: 2, sha256: nil)], packageName: "M.mlpackage",
       downloader: downloader,
@@ -69,6 +70,8 @@ struct DPStateTests {
         return out
       },
       validate: { opensNow.value && FileManager.default.fileExists(atPath: $0.appendingPathComponent("marker").path) })
+    models.previousPackageName = "Old.mlpackage"
+    let depthURLs = LockedValue<[String]>([])
     if modelReady { try await models.install { _ in } }
     opensNow.set(opens)  // a model that was fine when installed and does not open any more
     let detector = FakeDetector(people: people)
@@ -89,14 +92,17 @@ struct DPStateTests {
     let defaults = UserDefaults(suiteName: "dp-state-\(UUID().uuidString)")!
     let state = DPState(
       store: DPStore(defaults: defaults), models: models, detector: detector,
-      makeDepth: { _ in DepthEstimator(model: FakeDepthModel()) }, mogeModels: moge,
+      makeDepth: { url in
+        depthURLs.update { $0.append(url.lastPathComponent) }
+        return DepthEstimator(model: FakeDepthModel())
+      }, mogeModels: moge,
       makeMoGe: { _ in MoGeEstimator(model: geometry) }, italian: false)
     state.tempFolder = root.appendingPathComponent("temp").path
     state.active = true
     await state.refreshModelState()
     return Rig(
       state: state, detector: detector, downloader: downloader, models: models, temp: root, spy: ContributionSpy(),
-      geometry: geometry, mogeDownloader: mogeDownloader)
+      geometry: geometry, mogeDownloader: mogeDownloader, depthURLs: depthURLs)
   }
 
   private func picture() -> Data { Pictures.data(Pictures.image(width: 80, height: 60)) }
@@ -637,5 +643,51 @@ struct DPStateTests {
     await r.state.downloadModel(.depth)
     #expect(r.downloader.calls.count == asked)
     #expect(r.state.modelState == .ready)
+  }
+
+  // MARK: The depth model of the version before
+
+  private func upgradingRig() async throws -> Rig {
+    let r = try await rig(modelReady: false)
+    let old = r.models.folder.appendingPathComponent("Old.mlmodelc")
+    try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+    try Data("ok".utf8).write(to: old.appendingPathComponent("marker"))
+    await r.state.refreshModelState()
+    return r
+  }
+
+  @Test func theOldDepthModelWorksAndAnUpdateIsOffered() async throws {
+    let r = try await upgradingRig()
+    #expect(r.state.modelState == .outdated && r.state.depthAvailable && r.state.showsDownloadButton)
+    ready(r, depth: true, pose: false, normal: false)
+    await r.state.create()
+    #expect(r.state.depthImage != nil && r.depthURLs.value == ["Old.mlmodelc"])
+    #expect(r.state.status == L.text(.created, italian: false))
+    await r.state.downloadModel(.depth)
+    #expect(r.state.modelState == .ready && !r.state.showsDownloadButton)
+    #expect(!r.models.previousIsPresent())
+    await r.state.create()
+    #expect(r.depthURLs.value.last == "M.mlmodelc")
+  }
+
+  @Test func anUpdateThatFailsLeavesTheOldDepthModelInUse() async throws {
+    let r = try await upgradingRig()
+    r.downloader.failOn = "Manifest.json"
+    await r.state.downloadModel(.depth)
+    #expect(r.state.modelState == .outdated && r.state.depthAvailable)
+  }
+
+  @Test func theDepthStaysAvailableWhileTheUpdateDownloads() async throws {
+    let r = try await upgradingRig()
+    let gate = AsyncGate()
+    r.downloader.gate = gate
+    ready(r, depth: true, pose: false, normal: false)
+    let download = Task { await r.state.downloadModel(.depth) }
+    while r.downloader.calls.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(r.state.depthAvailable && r.state.canCreate)
+    r.state.cancelDownload(.depth)
+    await gate.release()
+    await download.value
+    #expect(r.state.modelState == .outdated, "a cancelled update is not a missing model")
   }
 }

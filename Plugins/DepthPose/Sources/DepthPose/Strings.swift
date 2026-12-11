@@ -12,7 +12,7 @@ enum L {
     case downloadFailed, modelDamaged, noMapsToSend, writeFailed, saveToDesktop, savedDesktop, saveFailed
     case active, inactive
     case normal, depthModelLabel, downloadNormalModel, redownloadNormalModel, normalMissing, normalModelMissing
-    case normalModelDamaged, depthSkipped, normalFailed
+    case normalModelDamaged, depthSkipped, normalFailed, updateDepthModel
   }
 
   static var systemIsItalian: Bool {
@@ -37,7 +37,7 @@ enum L {
     .mapsPlaceholder: "The maps appear here.",
     .depth: "Depth", .pose: "Pose",
     .create: "Create", .sendToMoodboard: "Send to the Moodboard",
-    .downloadModel: "Download the depth model (200 MB)", .redownload: "Download the depth model again", .cancel: "Cancel",
+    .downloadModel: "Download the depth model (215 MB)", .redownload: "Download the depth model again", .cancel: "Cancel",
     .downloading: "Downloading… %d%%",
     .depthMissing: "The depth model is not on this Mac yet: download it first.",
     .creating: "Working…", .created: "Done.",
@@ -64,6 +64,7 @@ enum L {
     .normalModelMissing: "MoGe-3 is missing: what it makes (normals, its depth) was skipped.",
     .normalModelDamaged: "MoGe-3 on disk does not work: download it again.",
     .depthSkipped: "The depth model is missing: no depth map.",
+    .updateDepthModel: "Update the depth model (215 MB)",
     .normalFailed: "MoGe-3 could not make its maps this time: try again.",
   ]
 
@@ -72,7 +73,7 @@ enum L {
     .mapsPlaceholder: "Le mappe compaiono qui.",
     .depth: "Depth", .pose: "Posa",
     .create: "Crea", .sendToMoodboard: "Manda al Moodboard",
-    .downloadModel: "Scarica il modello della depth (200 MB)", .redownload: "Scarica di nuovo il modello della depth", .cancel: "Annulla",
+    .downloadModel: "Scarica il modello della depth (215 MB)", .redownload: "Scarica di nuovo il modello della depth", .cancel: "Annulla",
     .downloading: "Scarico… %d%%",
     .depthMissing: "Il modello della depth non è ancora su questo Mac: prima scaricalo.",
     .creating: "Calcolo…", .created: "Fatto.",
@@ -99,6 +100,7 @@ enum L {
     .normalModelMissing: "Manca MoGe-3: quello che fa lui (normali, la sua depth) è stato saltato.",
     .normalModelDamaged: "MoGe-3 su disco non funziona: scaricalo di nuovo.",
     .depthSkipped: "Manca il modello della depth: niente depth map.",
+    .updateDepthModel: "Aggiorna il modello della depth (215 MB)",
     .normalFailed: "Stavolta MoGe-3 non è riuscito a fare le sue mappe: riprova.",
   ]
 }

@@ -9,10 +9,17 @@ struct CoreMLDepthModel: DPDepthModel, @unchecked Sendable {
   private let landscape: MLModel
   private let portrait: MLModel
 
+  /// Whether the compiled model opens, on the units it runs on (checking on the others would take ten seconds).
+  static func opens(_ compiledModel: URL) -> Bool {
+    let configuration = MLModelConfiguration()
+    configuration.computeUnits = .cpuAndGPU
+    return (try? MLModel(contentsOf: compiledModel, configuration: configuration)) != nil
+  }
+
   init(compiledModel: URL) throws {
     func load(_ function: String?) throws -> MLModel {
       let configuration = MLModelConfiguration()
-      configuration.computeUnits = .all
+      configuration.computeUnits = .cpuAndGPU  // on the Neural Engine it is two to three times slower
       configuration.functionName = function
       return try MLModel(contentsOf: compiledModel, configuration: configuration)
     }
