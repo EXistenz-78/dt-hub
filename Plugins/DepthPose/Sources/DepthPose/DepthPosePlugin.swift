@@ -44,6 +44,8 @@ final class DepthPosePlugin: DTHubPlugin {
 
   func start(host: DTHubHost) {
     self.host = host
+    // Before the models are looked for. A move on the same disk, so nothing to wait for.
+    DPModelStore.adoptModels()
     Task { await state.prepare() }
   }
 

@@ -122,10 +122,31 @@ struct DPModelStore: Sendable {
     self.validate = validate
   }
 
-  /// `~/Library/Application Support/DT Hub/Data/DepthPose`.
-  static var defaultFolder: URL {
+  /// `~/Library/Application Support/DT Hub/Data/Helpers`: the helper models.
+  static var defaultFolder: URL { dataFolder("Helpers") }
+
+  /// Where they were up to 1.2.
+  static var oldFolder: URL { dataFolder("DepthPose") }
+
+  private static func dataFolder(_ name: String) -> URL {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("DT Hub/Data/DepthPose", isDirectory: true)
+      .appendingPathComponent("DT Hub/Data/\(name)", isDirectory: true)
+  }
+
+  /// Makes the models' folder and moves into it what an earlier version left in its own: only this plug-in's models,
+  /// never over something that is already there. The old folder goes once nothing is left in it.
+  static func adoptModels(from old: URL = oldFolder, into folder: URL = defaultFolder) {
+    let manager = FileManager.default
+    try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    let packages = [DPModelManifest.packageName, DPModelManifest.dwposeLPackageName, DPModelManifest.moge3PackageName]
+    for package in packages {
+      for name in [package, (package as NSString).deletingPathExtension + ".mlmodelc"] {
+        try? manager.moveItem(at: old.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+      }
+    }
+    if let left = try? manager.contentsOfDirectory(atPath: old.path), left.allSatisfy({ $0 == ".DS_Store" }) {
+      try? manager.removeItem(at: old)
+    }
   }
 
   var packageURL: URL { folder.appendingPathComponent(packageName, isDirectory: true) }

@@ -339,4 +339,51 @@ struct DPModelStoreTests {
     #expect(files.last!.size > 600_000_000)
     #expect(DPModelManifest.moge3BaseURL.absoluteString.hasSuffix("/moge-3-vitl-coreml/"))
   }
+
+  @Test func theModelsLiveInTheHelpersFolder() {
+    #expect(DPModelStore.defaultFolder.path.hasSuffix("DT Hub/Data/Helpers"))
+    #expect(DPModelStore().folder == DPModelStore.defaultFolder)
+  }
+
+  @Test func theModelsOfTheOldFolderAreMovedToTheNewOne() throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("dp-adopt-\(UUID().uuidString)", isDirectory: true)
+    defer { try? manager.removeItem(at: root) }
+    let old = root.appendingPathComponent("DepthPose"), new = root.appendingPathComponent("Helpers")
+    func make(_ folder: URL, _ name: String, _ content: String) throws {
+      let model = folder.appendingPathComponent(name)
+      try manager.createDirectory(at: model, withIntermediateDirectories: true)
+      try Data(content.utf8).write(to: model.appendingPathComponent("f"))
+    }
+    func content(_ folder: URL, _ name: String) -> String? {
+      try? String(contentsOf: folder.appendingPathComponent(name).appendingPathComponent("f"), encoding: .utf8)
+    }
+
+    DPModelStore.adoptModels(from: old, into: new)  // a first install: nothing to move
+    #expect(manager.fileExists(atPath: new.path), "the folder is made anyway")
+
+    let names = ["DepthAnythingV2BaseF16", "DWPoseL384F16", "MoGe3ViTLF16"].flatMap { ["\($0).mlpackage", "\($0).mlmodelc"] }
+    for name in names { try make(old, name, "old") }
+    try make(new, "DWPoseL384F16.mlpackage", "already there")
+    try make(old, "someone-elses.txt", "kept")
+    DPModelStore.adoptModels(from: old, into: new)
+    for name in names where name != "DWPoseL384F16.mlpackage" {
+      #expect(content(new, name) == "old", "\(name)")
+      #expect(content(old, name) == nil, "\(name)")
+    }
+    #expect(content(new, "DWPoseL384F16.mlpackage") == "already there", "nothing is overwritten")
+    #expect(content(old, "DWPoseL384F16.mlpackage") == "old")
+    #expect(content(old, "someone-elses.txt") == "kept", "a folder with something left in it stays")
+  }
+
+  @Test func theOldFolderGoesOnceItIsEmpty() throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("dp-adopt-\(UUID().uuidString)", isDirectory: true)
+    defer { try? manager.removeItem(at: root) }
+    let old = root.appendingPathComponent("DepthPose")
+    try manager.createDirectory(at: old.appendingPathComponent("DWPoseL384F16.mlmodelc"), withIntermediateDirectories: true)
+    try Data().write(to: old.appendingPathComponent(".DS_Store"))
+    DPModelStore.adoptModels(from: old, into: root.appendingPathComponent("Helpers"))
+    #expect(!manager.fileExists(atPath: old.path))
+  }
 }
