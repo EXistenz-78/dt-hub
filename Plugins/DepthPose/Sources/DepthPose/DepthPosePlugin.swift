@@ -7,7 +7,7 @@ final class DepthPosePlugin: DTHubPlugin {
   /// Any family, but only with a model that takes pictures as references (an edit or in-context model): for the
   /// others the Moodboard maps are of no use, so DT Hub switches the plug-in off and hides its tab.
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.depthpose", name: "Depth & Pose", version: "1.3", symbol: "figure.stand", families: nil,
+    id: "com.exiztenz.dthub.depthpose", name: "Depth & Pose", version: "1.3.1", symbol: "figure.stand", families: nil,
     requiresEditModel: true, tools: DPTools.declarations)
   private let state = DPState(
     store: DPStore(), models: DPModelStore(validate: { CoreMLMoGeModel.looksCompiled($0) }), detector: VisionPoseDetector(),
