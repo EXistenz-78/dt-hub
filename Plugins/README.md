@@ -118,6 +118,14 @@ once in the repository and compiled into each of them, through a link in the plu
 
 A change there reaches every plug-in that links the folder at its next build: run the tests of all of them.
 
+### Models shared by several plug-ins
+
+A helper model goes in `~/Library/Application Support/DT Hub/Data/Helpers/` as one compiled model (`Name.mlmodelc`), not in the
+plug-in's own folder: each plug-in that uses it downloads and compiles it there if it is missing, so none depends on another and no
+model is on the disk twice. Whoever shares one keeps to the same name for the same files (a new conversion gets a new name), names
+its temporary download folders `.download-<pid>-…` and removes only what a dead run left. Depth & Pose's `DPModelStore` does this;
+with the second plug-in that needs it, it moves to a shared folder as above.
+
 ## Writing your own
 
 See [`../PluginKit/README.md`](../PluginKit/README.md): the contract between the app and a plug-in, the messages (`context`, `contribute`,

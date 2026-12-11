@@ -62,6 +62,7 @@ final class DepthPosePlugin: DTHubPlugin {
       return nil
     case "activate":
       state.active = true
+      Task { await state.noticeNewModels() }
       return nil
     case "deactivate":
       state.active = false

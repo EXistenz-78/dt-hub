@@ -103,7 +103,7 @@ struct DPModelStoreTests {
     try await store.install { _ in }
     #expect(store.isPresent())
     #expect(FileManager.default.fileExists(atPath: store.compiledURL.path))
-    #expect(FileManager.default.fileExists(atPath: store.packageURL.appendingPathComponent("Manifest.json").path))
+    #expect(!FileManager.default.fileExists(atPath: store.packageURL.path), "only the compiled model is kept")
     #expect(leftovers(folder).isEmpty)
   }
 
@@ -364,15 +364,15 @@ struct DPModelStoreTests {
 
     let names = ["DepthAnythingV2BaseF16", "DWPoseL384F16", "MoGe3ViTLF16"].flatMap { ["\($0).mlpackage", "\($0).mlmodelc"] }
     for name in names { try make(old, name, "old") }
-    try make(new, "DWPoseL384F16.mlpackage", "already there")
+    try make(new, "DWPoseL384F16.mlmodelc", "already there")  // another plug-in put it there
     try make(old, "someone-elses.txt", "kept")
     DPModelStore.adoptModels(from: old, into: new)
-    for name in names where name != "DWPoseL384F16.mlpackage" {
+    for name in names where name != "DWPoseL384F16.mlmodelc" {
       #expect(content(new, name) == "old", "\(name)")
       #expect(content(old, name) == nil, "\(name)")
     }
-    #expect(content(new, "DWPoseL384F16.mlpackage") == "already there", "nothing is overwritten")
-    #expect(content(old, "DWPoseL384F16.mlpackage") == "old")
+    #expect(content(new, "DWPoseL384F16.mlmodelc") == "already there", "nothing is overwritten")
+    #expect(content(old, "DWPoseL384F16.mlmodelc") == nil, "a second copy of a model that is already there goes")
     #expect(content(old, "someone-elses.txt") == "kept", "a folder with something left in it stays")
   }
 
@@ -383,7 +383,58 @@ struct DPModelStoreTests {
     let old = root.appendingPathComponent("DepthPose")
     try manager.createDirectory(at: old.appendingPathComponent("DWPoseL384F16.mlmodelc"), withIntermediateDirectories: true)
     try Data().write(to: old.appendingPathComponent(".DS_Store"))
+    for name in ["DepthAnythingV2SmallF16.mlpackage", "DepthAnythingV2SmallF16.mlmodelc", ".download-abc"] {
+      try manager.createDirectory(at: old.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
     DPModelStore.adoptModels(from: old, into: root.appendingPathComponent("Helpers"))
     #expect(!manager.fileExists(atPath: old.path))
+  }
+
+  @Test func aDownloadUnderWayInThisAppIsNotALeftover() throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let running = folder.appendingPathComponent(".download-\(ProcessInfo.processInfo.processIdentifier)-x")
+    let dead = folder.appendingPathComponent(".download-1-x")
+    for url in [running, dead] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    store(folder, files: files(), downloader: downloader()).cleanUpLeftovers()
+    #expect(FileManager.default.fileExists(atPath: running.path), "another plug-in sharing the folder may be on it")
+    #expect(!FileManager.default.fileExists(atPath: dead.path))
+  }
+
+  @Test func theTemporaryFolderOfADownloadNamesThisApp() async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let d = downloader()
+    let gate = AsyncGate()
+    d.gate = gate
+    let store = store(folder, files: files(), downloader: d)
+    let task = Task { try await store.install { _ in } }
+    while d.calls.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(leftovers(folder).allSatisfy { $0.hasPrefix(".download-\(ProcessInfo.processInfo.processIdentifier)-") })
+    #expect(leftovers(folder).count == 1)
+    await gate.release()
+    try await task.value
+  }
+
+  @Test func aPackagePutInTheModelsFolderIsRemovedOnceCompiled() async throws {
+    let source = try localSource()
+    defer { try? FileManager.default.removeItem(at: source) }
+    let store = store(source, files: files(), downloader: downloader())
+    await store.prepareOnDisk()
+    #expect(store.isPresent())
+    #expect(!FileManager.default.fileExists(atPath: store.packageURL.path))
+  }
+
+  @Test func aPackageBesideItsCompiledModelIsRemoved() async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let good = store(folder, files: files(), downloader: downloader())
+    try await good.install { _ in }
+    try FileManager.default.createDirectory(at: good.packageURL, withIntermediateDirectories: true)
+    await store(folder, files: files(), downloader: downloader(), opens: false).prepareOnDisk()
+    #expect(FileManager.default.fileExists(atPath: good.packageURL.path), "kept while the compiled one does not open")
+    await good.prepareOnDisk()
+    #expect(!FileManager.default.fileExists(atPath: good.packageURL.path))
+    #expect(good.isPresent())
   }
 }

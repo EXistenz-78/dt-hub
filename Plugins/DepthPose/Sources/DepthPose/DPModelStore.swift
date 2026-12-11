@@ -93,8 +93,8 @@ final class DPBusyFlag: @unchecked Sendable {
   func release() { lock.withLock { taken = false } }
 }
 
-/// Where the depth model lives on disk, and how it gets there: download, check, compile, move into place. Nothing
-/// is left half done.
+/// Where a model lives on disk, and how it gets there: download, check, compile, move into place. Nothing is left
+/// half done.
 struct DPModelStore: Sendable {
   let folder: URL
   let files: [DPModelFile]
@@ -122,7 +122,8 @@ struct DPModelStore: Sendable {
     self.validate = validate
   }
 
-  /// `~/Library/Application Support/DT Hub/Data/Helpers`: the helper models.
+  /// `~/Library/Application Support/DT Hub/Data/Helpers`: the helper models. Shared by the plug-ins: one that needs a
+  /// model asks for it here under the same name, so it is on the disk once, whoever downloaded it.
   static var defaultFolder: URL { dataFolder("Helpers") }
 
   /// Where they were up to 1.2.
@@ -134,15 +135,25 @@ struct DPModelStore: Sendable {
   }
 
   /// Makes the models' folder and moves into it what an earlier version left in its own: only this plug-in's models,
-  /// never over something that is already there. The old folder goes once nothing is left in it.
+  /// never over something that is already there (then the old copy goes). Its dead files go too, and the old folder
+  /// once nothing is left in it.
   static func adoptModels(from old: URL = oldFolder, into folder: URL = defaultFolder) {
     let manager = FileManager.default
     try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
     let packages = [DPModelManifest.packageName, DPModelManifest.dwposeLPackageName, DPModelManifest.moge3PackageName]
     for package in packages {
-      for name in [package, (package as NSString).deletingPathExtension + ".mlmodelc"] {
+      let compiled = (package as NSString).deletingPathExtension + ".mlmodelc"
+      for name in [package, compiled] {
         try? manager.moveItem(at: old.appendingPathComponent(name), to: folder.appendingPathComponent(name))
       }
+      if manager.fileExists(atPath: folder.appendingPathComponent(compiled).path) {
+        for name in [package, compiled] { try? manager.removeItem(at: old.appendingPathComponent(name)) }
+      }
+    }
+    // The small depth model of before the Base one, and downloads cut short.
+    for name in (try? manager.contentsOfDirectory(atPath: old.path)) ?? []
+    where name.hasPrefix("DepthAnythingV2SmallF16.") || name.hasPrefix(".download-") {
+      try? manager.removeItem(at: old.appendingPathComponent(name))
     }
     if let left = try? manager.contentsOfDirectory(atPath: old.path), left.allSatisfy({ $0 == ".DS_Store" }) {
       try? manager.removeItem(at: old)
@@ -164,15 +175,30 @@ struct DPModelStore: Sendable {
     files.allSatisfy { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0.path).path) }
   }
 
-  /// Removes what an install that was cut short (the app quit) left behind.
+  /// Names the temporary folders of this run of the app. The folder is shared, and every plug-in is in this process.
+  private static var temporaryPrefix: String { ".download-\(ProcessInfo.processInfo.processIdentifier)-" }
+
+  /// Removes what an install that was cut short (the app quit) left behind, not what is being downloaded now.
   func cleanUpLeftovers() {
     let manager = FileManager.default
-    for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(".download-") {
+    for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
+    where name.hasPrefix(".download-") && !name.hasPrefix(Self.temporaryPrefix) {
       try? manager.removeItem(at: folder.appendingPathComponent(name))
     }
   }
 
-  /// Downloads, checks, compiles and moves the model into place. `progress` goes from 0 to 1.
+  /// At launch. A package someone put in the folder by hand is checked and compiled; a package beside a compiled model
+  /// that opens is not needed (versions up to 1.2 kept both) and is removed.
+  func prepareOnDisk() async {
+    cleanUpLeftovers()
+    if isPresent() {
+      try? FileManager.default.removeItem(at: packageURL)
+    } else if hasPackageOnDisk() {
+      try? await installLocalPackage(from: folder)
+    }
+  }
+
+  /// Downloads, checks, compiles and moves the compiled model into place. `progress` goes from 0 to 1.
   func install(progress: @escaping @Sendable (Double) -> Void) async throws {
     try await perform(progress: progress) { temp in
       let total = max(1, files.reduce(0) { $0 + $1.size })
@@ -193,7 +219,8 @@ struct DPModelStore: Sendable {
   }
 
   /// Takes a package that is already on disk (`directory` holds the package under the paths of `files`, as after a
-  /// download): checks it like a download, compiles it and copies it into place. The original stays where it is.
+  /// download): checks it like a download and compiles it. The original stays where it is, unless that is the models'
+  /// folder itself, where only compiled models are kept.
   func installLocalPackage(from directory: URL) async throws {
     try await perform(progress: { _ in }) { temp in
       let manager = FileManager.default
@@ -217,7 +244,7 @@ struct DPModelStore: Sendable {
     guard busy.tryAcquire() else { throw DPModelError.busy }
     defer { busy.release() }
     let manager = FileManager.default
-    let temp = folder.appendingPathComponent(".download-\(UUID().uuidString)", isDirectory: true)
+    let temp = folder.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString, isDirectory: true)
     var compiled: URL?
     defer {
       try? manager.removeItem(at: temp)
@@ -233,15 +260,13 @@ struct DPModelStore: Sendable {
         throw DPModelError.compileFailed
       }
       try? manager.removeItem(at: compiledURL)
-      try? manager.removeItem(at: packageURL)
-      try manager.moveItem(at: temp.appendingPathComponent(packageName), to: packageURL)
       try manager.moveItem(at: compiled!, to: compiledURL)
       compiled = nil
       guard validate(compiledURL) else {
         try? manager.removeItem(at: compiledURL)
-        try? manager.removeItem(at: packageURL)
         throw DPModelError.compileFailed
       }
+      try? manager.removeItem(at: packageURL)
       progress(1)
     } catch let error as DPModelError {
       throw error

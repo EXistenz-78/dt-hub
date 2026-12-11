@@ -621,4 +621,21 @@ struct DPStateTests {
     gate.signal()
     await refresh.value
   }
+
+  @Test func aModelAnotherPlugInDownloadedIsNoticedWhenTheTabOpens() async throws {
+    let r = try await rig(modelReady: false)
+    try await r.models.install { _ in }
+    #expect(r.state.modelState == .missing)
+    await r.state.noticeNewModels()
+    #expect(r.state.modelState == .ready)
+  }
+
+  @Test func aModelThatIsAlreadyThereIsNotDownloadedAgain() async throws {
+    let r = try await rig(modelReady: false)
+    try await r.models.install { _ in }
+    let asked = r.downloader.calls.count
+    await r.state.downloadModel(.depth)
+    #expect(r.downloader.calls.count == asked)
+    #expect(r.state.modelState == .ready)
+  }
 }

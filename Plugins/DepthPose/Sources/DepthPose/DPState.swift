@@ -389,10 +389,7 @@ final class DPState: ObservableObject {
   func prepare() async {
     for kind in kinds {
       guard let store = store(for: kind) else { continue }
-      await Task.detached {
-        store.cleanUpLeftovers()
-        if !store.isPresent(), store.hasPackageOnDisk() { try? await store.installLocalPackage(from: store.folder) }
-      }.value
+      await Task.detached { await store.prepareOnDisk() }.value
     }
     await refreshModelState()
   }
@@ -409,12 +406,22 @@ final class DPState: ObservableObject {
     }
   }
 
+  /// Another plug-in may have put a missing model in the shared folder since the last look.
+  func noticeNewModels() async {
+    for kind in kinds {
+      guard (modelStates[kind] ?? .missing) == .missing, let store = store(for: kind) else { continue }
+      if await Task.detached(operation: { store.isPresent() }).value, !isDownloading(kind) { modelStates[kind] = .ready }
+    }
+  }
+
   func downloadModel(_ kind: DPModelKind = .depth) async {
     guard let store = store(for: kind), !isDownloading(kind) else { return }
+    let damaged = modelStates[kind] == .damaged
     modelStates[kind] = .downloading(0)
     status = ""
     let owner = WeakState(self)
-    let task = Task<Void, any Error> {
+    let task = Task<Void, any Error>.detached {
+      if !damaged, store.isPresent() { return }  // already there: another plug-in got it
       try await store.install { progress in
         Task { @MainActor in owner.value?.downloadProgress(kind, progress) }
       }
