@@ -16,10 +16,10 @@ struct StringsTests {
     #expect(L.format(.downloading, 42, italian: true).contains("42"))
   }
 
-  /// The model is about 200 MB (Base, two functions): the button must not promise less.
+  /// The model is about 670 MB (Depth Anything 3, five shapes): the button must not promise less.
   @Test func theDownloadButtonSaysTheRealSize() {
     for italian in [false, true] {
-      #expect(L.text(.downloadModel, italian: italian).contains("215 MB"))
+      #expect(L.text(.downloadModel, italian: italian).contains("670 MB"))
       #expect(!L.text(.downloadModel, italian: italian).contains("50 MB"))
     }
   }
@@ -29,7 +29,7 @@ struct StringsTests {
       for key in [L.Key.downloadModel, .redownload] {
         #expect(L.text(key, italian: italian).lowercased().contains("depth"), "\(key) \(italian)")
       }
-      #expect(L.text(.downloadModel, italian: italian).contains("215 MB"))
+      #expect(L.text(.downloadModel, italian: italian).contains("670 MB"))
     }
   }
 

@@ -10,7 +10,7 @@ final class DepthPosePlugin: DTHubPlugin {
     id: "com.exiztenz.dthub.depthpose", name: "Depth & Pose", version: "1.3", symbol: "figure.stand", families: nil,
     requiresEditModel: true, tools: DPTools.declarations)
   private let state = DPState(
-    store: DPStore(), models: DPModelStore(validate: { CoreMLDepthModel.opens($0) }), detector: VisionPoseDetector(),
+    store: DPStore(), models: DPModelStore(validate: { CoreMLMoGeModel.looksCompiled($0) }), detector: VisionPoseDetector(),
     makeDepth: { url in DepthEstimator(model: try CoreMLDepthModel(compiledModel: url)) },
     poseModels: DPModelStore(
       files: DPModelManifest.dwposeLF16, packageName: DPModelManifest.dwposeLPackageName,

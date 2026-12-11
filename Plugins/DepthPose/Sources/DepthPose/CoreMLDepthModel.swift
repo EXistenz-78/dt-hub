@@ -2,42 +2,70 @@ import CoreGraphics
 import CoreML
 import CoreVideo
 
-/// Depth Anything V2 as a Core ML model with one function for landscape pictures and one for portrait ones
-/// (`landscape` and `portrait`: the model takes one fixed size each). A model without those functions (one made by
-/// Apple, with a single size) is used for both shapes. The input is called `image`, the output `depth`.
+/// Depth Anything as a Core ML model with one function per picture shape, each taking one fixed size. The input is called
+/// `image`, the output `depth`.
+///
+/// Depth Anything 3 has five shapes and takes the picture stretched to the nearest one: black borders make it see very
+/// near things where they are. The V2 model of 1.2, used until the new one is downloaded, has two (`landscape` and
+/// `portrait`) and takes the picture inside them with borders.
 struct CoreMLDepthModel: DPDepthModel, @unchecked Sendable {
-  private let landscape: MLModel
-  private let portrait: MLModel
-
-  /// Whether the compiled model opens, on the units it runs on (checking on the others would take ten seconds).
-  static func opens(_ compiledModel: URL) -> Bool {
-    let configuration = MLModelConfiguration()
-    configuration.computeUnits = .cpuAndGPU
-    return (try? MLModel(contentsOf: compiledModel, configuration: configuration)) != nil
+  struct Shape: Equatable, Sendable {
+    var name: String
+    var width: Int
+    var height: Int
   }
+
+  /// The shapes of Depth Anything 3, as `Scripts/convert_depth_model.py` makes them.
+  static let shapes = [
+    Shape(name: "square", width: 896, height: 896), Shape(name: "landscape", width: 1036, height: 784),
+    Shape(name: "portrait", width: 784, height: 1036), Shape(name: "wide", width: 1036, height: 588),
+    Shape(name: "tall", width: 588, height: 1036),
+  ]
+
+  /// The shape whose proportions are nearest to the picture's: the least stretching.
+  static func shape(forWidth width: Int, height: Int) -> Shape {
+    let ratio = Double(width) / Double(max(1, height))
+    func distance(_ shape: Shape) -> Double { abs(log(ratio / (Double(shape.width) / Double(shape.height)))) }
+    return shapes.min { distance($0) < distance($1) }!
+  }
+
+  static func padsInput(_ compiledModel: URL) -> Bool { compiledModel.lastPathComponent.hasPrefix("DepthAnythingV2") }
+
+  private let compiledModel: URL
+  /// The two functions of the V2 model; nil with Depth Anything 3, which loads only the shape each picture needs.
+  private let previous: (landscape: MLModel, portrait: MLModel)?
+
+  var stretchesInput: Bool { previous == nil }
 
   init(compiledModel: URL) throws {
-    func load(_ function: String?) throws -> MLModel {
-      let configuration = MLModelConfiguration()
-      configuration.computeUnits = .cpuAndGPU  // on the Neural Engine it is two to three times slower
-      configuration.functionName = function
-      return try MLModel(contentsOf: compiledModel, configuration: configuration)
+    self.compiledModel = compiledModel
+    guard Self.padsInput(compiledModel) else {
+      previous = nil
+      return
     }
-    if let land = try? load("landscape"), let port = try? load("portrait") {
-      landscape = land
-      portrait = port
-    } else {
-      let single = try load(nil)
-      landscape = single
-      portrait = single
-    }
+    previous = (try Self.load(compiledModel, "landscape"), try Self.load(compiledModel, "portrait"))
   }
 
-  private func model(forWidth width: Int, height: Int) -> MLModel { width >= height ? landscape : portrait }
+  private static func load(_ compiledModel: URL, _ function: String) throws -> MLModel {
+    let configuration = MLModelConfiguration()
+    configuration.computeUnits = .cpuAndGPU  // on the Neural Engine it is two to three times slower
+    configuration.functionName = function
+    return try MLModel(contentsOf: compiledModel, configuration: configuration)
+  }
+
+  private func model(forWidth width: Int, height: Int) throws -> MLModel {
+    guard let previous else { return try Self.load(compiledModel, Self.shape(forWidth: width, height: height).name) }
+    return width >= height ? previous.landscape : previous.portrait
+  }
 
   func inputSize(forWidth width: Int, height: Int) -> (width: Int, height: Int) {
-    let constraint = model(forWidth: width, height: height).modelDescription.inputDescriptionsByName["image"]?.imageConstraint
-    return (constraint?.pixelsWide ?? 518, constraint?.pixelsHigh ?? 392)
+    guard let previous else {
+      let shape = Self.shape(forWidth: width, height: height)
+      return (shape.width, shape.height)
+    }
+    let model = width >= height ? previous.landscape : previous.portrait
+    let constraint = model.modelDescription.inputDescriptionsByName["image"]?.imageConstraint
+    return (constraint?.pixelsWide ?? 1036, constraint?.pixelsHigh ?? 784)
   }
 
   func predict(_ image: CGImage) throws -> CGImage {

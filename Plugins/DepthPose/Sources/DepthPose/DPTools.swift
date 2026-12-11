@@ -121,7 +121,7 @@ enum DPTools {
       if depth && source == .depthAnything {
         throw Failure(
           text:
-            "The depth model is not downloaded (about 215 MB, CC BY-NC 4.0): the user has to press Download on the Depth & Pose tab. Ask 'pose' only, or ask the user.")
+            "The depth model is not downloaded (about 670 MB, Apache-2.0): the user has to press Download on the Depth & Pose tab. Ask 'pose' only, or ask the user.")
       }
       throw Failure(
         text:

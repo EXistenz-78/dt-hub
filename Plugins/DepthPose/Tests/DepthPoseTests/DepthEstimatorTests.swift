@@ -18,6 +18,9 @@ final class FakeDepthModel: DPDepthModel, @unchecked Sendable {
   /// The content rectangle (in input pixels) outside which the answer is 255; nil = no padding marked.
   var content: DepthEstimator.Fit?
   var failure: (any Error)?
+  var stretchesInput = false
+  private var _input: CGImage?
+  var lastInput: CGImage? { lock.withLock { _input } }
 
   init(
     landscapeInput: (width: Int, height: Int) = (1036, 784), portraitInput: (width: Int, height: Int) = (784, 1036),
@@ -35,7 +38,10 @@ final class FakeDepthModel: DPDepthModel, @unchecked Sendable {
   }
 
   func predict(_ image: CGImage) throws -> CGImage {
-    lock.withLock { _received.append((image.width, image.height)) }
+    lock.withLock {
+      _received.append((image.width, image.height))
+      _input = image
+    }
     if let failure { throw failure }
     let (w, h) = outputSize ?? (image.width, image.height)
     var bytes = [UInt8](repeating: 255, count: w * h)
@@ -54,6 +60,17 @@ final class FakeDepthModel: DPDepthModel, @unchecked Sendable {
 }
 
 extension Pictures {
+  static func pixels(_ image: CGImage) -> [UInt8] {
+    var bytes = [UInt8](repeating: 0, count: image.width * image.height)
+    bytes.withUnsafeMutableBytes { buffer in
+      let context = CGContext(
+        data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+      context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+    return bytes
+  }
+
   static func gray(_ bytes: [UInt8], width: Int, height: Int) -> CGImage {
     CGImage(
       width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
@@ -67,6 +84,43 @@ struct Boom: Error {}
 
 @Suite("DepthEstimator")
 struct DepthEstimatorTests {
+  /// Depth Anything 3 reads black borders as very near things: its input is the picture stretched to the whole canvas.
+  @Test func aModelThatStretchesGetsNoBordersAndGivesTheMapBackAtThePicturesSize() throws {
+    let model = FakeDepthModel(landscapeInput: (896, 896))
+    model.stretchesInput = true
+    let white = Pictures.gray([UInt8](repeating: 220, count: 200 * 100), width: 200, height: 100)
+    let map = try DepthEstimator(model: model).depthMap(for: white)
+    let input = try #require(model.lastInput)
+    #expect(input.width == 896 && input.height == 896)
+    let pixels = Pictures.pixels(input)
+    for corner in [(2, 2), (893, 2), (2, 893), (893, 893)] {
+      #expect(pixels[corner.1 * 896 + corner.0] > 150, "no black border at \(corner)")
+    }
+    #expect(map.width == 200 && map.height == 100)
+    let out = Pictures.pixels(map)
+    #expect(out[50 * 200] < 10 && out[50 * 200 + 199] > 245, "the whole answer, edge to edge")
+  }
+
+  @Test func theShapeNearestToThePictureIsTheOneUsed() {
+    let cases: [(Int, Int, String)] = [
+      (1000, 1000, "square"), (1100, 1000, "square"), (1536, 1024, "landscape"), (1024, 768, "landscape"),
+      (768, 1024, "portrait"), (1024, 1536, "portrait"), (1920, 1080, "wide"), (3000, 1000, "wide"),
+      (1080, 1920, "tall"), (500, 2000, "tall"),
+    ]
+    for (width, height, name) in cases {
+      #expect(CoreMLDepthModel.shape(forWidth: width, height: height).name == name, "\(width)x\(height)")
+    }
+    #expect(CoreMLDepthModel.shapes.map { "\($0.name) \($0.width)x\($0.height)" } == [
+      "square 896x896", "landscape 1036x784", "portrait 784x1036", "wide 1036x588", "tall 588x1036",
+    ])
+  }
+
+  @Test func onlyTheModelOfBeforeHasBordersAroundThePicture() {
+    let folder = URL(fileURLWithPath: "/models")
+    #expect(CoreMLDepthModel.padsInput(folder.appendingPathComponent("DepthAnythingV2BaseF16.mlmodelc")))
+    #expect(!CoreMLDepthModel.padsInput(folder.appendingPathComponent("DepthAnything3MonoLargeF16.mlmodelc")))
+  }
+
   @Test func aPictureIsFittedInsideTheModelInputKeepingItsProportions() {
     let input = (width: 518, height: 392)
     #expect(DepthEstimator.fit(width: 800, height: 600, into: input) == .init(width: 518, height: 389, x: 0, y: 1))

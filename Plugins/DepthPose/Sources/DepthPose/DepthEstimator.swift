@@ -13,6 +13,12 @@ protocol DPDepthModel: Sendable {
   /// The input size for a picture of that shape.
   func inputSize(forWidth width: Int, height: Int) -> (width: Int, height: Int)
   func predict(_ image: CGImage) throws -> CGImage
+  /// The picture is stretched over the whole input instead of being fitted inside it with black borders.
+  var stretchesInput: Bool { get }
+}
+
+extension DPDepthModel {
+  var stretchesInput: Bool { false }
 }
 
 /// Turns a picture into its depth map: near is bright, far is dark, 0–255 over the whole picture, at the size of the
@@ -51,7 +57,10 @@ struct DepthEstimator: Sendable {
       source = reduced
     }
     let input = model.inputSize(forWidth: source.width, height: source.height)
-    let place = Self.fit(width: source.width, height: source.height, into: input)
+    let place =
+      model.stretchesInput
+      ? Fit(width: input.width, height: input.height, x: 0, y: 0)
+      : Self.fit(width: source.width, height: source.height, into: input)
     guard let padded = Self.padded(source, into: input, at: place) else { throw DPDepthError.cannotResize }
     let output = try model.predict(padded)
     // The part of the answer that belongs to the picture, in the pixels of the answer.

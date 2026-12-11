@@ -269,18 +269,19 @@ struct DPModelStoreTests {
   }
 
   @Test func theRealManifestIsTheOneOfTheConvertedModel() {
-    let all = DPModelManifest.depthAnythingBaseF16
-    #expect(all.map(\.size) == [617, 418_024, 214_544_704])
+    let all = DPModelManifest.depthAnything3
+    #expect(all.map(\.size) == [617, 1_517_182, 703_666_240])
     #expect(all.allSatisfy { $0.sha256?.count == 64 })
-    #expect(all.last?.sha256 == "5c442eb71db66511eee820fddb6439ba45bd8c7b985708c315ffb75fdf7f74bc")
-    #expect(all.allSatisfy { $0.path.hasPrefix("DepthAnythingV2Base1036F16.mlpackage/") })
+    #expect(all.last?.sha256 == "4b91a545bab1327c07e04e2c9b7cbde23d42ddffb488932c07590d7a7a20e269")
+    #expect(all.allSatisfy { $0.path.hasPrefix("DepthAnything3MonoLargeF16.mlpackage/") })
     #expect(all.map(\.asset) == [
-      "DepthAnythingV2Base1036F16-Manifest.json", "DepthAnythingV2Base1036F16-model.mlmodel",
-      "DepthAnythingV2Base1036F16-weight.bin",
+      "DepthAnything3MonoLargeF16-Manifest.json", "DepthAnything3MonoLargeF16-model.mlmodel",
+      "DepthAnything3MonoLargeF16-weight.bin",
     ])
-    #expect(DPModelManifest.baseURL.absoluteString == "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-v2-base-1036-coreml/")
+    #expect(DPModelManifest.baseURL.absoluteString == "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-3-mono-large-coreml/")
     #expect(DPModelManifest.previousPackageName == "DepthAnythingV2BaseF16.mlpackage", "what 1.2 downloaded")
     #expect(DPModelStore().previousPackageName == DPModelManifest.previousPackageName)
+    #expect(DPModelStore().files == all)
     for file in all { #expect(DPHosts.isAllowed(DPModelManifest.baseURL.appendingPathComponent(file.asset ?? file.path))) }
   }
 
@@ -365,7 +366,7 @@ struct DPModelStoreTests {
     DPModelStore.adoptModels(from: old, into: new)  // a first install: nothing to move
     #expect(manager.fileExists(atPath: new.path), "the folder is made anyway")
 
-    let names = ["DepthAnythingV2BaseF16", "DepthAnythingV2Base1036F16", "DWPoseL384F16", "MoGe3ViTLF16"].flatMap { ["\($0).mlpackage", "\($0).mlmodelc"] }
+    let names = ["DepthAnythingV2BaseF16", "DepthAnything3MonoLargeF16", "DWPoseL384F16", "MoGe3ViTLF16"].flatMap { ["\($0).mlpackage", "\($0).mlmodelc"] }
     for name in names { try make(old, name, "old") }
     try make(new, "DWPoseL384F16.mlmodelc", "already there")  // another plug-in put it there
     try make(old, "someone-elses.txt", "kept")

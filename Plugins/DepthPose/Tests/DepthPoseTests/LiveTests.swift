@@ -6,7 +6,7 @@ import Testing
 
 /// Probes with the real model and the real Vision; they run only with `DTHUB_LIVE_DEPTH=1`:
 ///
-///     DTHUB_LIVE_DEPTH=1 DP_LIVE_MODEL_DIR=<folder with DepthAnythingV2Base1036F16.mlpackage> swift test --filter LiveTests
+///     DTHUB_LIVE_DEPTH=1 DP_LIVE_MODEL_DIR=<folder with DepthAnything3MonoLargeF16.mlpackage> swift test --filter LiveTests
 ///
 /// Without `DP_LIVE_MODEL_DIR` the model is downloaded from the release (needs the sandbox off and the release
 /// published; set `DP_LIVE_DOWNLOAD=1` to say so). With `DP_LIVE_OUT=<folder>` the pictures they make are written there.
@@ -64,7 +64,7 @@ struct LiveTests {
 
   /// The model in the live folder: from a package on disk when `DP_LIVE_MODEL_DIR` says where, else downloaded.
   private func readyStore() async throws -> DPModelStore {
-    let store = DPModelStore(folder: modelFolder, validate: { CoreMLDepthModel.opens($0) })
+    let store = DPModelStore(folder: modelFolder, validate: { CoreMLMoGeModel.looksCompiled($0) })
     store.cleanUpLeftovers()
     if !store.isPresent() {
       let started = Date()
@@ -93,7 +93,7 @@ struct LiveTests {
     #expect(store.isPresent())
   }
 
-  @Test(arguments: [(640, 480, "landscape"), (480, 640, "portrait"), (512, 512, "square")])
+  @Test(arguments: [(640, 480, "landscape"), (480, 640, "portrait"), (512, 512, "square"), (960, 540, "wide"), (540, 960, "tall")])
   func theRealModelSeesTheBottomOfAFloorAsNearer(shape: (Int, Int, String)) async throws {
     let store = try await readyStore()
     let estimator = DepthEstimator(model: try CoreMLDepthModel(compiledModel: store.compiledURL))

@@ -15,3 +15,7 @@ huggingface-hub
 opencv-python-headless==4.10.0.84
 scipy
 utils3d_moge @ git+https://github.com/EasternJournalist/utils3d-moge.git@62f09d58509485564e24d5d9f6aac9ee9ebc0c37
+# For convert_depth_model.py (with a clone of Depth-Anything-3, see the script):
+addict
+einops
+omegaconf

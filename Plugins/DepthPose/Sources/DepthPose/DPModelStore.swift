@@ -19,25 +19,25 @@ struct DPModelFile: Sendable, Equatable {
   }
 }
 
-/// Depth Anything V2 Base, converted to Core ML for this plug-in (see `Scripts/convert_depth_model.py`): fp16, one
-/// function for landscape pictures (1372×1036) and one for portrait ones (1036×1372), output already a 0–1 grey picture.
-/// It runs on the GPU. The original weights are CC BY-NC 4.0 (Lihe Yang et al.): the converted files carry that licence.
+/// Depth Anything 3 Mono Large, converted to Core ML for this plug-in (see `Scripts/convert_depth_model.py`): fp16, one
+/// function per picture shape (`CoreMLDepthModel.shapes`), output already a 0–1 grey picture. It runs on the GPU. The
+/// weights are Apache-2.0 (ByteDance).
 enum DPModelManifest {
   static let baseURL = URL(
-    string: "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-v2-base-1036-coreml/")!
-  static let packageName = "DepthAnythingV2Base1036F16.mlpackage"
-  /// What 1.2 downloaded (1036×784): still used until the new one is downloaded, then removed.
+    string: "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-3-mono-large-coreml/")!
+  static let packageName = "DepthAnything3MonoLargeF16.mlpackage"
+  /// What 1.2 downloaded (Depth Anything V2 Base): still used until the new one is downloaded, then removed.
   static let previousPackageName = "DepthAnythingV2BaseF16.mlpackage"
-  static let depthAnythingBaseF16: [DPModelFile] = [
+  static let depthAnything3: [DPModelFile] = [
     DPModelFile(
-      path: "\(packageName)/Manifest.json", asset: "DepthAnythingV2Base1036F16-Manifest.json", size: 617,
-      sha256: "c9aec3911db8a6968467afd619cecd812db4ee92c777aa886d5cd96e9fb67de2"),
+      path: "\(packageName)/Manifest.json", asset: "DepthAnything3MonoLargeF16-Manifest.json", size: 617,
+      sha256: "c899c48beca841be10cd93d3eab5e0b0daed00bc9861fcc91ce22b98011a7def"),
     DPModelFile(
-      path: "\(packageName)/Data/com.apple.CoreML/model.mlmodel", asset: "DepthAnythingV2Base1036F16-model.mlmodel",
-      size: 418_024, sha256: "2feb4aa7c4e6a3956ee382651c8f2e488bbf67a9d6283a9f43dfb206a2c49bfe"),
+      path: "\(packageName)/Data/com.apple.CoreML/model.mlmodel", asset: "DepthAnything3MonoLargeF16-model.mlmodel",
+      size: 1_517_182, sha256: "6cb023452fceb29f3183525bac0a8f9130d2faf26de4cc84dc1f693e7b4f2673"),
     DPModelFile(
-      path: "\(packageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "DepthAnythingV2Base1036F16-weight.bin",
-      size: 214_544_704, sha256: "5c442eb71db66511eee820fddb6439ba45bd8c7b985708c315ffb75fdf7f74bc"),
+      path: "\(packageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "DepthAnything3MonoLargeF16-weight.bin",
+      size: 703_666_240, sha256: "4b91a545bab1327c07e04e2c9b7cbde23d42ddffb488932c07590d7a7a20e269"),
   ]
 }
 
@@ -111,7 +111,7 @@ struct DPModelStore: Sendable {
   private let busy = DPBusyFlag()
 
   init(
-    folder: URL = DPModelStore.defaultFolder, files: [DPModelFile] = DPModelManifest.depthAnythingBaseF16,
+    folder: URL = DPModelStore.defaultFolder, files: [DPModelFile] = DPModelManifest.depthAnything3,
     packageName: String = DPModelManifest.packageName, baseURL: URL = DPModelManifest.baseURL,
     downloader: any DPFileDownloading = DPDownloader(),
     compile: @escaping @Sendable (URL) throws -> URL = { try MLModel.compileModel(at: $0) },
