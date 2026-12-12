@@ -4,7 +4,8 @@ import Foundation
 /// `.strings` files: the table is here.
 enum L {
   enum Key: CaseIterable {
-    case title
+    case title, dropHere, choose, unreadableImage, noPicture, modelMissing, modelDamaged, downloadModel, downloading
+    case downloadFailed, working
   }
 
   static var systemIsItalian: Bool {
@@ -24,6 +25,19 @@ enum L {
     String(format: text(key, italian: italian), arguments: args)
   }
 
-  private static let en: [Key: String] = [.title: "Refocus"]
-  private static let it: [Key: String] = [.title: "Refocus"]
+  private static let en: [Key: String] = [
+    .title: "Refocus", .dropHere: "Drop a picture here", .choose: "Choose…",
+    .unreadableImage: "This picture could not be read.", .noPicture: "That was not a picture.",
+    .modelMissing: "The depth model is not on this Mac yet: download it first.",
+    .modelDamaged: "The depth model is damaged: download it again.", .downloadModel: "Download the depth model (670 MB)",
+    .downloading: "Downloading… %d%%", .downloadFailed: "The download failed: %@", .working: "Working…",
+  ]
+  private static let it: [Key: String] = [
+    .title: "Refocus", .dropHere: "Trascina qui un'immagine", .choose: "Scegli…",
+    .unreadableImage: "Non riesco a leggere questa immagine.", .noPicture: "Quello non era un'immagine.",
+    .modelMissing: "Il modello di profondità non è ancora su questo Mac: scaricalo prima.",
+    .modelDamaged: "Il modello di profondità è danneggiato: scaricalo di nuovo.",
+    .downloadModel: "Scarica il modello di profondità (670 MB)", .downloading: "Scarico… %d%%",
+    .downloadFailed: "Lo scarico non è riuscito: %@", .working: "Sto lavorando…",
+  ]
 }
