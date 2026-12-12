@@ -10,6 +10,7 @@ enum L {
     case depthModel, downloadMoGe, mogeLicence
     case resultNotAdded, renderFailed, picture
     case depthMapMode, refocusMode, depthCurveHint, blurCurveHint, resetCurve, curve
+    case lens, maxBlur, diaphragm, round, blades, rotation, catEye, highlights, highlightsHint
   }
 
   static var systemIsItalian: Bool {
@@ -44,7 +45,9 @@ enum L {
     .mogeLicence: "MoGe-3: its weights are CC BY-NC-SA 4.0, for non-commercial use only.",
     .renderFailed: "The blur could not be made.",
     .picture: "Picture", .depthMapMode: "Depth map", .refocusMode: "Refocus", .resetCurve: "Reset",
-    .curve: "Curve",
+    .curve: "Curve", .lens: "Lens", .maxBlur: "Largest blur", .diaphragm: "Diaphragm", .round: "Round",
+    .blades: "%d blades", .rotation: "Rotation", .catEye: "Cat's eye", .highlights: "Lights",
+    .highlightsHint: "Lights gives the brightest points more weight in the blur, so lamps stay bright discs; flat areas do not change.",
     .depthCurveHint: "Model depth (left far) to level. Drag points; double-click adds or removes one.",
     .blurCurveHint: "Blur for each level, far to near. Click the picture to move the focus: the curve follows.",
   ]
@@ -64,7 +67,9 @@ enum L {
     .mogeLicence: "MoGe-3: i suoi pesi sono CC BY-NC-SA 4.0, solo per uso non commerciale.",
     .renderFailed: "Non sono riuscito a fare la sfocatura.",
     .picture: "Immagine", .depthMapMode: "Mappa di profondità", .refocusMode: "Refocus", .resetCurve: "Ripristina",
-    .curve: "Curva",
+    .curve: "Curva", .lens: "Obiettivo", .maxBlur: "Sfocatura massima", .diaphragm: "Diaframma", .round: "Tondo",
+    .blades: "%d lamelle", .rotation: "Rotazione", .catEye: "Occhio di gatto", .highlights: "Luci",
+    .highlightsHint: "Luci dà più peso ai punti più chiari nella sfocatura, così le lampade restano dischi luminosi; le zone uniformi non cambiano.",
     .depthCurveHint: "Dalla profondità del modello (a sinistra il lontano) ai livelli. Trascina i punti; doppio clic ne aggiunge o toglie uno.",
     .blurCurveHint: "Sfocatura di ogni livello, dal fondo al primo piano. Il clic sull'immagine sposta il fuoco e la curva lo segue.",
   ]

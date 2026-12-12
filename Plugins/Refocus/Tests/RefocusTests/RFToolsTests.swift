@@ -37,7 +37,7 @@ struct RFToolsTests {
         for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(x) / 7 } }
         return RFDepthMap(width: 8, height: 6, near: near)
       },
-      render: { image, _, _ in image })
+      render: { image, _, _, _ in image })
     state.refreshModelState()
     state.tempFolder = root.path
     state.active = active
@@ -68,7 +68,7 @@ struct RFToolsTests {
     for tool in RFTools.declarations {
       #expect(tool.level != .generate, "\(tool.name)")
     }
-    #expect(RFTools.declarations.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_curve", "set_blur_curve", "render", "save"])
+    #expect(RFTools.declarations.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_curve", "set_blur_curve", "set_lens", "render", "save"])
     #expect(RFTools.declarations.first { $0.name == "get_status" }?.level == .read)
   }
 
@@ -140,6 +140,31 @@ struct RFToolsTests {
     #expect(state.blurCurve.value(63) == 0.5, "a bad curve changes nothing")
     #expect(!(await call("set_blur_curve", ["points": "default"])).isError)
     #expect(state.blurCurve == .defaultBlur)
+  }
+
+  @Test func theLensIsSetOneValueAtATimeAndReset() async throws {
+    _ = await call("set_source", ["image": try picture()])
+    var answer = await call("set_lens", ["blades": 6, "max_blur": 40])
+    #expect(!answer.isError, Comment(rawValue: answer.text))
+    #expect(state.lens == RFLens(maxBlur: 40, blades: 6))
+    answer = await call("set_lens", ["cat_eye": 0.5, "highlights": 1, "rotation": 15])
+    #expect(state.lens == RFLens(maxBlur: 40, blades: 6, rotation: 15, catEye: 0.5, highlights: 1), "what is left out stays")
+    let told = try #require(answer.json["lens"] as? [String: Any])
+    #expect(told["blades"] as? Int == 6 && told["max_blur"] as? Double == 40 && told["cat_eye"] as? Double == 0.5)
+    #expect(!(await call("set_lens", ["blades": 0])).isError)
+    #expect(state.lens.blades == 0)
+    #expect(!(await call("set_lens", ["reset": true])).isError)
+    #expect(state.lens == RFLens())
+  }
+
+  @Test func aLensOutOfRangeChangesNothing() async throws {
+    _ = await call("set_source", ["image": try picture()])
+    let bad: [[String: Any]] = [
+      [:], ["max_blur": 8], ["max_blur": 65], ["blades": 4], ["blades": 10], ["blades": 6.5], ["rotation": 361],
+      ["cat_eye": 1.5], ["highlights": -0.1], ["cat_eye": "a lot"], ["blades": 6, "max_blur": 100],
+    ]
+    for arguments in bad { #expect(await call("set_lens", arguments).isError, "\(arguments)") }
+    #expect(state.lens == RFLens())
   }
 
   @Test func renderMakesTheBlurACurveChangeLeftToBeMade() async throws {

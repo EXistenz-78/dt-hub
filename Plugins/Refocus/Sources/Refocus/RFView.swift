@@ -18,28 +18,38 @@ struct RFViewActions {
 struct RFView: View {
   var state: RFState
   let actions: RFViewActions
+  /// The lens controls are folded away until they are asked for, so the picture keeps its room.
+  @AppStorage("lensOpen", store: UserDefaults(suiteName: "com.exiztenz.dthub.refocus")) private var lensOpen = false
   @State private var dropTargeted = false
 
   var body: some View {
     VStack(spacing: 0) {
       DSPanelHeader(icon: "camera.aperture", title: L.text(.title))
-      VStack(alignment: .leading, spacing: DS.rowGap) {
-        modePicker
-        if state.mode == .depthMap { sourcePicker }
-        stage
-        if state.original != nil {
-          if state.mode == .depthMap { depthControls } else { refocusControls }
-        }
-        modelSection
-        if let notice = state.notice {
-          Text(notice).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
+      // In a short window the lens controls do not fit under the picture: then, and only then, the card scrolls.
+      ViewThatFits(in: .vertical) {
+        card
+        ScrollView { card }
       }
-      .padding(DS.panelPadding)
     }
     .dsPanel()
     .padding(DS.groupGap)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+  }
+
+  private var card: some View {
+    VStack(alignment: .leading, spacing: DS.rowGap) {
+      modePicker
+      if state.mode == .depthMap { sourcePicker }
+      stage
+      if state.original != nil {
+        if state.mode == .depthMap { depthControls } else { refocusControls }
+      }
+      modelSection
+      if let notice = state.notice {
+        Text(notice).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .padding(DS.panelPadding)
   }
 
   // MARK: The two modes
@@ -138,6 +148,7 @@ struct RFView: View {
           curve: state.blurCurve, visible: 0...Float(RFBlurPlan.levelCount - 1), shift: Float(state.focusLevel ?? 0),
           histogram: [], marker: state.focusLevel.map(Float.init), change: { state.setBlurCurve($0) })
       }
+      lensControls
       HStack(spacing: DS.controlGap) {
         Button(action: actions.saveToResults) {
           HStack(spacing: DS.pillIconGap) {
@@ -157,6 +168,57 @@ struct RFView: View {
         .disabled(state.preview == nil || state.isSaving)
         Button(L.text(.choose), action: chooseFile).buttonStyle(DSPillButtonStyle())
       }
+    }
+  }
+
+  private var lensControls: some View {
+    DisclosureGroup(isExpanded: $lensOpen) {
+      VStack(alignment: .leading, spacing: 6) {
+        lensSlider(.maxBlur, \.maxBlur, RFLens.maxBlurRange) { "\(Int($0.rounded())) px" }
+        HStack(spacing: DS.controlGap) {
+          lensLabel(.diaphragm)
+          Picker(L.text(.diaphragm), selection: lensBinding(\.blades)) {
+            Text(L.text(.round)).tag(0)
+            ForEach(Array(RFLens.bladeRange), id: \.self) { Text(L.format(.blades, $0)).tag($0) }
+          }
+          .labelsHidden()
+          .fixedSize()
+          Spacer(minLength: 0)
+          Button(L.text(.resetCurve)) { state.resetLens() }.buttonStyle(DSPillButtonStyle())
+        }
+        if state.lens.blades > 0 { lensSlider(.rotation, \.rotation, 0...360) { "\(Int($0.rounded()))°" } }
+        lensSlider(.catEye, \.catEye, 0...1) { "\(Int(($0 * 100).rounded()))%" }
+        lensSlider(.highlights, \.highlights, 0...1) { "\(Int(($0 * 100).rounded()))%" }
+        Text(L.text(.highlightsHint)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      .padding(.top, 6)
+    } label: {
+      Text(L.text(.lens)).font(.callout.weight(.medium))
+    }
+  }
+
+  private func lensBinding<Value>(_ path: WritableKeyPath<RFLens, Value>) -> Binding<Value> {
+    Binding(
+      get: { state.lens[keyPath: path] },
+      set: {
+        var lens = state.lens
+        lens[keyPath: path] = $0
+        state.setLens(lens)
+      })
+  }
+
+  private func lensLabel(_ key: L.Key) -> some View {
+    Text(L.text(key)).font(.caption).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
+  }
+
+  private func lensSlider(
+    _ key: L.Key, _ path: WritableKeyPath<RFLens, Float>, _ range: ClosedRange<Float>, value: (Float) -> String
+  ) -> some View {
+    HStack(spacing: DS.controlGap) {
+      lensLabel(key)
+      Slider(value: lensBinding(path), in: range).tint(DS.accent).accessibilityLabel(L.text(key))
+      Text(value(state.lens[keyPath: path])).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        .frame(width: 44, alignment: .trailing)
     }
   }
 

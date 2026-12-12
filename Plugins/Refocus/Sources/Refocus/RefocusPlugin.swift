@@ -6,7 +6,7 @@ import SwiftUI
 final class RefocusPlugin: DTHubPlugin {
   /// Any family, any model: Refocus does not generate, it blurs a picture by its depth.
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.refocus", name: "Refocus", version: "1.0", symbol: "camera.aperture", families: nil,
+    id: "com.exiztenz.dthub.refocus", name: "Refocus", version: "1.1", symbol: "camera.aperture", families: nil,
     requiresEditModel: false, tools: RFTools.declarations)
   let state: RFState
   private var host: DTHubHost?
@@ -22,7 +22,7 @@ final class RefocusPlugin: DTHubPlugin {
     state = RFState(
       models: models,
       estimate: { image in try await RFDepthEstimator(modelURL: models.compiledURL).estimate(image) },
-      render: { image, levels, radii in try renderer.get().render(image, levels: levels, radii: radii) },
+      render: { image, levels, radii, optics in try renderer.get().render(image, levels: levels, radii: radii, optics: optics) },
       mogeModels: mogeModels,
       estimateMoGe: { image in try await RFMoGeEstimator(modelURL: mogeModels.compiledURL).estimate(image) })
     // The choice of depth model is kept for the next time, in the plug-in's own defaults.
@@ -37,6 +37,10 @@ final class RefocusPlugin: DTHubPlugin {
       for (name, curve) in kept.depth { if let source = RFDepthSource(rawValue: name) { depth[source] = curve } }
       state.restore(depthCurves: depth, blurCurve: kept.blur)
     }
+    if let data = defaults.data(forKey: "lens"), let lens = try? JSONDecoder().decode(RFLens.self, from: data) {
+      state.restore(depthCurves: [:], blurCurve: nil, lens: lens)
+    }
+    state.onLensChange = { defaults.set(try? JSONEncoder().encode($0), forKey: "lens") }
     state.onCurvesChange = { depth, blur in
       let kept = Kept(depth: Dictionary(uniqueKeysWithValues: depth.map { ($0.key.rawValue, $0.value) }), blur: blur)
       defaults.set(try? JSONEncoder().encode(kept), forKey: "curves")

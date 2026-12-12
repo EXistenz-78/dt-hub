@@ -479,8 +479,8 @@ struct RealPluginToolsTests {
     let plugin = try BundlePluginLoader().load(bundle, info: try PluginBundleReader.read(bundle), host: host)
     #expect(plugin.manifest.id == "com.exiztenz.dthub.refocus")
     let tools = try #require(plugin.manifest.tools)
-    #expect(tools.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_curve", "set_blur_curve", "render", "save"])
-    #expect(tools.map(\.level.rawValue) == ["read", "edit", "edit", "edit", "edit", "edit", "edit", "edit"])
+    #expect(tools.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_curve", "set_blur_curve", "set_lens", "render", "save"])
+    #expect(tools.map(\.level.rawValue) == ["read", "edit", "edit", "edit", "edit", "edit", "edit", "edit", "edit"])
 
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rf-real-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -498,6 +498,7 @@ struct RealPluginToolsTests {
     #expect(try await call(plugin, "set_focus", ["x": 0.5, "y": 0.5])["isError"] as? Bool == true, "no picture yet")
     #expect(try await call(plugin, "set_focus", ["x": 4, "y": 0.5])["isError"] as? Bool == true)
     #expect(try await call(plugin, "set_blur_curve", ["points": "0:200"])["isError"] as? Bool == true)
+    #expect(try await call(plugin, "set_lens", ["blades": 4])["isError"] as? Bool == true)
     #expect(try await call(plugin, "render")["isError"] as? Bool == true)
     #expect(try await call(plugin, "save")["isError"] as? Bool == true)
     #expect(try await call(plugin, "set_source", ["image": folder.appendingPathComponent("none.png").path])["isError"] as? Bool == true)

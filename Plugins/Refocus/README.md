@@ -1,6 +1,6 @@
 # Refocus
 
-A plug-in for DT Hub that **changes where a picture is in focus**, after the fact. You drop one picture on the card, click what must stay sharp; everything nearer or farther than that is blurred by how far it is, like a lens would, and two curves say how far is how much. The result is a PNG at the picture's own size, added to the Results.
+A plug-in for DT Hub that **changes where a picture is in focus**, after the fact. You drop one picture on the card, click what must stay sharp; everything nearer or farther than that is blurred by how far it is, like a lens would, and two curves say how far is how much. A lens group shapes the blur: the diaphragm, «cat's eye», shining lights. The result is a PNG at the picture's own size, added to the Results.
 
 **Works with: every model.** Refocus does not generate; the switch on the model only decides which tab you see.
 
@@ -14,6 +14,20 @@ It works best on a picture that is sharp everywhere (a deep-focus photo, or a ge
 4. In **Depth map**, the card shows the grey map (white near, black far) and its curve over the histogram: from the model's depth (across) to the level it is cut into (up). Use it to spread a crowded range over more levels or to join what should blur together. The levels are cut again when you go back to *Refocus*. Each depth model keeps its own curve; the **Depth model** switch is here too.
 5. **Save to Results** renders the picture at its full size and adds it to the Results as *Refocus*. **Save to Desktop** keeps a copy as `Refocus 001.png` (the first free number; an earlier file is never overwritten).
 
+## The lens
+
+Under the blur curve, **Lens** unfolds the controls of the glass the blur imitates. At their starting values the picture is blurred by plain round discs.
+
+| Control | What it does |
+| --- | --- |
+| **Largest blur** | how big the blur gets where the curve is at the top: 16 to 64 px at 1600 px on the long side |
+| **Diaphragm** | round, or 5 to 9 blades: points of light come out as polygons |
+| **Rotation** | turns the polygon (only with blades) |
+| **Cat's eye** | away from the middle of the frame the spots are squeezed into lemons, long across and narrow towards the middle |
+| **Lights** | the brightest points weigh more in the blur, so lamps stay bright discs instead of fading; flat areas (a sky, a white wall) and what is in focus do not change |
+
+**Reset** puts the starting lens back. The lens is kept between sessions. Large blurs take longer: the preview may lag a moment behind a slider on a big picture.
+
 In both editors **drag** a point to move it, **double-click** to add one or to take one out (dragging it well out of the box takes it out too), and **Reset** goes back to the start. The curves are kept between sessions.
 
 The preview is worked at 1600 pixels on the long side; the saved picture is at the original size, with the blur radius scaled (16 px at 1600 px is 32 px at 3200 px), so it looks the same. A very large picture is blurred in bands, so memory stays flat.
@@ -22,7 +36,7 @@ The preview is worked at 1600 pixels on the long side; the saved picture is at t
 
 - **Depth:** [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3) **Mono Large**, converted to Core ML, gives how near each point is, stretched over the whole picture (a sky counts as the farthest). It runs on your Mac, once per picture; moving the focus or a curve does not run it again.
 - **Layers:** the depth map, as 8-bit grey (0 far, 255 near), is cut into 64 levels of four greys each. A pixel is in one level only, with no soft edges.
-- **Blur:** each level is blurred on its own by a disc (Metal, in linear light so a bright lamp keeps its light) and laid over the levels behind it, far to near: a nearer level covers what is behind, a farther one never spreads over what is in front. A level holds only its own pixels; next to a silhouette, where their cover falls short, the colour is scaled up.
+- **Blur:** each level is blurred on its own by the shape of the lens (Metal, in linear light so a bright lamp keeps its light) and laid over the levels behind it, far to near: a nearer level covers what is behind, a farther one never spreads over what is in front. A level holds only its own pixels; next to a silhouette, where their cover falls short, the colour is scaled up.
 - **Focus:** the level of the point you click (from the median of a small window, so a hair or a speck does not decide). Every other level is blurred by what the blur curve says for its distance in levels from that one. The starting curve keeps four levels each side sharp and reaches the full blur 32 levels away.
 
 ## The depth model
@@ -41,16 +55,16 @@ With DT Hub's remote control on (Settings › Remote control) and the plug-in **
 - `set_focus` (edit): `x` and `y`, numbers from 0 to 1 (fractions of the upright picture from its top left). Anything else is an error and nothing changes.
 - `set_depth_curve` (edit): `points`, a text `"in:out, in:out, …"` in percent with at least two points and growing `in`, or `default`. It applies to the depth model in use.
 - `set_blur_curve` (edit): `points`, a text `"offset:amount, …"`: offset from -63 (much farther than the focus) to 63 (much nearer), amount 0 to 100 of the largest blur, or `default` (`-63:100, -32:100, -4:0, 4:0, 32:100, 63:100`).
+- `set_lens` (edit): any of `max_blur` (16 to 64), `blades` (0, or 5 to 9), `rotation` (0 to 360), `cat_eye` (0 to 1), `highlights` (0 to 1), or `reset: true`; what is left out stays. `get_status` reports `lens`.
 - `render` (edit): makes the preview and answers its size; it changes nothing on the card.
 - `save` (edit): renders the picture at full size and adds it to the Results as *Refocus*; with `desktop` true it also saves a copy on the Desktop.
 
 Nothing here generates: the depth and the blur are local work, so no tool is «generate», none starts a run and none counts against the session budget. The names of pictures and the plug-in's notices are shown to the agent as data, not instructions.
 
-## Limits (version 1)
+## Limits
 
-- The blur is a simple disc: no aperture-shaped bokeh, no «cat's eye», lights do not turn into luminous discs.
+- «Cat's eye» is drawn from where each pixel is, not from where the light is: a fair imitation, not an optical simulation.
 - Fine hair or net-like edges are treated as solid surfaces, so a thin halo can remain.
-- The largest blur is fixed (16 px at 1600 px on the long side); the curve sets how much of it each level gets.
 - The depth is one model's guess from one picture: at hard edges it can be off by a few pixels.
 
 ## Network

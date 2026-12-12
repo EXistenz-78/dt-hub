@@ -30,7 +30,7 @@ final class RFState {
   static let previewSide = 1600
 
   typealias Estimate = @Sendable (CGImage) async throws -> RFDepthMap
-  typealias Render = @Sendable (CGImage, [UInt8], [Float]) throws -> CGImage
+  typealias Render = @Sendable (CGImage, [UInt8], [Float], RFOptics) throws -> CGImage
 
   private(set) var original: CGImage?
   private(set) var working: CGImage?
@@ -50,6 +50,10 @@ final class RFState {
   private(set) var mode = RFMode.refocus
   /// How the blur grows with the distance in levels from the one in focus.
   private(set) var blurCurve = RFCurve.defaultBlur
+  /// The lens the blur imitates.
+  private(set) var lens = RFLens()
+  /// Told when the lens changes, so the plug-in can keep it.
+  var onLensChange: ((RFLens) -> Void)?
   private var depthCurves: [RFDepthSource: RFCurve] = [:]
   /// How the chosen model's depth is shaped before it is cut into levels.
   var depthCurve: RFCurve { depthCurves[activeSource ?? depthSource] ?? .identity }
@@ -312,9 +316,19 @@ final class RFState {
 
   func resetBlurCurve() { setBlurCurve(.defaultBlur) }
 
+  func setLens(_ lens: RFLens) {
+    guard lens != self.lens else { return }
+    self.lens = lens
+    onLensChange?(lens)
+    changed()
+  }
+
+  func resetLens() { setLens(RFLens()) }
+
   /// Brings back the curves kept from last time.
-  func restore(depthCurves: [RFDepthSource: RFCurve], blurCurve: RFCurve?) {
-    self.depthCurves = depthCurves
+  func restore(depthCurves: [RFDepthSource: RFCurve], blurCurve: RFCurve?, lens: RFLens? = nil) {
+    if let lens { self.lens = lens }
+    if !depthCurves.isEmpty { self.depthCurves = depthCurves }
     if let blurCurve { self.blurCurve = blurCurve }
   }
 
@@ -357,7 +371,7 @@ final class RFState {
     previewIsStale = false
     generation += 1
     let mine = generation
-    let curve = depthCurve, blur = blurCurve, render = renderBlur
+    let curve = depthCurve, blur = blurCurve, lens = lens, render = renderBlur
     let previous = renderTask
     renderTask = Task { [weak self] in
       await previous?.value
@@ -365,8 +379,8 @@ final class RFState {
       let result = await Task.detached(priority: .userInitiated) { () -> CGImage? in
         let radii = RFBlurPlan.radii(
           focusLevel: level, curve: blur,
-          maxRadius: RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height)))
-        return try? render(working, RFBlurPlan.levels(depth, curve: curve), radii)
+          maxRadius: RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height), lens: lens))
+        return try? render(working, RFBlurPlan.levels(depth, curve: curve), radii, RFOptics(lens: lens))
       }.value
       guard self.generation == mine else { return }
       guard let result else {
@@ -393,10 +407,10 @@ final class RFState {
   /// band by band and cut into the same levels, each band blurred with enough rows around it for the blur to reach across the join.
   func renderFullSize() async throws -> Data {
     guard let original, let depth = workingDepth, let level = focusLevel else { throw Failure.noPicture }
-    let curve = depthCurve, blur = blurCurve, render = renderBlur, bandPixels = max(bandPixels, 1)
+    let curve = depthCurve, blur = blurCurve, lens = lens, render = renderBlur, bandPixels = max(bandPixels, 1)
     return try await Task.detached(priority: .userInitiated) {
       let width = original.width, height = original.height
-      let fullRadius = RFBlurPlan.maxRadius(forLongSide: max(width, height))
+      let fullRadius = RFBlurPlan.maxRadius(forLongSide: max(width, height), lens: lens)
       let radii = RFBlurPlan.radii(focusLevel: level, curve: blur, maxRadius: fullRadius)
       let overlap = Int((fullRadius + 0.5).rounded(.up))
       let rowsPerBand = max(1, bandPixels / width)
@@ -413,7 +427,7 @@ final class RFState {
           depth.near, width: depth.width, height: depth.height, toWidth: width, toHeight: height, rows: from..<to,
           radiusScale: 1)
         let levels = RFBlurPlan.levels(RFDepthMap(width: width, height: to - from, near: nearness), curve: curve)
-        let blurred = try render(slice, levels, radii)
+        let blurred = try render(slice, levels, radii, RFOptics(lens: lens, originY: from, frameWidth: width, frameHeight: height))
         guard blurred.width == width, blurred.height == to - from,
           let bytes = RFImage.rgbaBytes(blurred)
         else { throw Failure.cannotRender }
