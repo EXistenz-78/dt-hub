@@ -68,7 +68,7 @@ struct RFToolsTests {
     for tool in RFTools.declarations {
       #expect(tool.level != .generate, "\(tool.name)")
     }
-    #expect(RFTools.declarations.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_of_field", "render", "save"])
+    #expect(RFTools.declarations.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_curve", "set_blur_curve", "render", "save"])
     #expect(RFTools.declarations.first { $0.name == "get_status" }?.level == .read)
   }
 
@@ -78,7 +78,8 @@ struct RFToolsTests {
     let json = answer.json
     #expect(json["hasPicture"] as? Bool == false)
     #expect(json["model"] as? String == "ready")
-    #expect(json["band"] as? Double != nil)
+    #expect(json["blurCurve"] as? String == "-63:100, -32:100, -4:0, 4:0, 32:100, 63:100")
+    #expect(json["depthCurve"] as? String == "0:0, 100:100")
   }
 
   @Test func theSourceIsOpenedAndTheStatusSaysIt() async throws {
@@ -127,15 +128,39 @@ struct RFToolsTests {
     #expect(await call("set_focus", ["x": 0.5, "y": 0.5]).isError)
   }
 
-  @Test func theDepthOfFieldIsSetAndRefusedOutsideItsRange() async throws {
+  @Test func theBlurCurveIsSetFromItsPointsAndReset() async throws {
     _ = await call("set_source", ["image": try picture()])
-    #expect(!(await call("set_depth_of_field", ["band": 0.2])).isError)
-    #expect(abs(state.band - 0.2) < 1e-6)
-    for value: Any in [0.31, -0.01, "wide"] {
-      #expect(await call("set_depth_of_field", ["band": value]).isError)
+    let answer = await call("set_blur_curve", ["points": "-63:100, 0:0, 63:50"])
+    #expect(!answer.isError, Comment(rawValue: answer.text))
+    #expect(state.blurCurve.value(63) == 0.5 && answer.json["blurCurve"] as? String == "-63:100, 0:0, 63:50")
+    for value: Any in ["0:0", "-80:0, 0:0", "0:0, 1:300", "abc", ""] {
+      #expect(await call("set_blur_curve", ["points": value]).isError)
     }
-    #expect(await call("set_depth_of_field").isError)
-    #expect(abs(state.band - 0.2) < 1e-6)
+    #expect(await call("set_blur_curve").isError)
+    #expect(state.blurCurve.value(63) == 0.5, "a bad curve changes nothing")
+    #expect(!(await call("set_blur_curve", ["points": "default"])).isError)
+    #expect(state.blurCurve == .defaultBlur)
+  }
+
+  @Test func renderMakesTheBlurACurveChangeLeftToBeMade() async throws {
+    _ = await call("set_source", ["image": try picture()])
+    state.setMode(.depthMap)
+    state.setBlurCurve(.identity)
+    #expect(state.previewIsStale)
+    #expect(!(await call("render")).isError)
+    #expect(!state.previewIsStale)
+  }
+
+  @Test func theDepthCurveIsSetFromItsPointsAndRendered() async throws {
+    _ = await call("set_source", ["image": try picture()])
+    state.setMode(.depthMap)
+    let answer = await call("set_depth_curve", ["points": "0:100, 100:0"])
+    #expect(!answer.isError, Comment(rawValue: answer.text))
+    #expect(state.depthCurve.value(0) == 1 && answer.json["depthCurve"] as? String == "0:100, 100:0")
+    #expect(state.mode == .depthMap, "a tool does not change what the card shows")
+    #expect(await call("set_depth_curve", ["points": "0:0, 120:100"]).isError)
+    #expect(!(await call("set_depth_curve", ["points": "default"])).isError)
+    #expect(state.depthCurve == .identity)
   }
 
   @Test func renderWithoutAPictureIsAnError() async {

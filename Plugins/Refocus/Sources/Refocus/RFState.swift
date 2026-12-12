@@ -11,7 +11,10 @@ enum RFDepthSource: String, CaseIterable, Sendable {
   case moge
 }
 
-/// What the card shows and what the tools change: the picture, the depth, the focus and the depth of field, and the
+/// The two things the card does: shape the depth map, or blur the picture by it.
+enum RFMode: Sendable { case depthMap, refocus }
+
+/// What the card shows and what the tools change: the picture, the depth, the focus and the two curves, and the
 /// picture made from them. The depth and the blur are made by closures, so a test needs neither the model nor the GPU.
 @MainActor
 @Observable
@@ -44,15 +47,29 @@ final class RFState {
   func modelState(of source: RFDepthSource) -> ModelState { states[source] ?? .missing }
   /// The point in focus, as fractions of the upright picture (0…1, from the top left).
   private(set) var focus = CGPoint(x: 0.5, y: 0.5)
-  /// Half the width of the sharp zone, as a fraction of the depth range.
-  private(set) var band = RFBlurPlan.defaultBand
+  private(set) var mode = RFMode.refocus
+  /// How the blur grows with the distance in levels from the one in focus.
+  private(set) var blurCurve = RFCurve.defaultBlur
+  private var depthCurves: [RFDepthSource: RFCurve] = [:]
+  /// How the chosen model's depth is shaped before it is cut into levels.
+  var depthCurve: RFCurve { depthCurves[activeSource ?? depthSource] ?? .identity }
+  /// Told when a curve changes, so the plug-in can keep them.
+  var onCurvesChange: (([RFDepthSource: RFCurve], RFCurve) -> Void)?
+  /// The level in focus (0…63), once the depth is there.
+  private(set) var focusLevel: Int?
+  /// The depth as the curve shapes it, for the depth map view.
+  private(set) var depthImage: CGImage?
+  /// How often each depth appears (before the curve).
+  private(set) var histogram: [Float] = []
+  /// A curve changed while the map was on show: the blur is made when the user goes back to it.
+  private(set) var previewIsStale = false
   var notice: String?
   /// The app's folder for pictures a plug-in hands over (from the `context` message).
   var tempFolder: String?
   /// The most pixels of one band of the full-size render: a big picture is blurred in bands, so memory stays flat.
   var bandPixels = 16_000_000
 
-  /// Whether the picture's depth is worked out (a focus or a slider move then gives a blur).
+  /// Whether the picture's depth is worked out (a focus or a curve change then gives a blur).
   var hasDepth: Bool { workingDepth != nil }
 
   let models: RFModelStore
@@ -169,7 +186,7 @@ final class RFState {
       isWorking = false
       notice = nil
       activeSource = source
-      scheduleRender()
+      depthChanged()
       return
     }
     switch modelState {
@@ -229,6 +246,9 @@ final class RFState {
     working = small
     self.name = name
     preview = nil
+    depthImage = nil
+    histogram = []
+    focusLevel = nil
     depths = [:]
     activeSource = nil
     focus = CGPoint(x: 0.5, y: 0.5)
@@ -259,7 +279,7 @@ final class RFState {
         self.isWorking = false
         if self.depthSource == source || self.activeSource == nil {
           self.activeSource = source
-          self.scheduleRender()
+          self.depthChanged()
         }
       } catch {
         guard let self, self.pictureNumber == mine, !Task.isCancelled else { return }
@@ -269,38 +289,92 @@ final class RFState {
     }
   }
 
-  // MARK: The two controls
+  // MARK: The focus and the two curves
 
   func setFocus(x: Double, y: Double) {
     focus = CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
+    updateFocusLevel()
     scheduleRender()
   }
 
-  func setBand(_ value: Float) {
-    band = min(max(value, 0), RFBlurPlan.maxBand)
+  func setMode(_ mode: RFMode) {
+    self.mode = mode
+    if mode == .depthMap { updateDepthImage() } else { refreshPreview() }
+  }
+
+  func setDepthCurve(_ curve: RFCurve) {
+    depthCurves[activeSource ?? depthSource] = curve
+    onCurvesChange?(depthCurves, blurCurve)
+    updateDepthImage()
+    updateFocusLevel()
+    changed()
+  }
+
+  func resetDepthCurve() { setDepthCurve(.identity) }
+
+  func setBlurCurve(_ curve: RFCurve) {
+    blurCurve = curve
+    onCurvesChange?(depthCurves, blurCurve)
+    changed()
+  }
+
+  func resetBlurCurve() { setBlurCurve(.defaultBlur) }
+
+  /// Brings back the curves kept from last time.
+  func restore(depthCurves: [RFDepthSource: RFCurve], blurCurve: RFCurve?) {
+    self.depthCurves = depthCurves
+    if let blurCurve { self.blurCurve = blurCurve }
+  }
+
+  /// A curve changed: blur now, or when the user leaves the depth map.
+  private func changed() {
+    if mode == .depthMap { previewIsStale = true } else { scheduleRender() }
+  }
+
+  /// Makes the blur a curve change left to be made (a tool that sets a curve wants to see it done).
+  func refreshPreview() {
+    if previewIsStale { scheduleRender() }
+  }
+
+  /// A new depth is in use: what is read from it, then the blur.
+  private func depthChanged() {
+    histogram = workingDepth.map { RFBlurPlan.histogram($0) } ?? []
+    updateDepthImage()
+    updateFocusLevel()
     scheduleRender()
+  }
+
+  private func updateFocusLevel() {
+    guard let depth = workingDepth else { return focusLevel = nil }
+    let x = Int((focus.x * Double(depth.width - 1)).rounded())
+    let y = Int((focus.y * Double(depth.height - 1)).rounded())
+    focusLevel = RFBlurPlan.focusLevel(depth, x: x, y: y, curve: depthCurve)
+  }
+
+  private func updateDepthImage() {
+    guard let depth = workingDepth else { return depthImage = nil }
+    depthImage = RFImage.grey(RFBlurPlan.greys(depth, curve: depthCurve), width: depth.width, height: depth.height)
   }
 
   // MARK: The blur
 
-  /// Asks for a new preview. Renders go one after the other and a request already superseded is skipped, so moving the
-  /// slider fast costs one render, not one for every position.
+  /// Asks for a new preview. Renders go one after the other and a request already superseded is skipped, so dragging a
+  /// curve fast costs one render, not one for every position.
   private func scheduleRender() {
-    guard let working, let depth = workingDepth else { return }
+    guard let working, let depth = workingDepth, let level = focusLevel else { return }
+    previewIsStale = false
     generation += 1
     let mine = generation
-    let focus = focus, band = band, render = renderBlur
+    let curve = depthCurve, blur = blurCurve, render = renderBlur
     let previous = renderTask
     renderTask = Task { [weak self] in
       await previous?.value
       guard let self, self.generation == mine else { return }
       let result = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-        let x = Int((focus.x * Double(depth.width - 1)).rounded())
-        let y = Int((focus.y * Double(depth.height - 1)).rounded())
         let radii = RFBlurPlan.radii(
-          focusLevel: Int(RFBlurPlan.grey(RFBlurPlan.focusNearness(depth, x: x, y: y))) / (256 / RFBlurPlan.levelCount),
-          band: band, maxRadius: RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height)))
-        return try? render(working, RFBlurPlan.levels(depth), radii)
+          focusLevel: level, curve: blur,
+          maxRadius: RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height)))
+        return try? render(working, RFBlurPlan.levels(depth, curve: curve), radii)
       }.value
       guard self.generation == mine else { return }
       guard let result else {
@@ -326,15 +400,12 @@ final class RFState {
   /// The picture at its own size with the blur of the preview, as a PNG. The depth of the small picture is expanded
   /// band by band and cut into the same levels, each band blurred with enough rows around it for the blur to reach across the join.
   func renderFullSize() async throws -> Data {
-    guard let original, let working, let depth = workingDepth else { throw Failure.noPicture }
-    let focus = focus, band = band, render = renderBlur, bandPixels = max(bandPixels, 1)
+    guard let original, let depth = workingDepth, let level = focusLevel else { throw Failure.noPicture }
+    let curve = depthCurve, blur = blurCurve, render = renderBlur, bandPixels = max(bandPixels, 1)
     return try await Task.detached(priority: .userInitiated) {
       let width = original.width, height = original.height
-      let x = Int((focus.x * Double(depth.width - 1)).rounded()), y = Int((focus.y * Double(depth.height - 1)).rounded())
-      let focusLevel =
-        Int(RFBlurPlan.grey(RFBlurPlan.focusNearness(depth, x: x, y: y))) / (256 / RFBlurPlan.levelCount)
       let fullRadius = RFBlurPlan.maxRadius(forLongSide: max(width, height))
-      let radii = RFBlurPlan.radii(focusLevel: focusLevel, band: band, maxRadius: fullRadius)
+      let radii = RFBlurPlan.radii(focusLevel: level, curve: blur, maxRadius: fullRadius)
       let overlap = Int((fullRadius + 0.5).rounded(.up))
       let rowsPerBand = max(1, bandPixels / width)
       var output = [UInt8](repeating: 255, count: width * height * 4)
@@ -349,7 +420,7 @@ final class RFState {
         let nearness = RFBlurPlan.expand(
           depth.near, width: depth.width, height: depth.height, toWidth: width, toHeight: height, rows: from..<to,
           radiusScale: 1)
-        let levels = RFBlurPlan.levels(RFDepthMap(width: width, height: to - from, near: nearness))
+        let levels = RFBlurPlan.levels(RFDepthMap(width: width, height: to - from, near: nearness), curve: curve)
         let blurred = try render(slice, levels, radii)
         guard blurred.width == width, blurred.height == to - from,
           let bytes = RFImage.rgbaBytes(blurred)
@@ -380,8 +451,7 @@ final class RFState {
       let url = URL(fileURLWithPath: tempFolder).appendingPathComponent("refocus-result.png")
       try png.write(to: url)
       let description = L.format(
-        .resultDescription, Int((focus.x * 100).rounded()), Int((focus.y * 100).rounded()),
-        Int((Double(band) / Double(RFBlurPlan.maxBand) * 100).rounded()))
+        .resultDescription, Int((focus.x * 100).rounded()), Int((focus.y * 100).rounded()))
       let message: [String: Any] = ["result": ["path": url.path, "name": "Refocus", "description": description]]
       guard let answer = await contribute(message) else {
         notice = L.text(.notAnswered)

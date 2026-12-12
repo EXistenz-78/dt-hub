@@ -371,11 +371,12 @@ Ramo `refocus-plugin`. **Nessuna estensione del contratto**: `format: "image"` (
 
 | Strumento | Livello | Cosa fa |
 | --- | --- | --- |
-| `get_status` | read | immagine (nome, dimensioni), punto di fuoco (`x`,`y` 0…1 dall'alto a sinistra), `band` (profondità di campo, 0…0,3), `model` (`ready`, `missing`, `damaged`, `downloading`), `depthReady`, anteprima, ultimo avviso |
+| `get_status` | read | immagine (nome, dimensioni), punto di fuoco (`x`,`y` 0…1 dall'alto a sinistra), `focusLevel` (0…63), `depthCurve`, `blurCurve`, `model` (`ready`, `missing`, `damaged`, `downloading`), `depthReady`, anteprima, ultimo avviso |
 | `set_depth_model` | edit | `model` (obbligatorio): `depth_anything` (predefinito, Apache-2.0) o `moge` (MoGe-3, pesi CC BY-NC-SA 4.0, solo uso non commerciale; separa meglio i piani). La scelta resta sulla scheda e viene ricordata. Con un'immagine già aperta ne ricalcola la profondità (una volta; resta in memoria per quell'immagine). Senza i file del modello è un errore che lo dice e **non scarica nulla** (`get_status` dà `depthModel`, `model` e `models` con lo stato di entrambi) |
 | `set_source` | edit | `image` (`format: "image"`, obbligatorio): apre l'immagine (raddrizzata secondo l'EXIF), calcola la profondità, rimette il fuoco al centro. Senza modello è un errore che lo dice (670 MB) e **non scarica nulla** |
 | `set_focus` | edit | `x`, `y` in 0…1; fuori intervallo, mancante o senza immagine = errore e nulla cambia |
-| `set_depth_of_field` | edit | `band` in 0…0,3; stesso rigore |
+| `set_depth_curve` | edit | `points` = `"in:out, …"` in percento (0…100), almeno due punti con `in` crescente, oppure `default`; vale per il modello di profondita' in uso |
+| `set_blur_curve` | edit | `points` = `"scarto:quantita', …"`, scarto -63…63 livelli dal fuoco, quantita' 0…100, oppure `default`; testo non valido = errore e nulla cambia |
 | `render` | edit | fa l'anteprima (al massimo 1600 px sul lato lungo) e ne risponde le dimensioni; non cambia la scheda |
 | `save` | edit | rende l'immagine alla sua dimensione (a fasce se è grande) e la aggiunge ai Risultati come «Refocus»; con `desktop` true ne salva anche una copia sul Desktop («Refocus NNN.png», mai sovrascrive) |
 

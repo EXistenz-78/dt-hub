@@ -8,7 +8,8 @@ enum L {
     case downloadFailed, working
     case saveToResults, saveToDesktop, addedToResults, savedDesktop, saveFailed, notAnswered, noFolder, resultDescription
     case depthModel, downloadMoGe, mogeLicence
-    case resultNotAdded, renderFailed, focusHint, depthOfField, narrow, wide, picture
+    case resultNotAdded, renderFailed, picture
+    case depthMapMode, refocusMode, depthCurveHint, blurCurveHint, resetCurve, curve
   }
 
   static var systemIsItalian: Bool {
@@ -37,12 +38,15 @@ enum L {
     .saveToResults: "Save to Results", .saveToDesktop: "Save to Desktop", .addedToResults: "Added to the Results.",
     .savedDesktop: "Saved on the Desktop as %@.", .saveFailed: "The picture could not be saved: %@",
     .notAnswered: "No answer from the app.", .noFolder: "No picture folder yet: switch the plug-in on first.",
-    .resultDescription: "Refocus: focus at %d%% across and %d%% down, depth of field %d%%.",
+    .resultDescription: "Refocus: focus at %d%% across and %d%% down.",
     .resultNotAdded: "The picture could not be added to the Results: %@",
     .depthModel: "Depth model", .downloadMoGe: "Download MoGe-3 (660 MB)",
     .mogeLicence: "MoGe-3: its weights are CC BY-NC-SA 4.0, for non-commercial use only.",
-    .renderFailed: "The blur could not be made.", .focusHint: "Click the picture to choose what stays sharp.",
-    .depthOfField: "Depth of field", .narrow: "Shallow", .wide: "Deep", .picture: "Picture",
+    .renderFailed: "The blur could not be made.",
+    .picture: "Picture", .depthMapMode: "Depth map", .refocusMode: "Refocus", .resetCurve: "Reset",
+    .curve: "Curve",
+    .depthCurveHint: "Model depth (left far) to level. Drag points; double-click adds or removes one.",
+    .blurCurveHint: "Blur for each level, far to near. Click the picture to move the focus: the curve follows.",
   ]
   private static let it: [Key: String] = [
     .title: "Refocus", .dropHere: "Trascina qui un'immagine", .choose: "Scegli…",
@@ -54,11 +58,14 @@ enum L {
     .saveToResults: "Salva nei Risultati", .saveToDesktop: "Salva sul Desktop", .addedToResults: "Aggiunta ai Risultati.",
     .savedDesktop: "Salvata sul Desktop come %@.", .saveFailed: "Non sono riuscito a salvare l'immagine: %@",
     .notAnswered: "Nessuna risposta dall'app.", .noFolder: "Ancora nessuna cartella delle immagini: accendi prima il plug-in.",
-    .resultDescription: "Refocus: fuoco al %d%% in orizzontale e al %d%% in verticale, profondità di campo %d%%.",
+    .resultDescription: "Refocus: fuoco al %d%% in orizzontale e al %d%% in verticale.",
     .resultNotAdded: "Non sono riuscito ad aggiungere l'immagine ai Risultati: %@",
     .depthModel: "Modello di profondità", .downloadMoGe: "Scarica MoGe-3 (660 MB)",
     .mogeLicence: "MoGe-3: i suoi pesi sono CC BY-NC-SA 4.0, solo per uso non commerciale.",
-    .renderFailed: "Non sono riuscito a fare la sfocatura.", .focusHint: "Clicca l'immagine per scegliere cosa resta a fuoco.",
-    .depthOfField: "Profondità di campo", .narrow: "Stretta", .wide: "Ampia", .picture: "Immagine",
+    .renderFailed: "Non sono riuscito a fare la sfocatura.",
+    .picture: "Immagine", .depthMapMode: "Mappa di profondità", .refocusMode: "Refocus", .resetCurve: "Ripristina",
+    .curve: "Curva",
+    .depthCurveHint: "Dalla profondità del modello (a sinistra il lontano) ai livelli. Trascina i punti; doppio clic ne aggiunge o toglie uno.",
+    .blurCurveHint: "Sfocatura di ogni livello, dal fondo al primo piano. Il clic sull'immagine sposta il fuoco e la curva lo segue.",
   ]
 }

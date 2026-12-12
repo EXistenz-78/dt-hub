@@ -46,7 +46,7 @@ struct RFRendererTests {
     }
     var levels = [UInt8](repeating: 0, count: w * h)
     for y in 0..<h { for x in 0..<w { levels[y * w + x] = UInt8((x / 12 * 9 + (y > 40 ? 3 : 0)) % 64) } }
-    let radii = RFBlurPlan.radii(focusLevel: 27, band: 0.05, maxRadius: 11.3)
+    let radii = RFBlurPlan.radii(focusLevel: 27, curve: .defaultBlur, maxRadius: 11.3)
     let out = RFTestImage.bytes(of: try renderer.render(image, levels: levels, radii: radii))
     let expected = RFReference.render(rgba: bytes, width: w, height: h, levels: levels, radii: radii)
     let differences = zip(out, expected).map { abs(Int($0) - Int($1)) }
@@ -106,7 +106,7 @@ struct RFRendererTests {
     let (image, _) = RFTestImage.make(width: w, height: h) { x, y in (UInt8(x % 256), UInt8(y % 256), UInt8((x + y) % 256)) }
     var levels = [UInt8](repeating: 0, count: w * h)
     for y in 0..<h { for x in 0..<w { levels[y * w + x] = UInt8(y * 64 / h) } }
-    let radii = RFBlurPlan.radii(focusLevel: 32, band: 0.07, maxRadius: 16)
+    let radii = RFBlurPlan.radii(focusLevel: 32, curve: .defaultBlur, maxRadius: 16)
     _ = try renderer.render(image, levels: levels, radii: radii)  // warm
     let start = ContinuousClock.now
     let out = try renderer.render(image, levels: levels, radii: radii)

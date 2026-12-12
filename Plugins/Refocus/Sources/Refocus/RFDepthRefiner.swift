@@ -6,7 +6,7 @@ import Foundation
 /// depth of what is behind it, and the blur leaves a halo. A *guided filter* (He, Sun, Tang) fixes that: inside every small
 /// window the refined depth is a straight-line function of the picture's brightness, so where the picture has a sharp edge
 /// the depth gets one too, and a thin dark line on a bright wall keeps the depth of the line. It needs no model, runs once
-/// per picture, and the sliders never wait for it.
+/// per picture, and the curves never wait for it.
 enum RFDepthRefiner {
   /// What the plug-in uses for `epsilon`: a brightness change of about a tenth (squared) counts as an edge.
   static let epsilon: Float = 1e-2

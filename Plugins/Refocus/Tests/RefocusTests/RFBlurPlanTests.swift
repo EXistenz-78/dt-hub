@@ -18,20 +18,37 @@ struct RFBlurPlanTests {
     #expect(RFBlurPlan.levelCount == 64)
   }
 
-  @Test func theRadiusGrowsWithTheDistanceInLevels() {
-    let radii = RFBlurPlan.radii(focusLevel: 20, band: 0.07, maxRadius: 16)
-    #expect(radii.count == 64)
-    for k in 16...24 { #expect(radii[k] == 0, "inside the band: level \(k)") }
-    for k in 24..<63 { #expect(radii[k + 1] >= radii[k]) }
-    for k in 1...20 { #expect(radii[k - 1] >= radii[k]) }
-    #expect(radii[63] == 16 && radii[30] > 0 && radii[30] < 16)
-    #expect(abs(radii[10] - radii[30]) < 1e-4, "the same on both sides")
+  @Test func theRadiusComesFromTheCurveAroundTheLevelInFocus() {
+    let curve = RFCurve([(-10, 1), (0, 0), (10, 0.5)])
+    let radii = RFBlurPlan.radii(focusLevel: 20, curve: curve, maxRadius: 16)
+    #expect(radii.count == 64 && radii[20] == 0)
+    #expect(radii[10] == 16 && radii[0] == 16, "flat beyond the curve's end")
+    #expect(abs(radii[30] - 8) < 1e-4 && abs(radii[63] - 8) < 1e-4)
+    #expect(RFBlurPlan.radii(focusLevel: 40, curve: curve, maxRadius: 16)[40] == 0, "the curve slides with the focus")
   }
 
-  @Test func aWiderBandKeepsMoreLevelsSharp() {
-    func sharp(_ band: Float) -> Int { RFBlurPlan.radii(focusLevel: 32, band: band, maxRadius: 16).filter { $0 == 0 }.count }
-    #expect(sharp(0) < sharp(0.1) && sharp(0.1) < sharp(0.3))
-    #expect(sharp(0) >= 1, "the level in focus is always sharp")
+  @Test func aRadiusUnderHalfAPixelIsNoBlur() {
+    let radii = RFBlurPlan.radii(focusLevel: 0, curve: RFCurve([(0, 0.02), (63, 0.02)]), maxRadius: 16)
+    #expect(radii.allSatisfy { $0 == 0 })
+  }
+
+  @Test func theDefaultCurveKeepsALittleZoneSharp() {
+    let radii = RFBlurPlan.radii(focusLevel: 32, curve: .defaultBlur, maxRadius: 16)
+    for k in 28...36 { #expect(radii[k] == 0, "level \(k)") }
+    #expect(radii[0] == 16 && radii[63] > 14)
+  }
+
+  @Test func theDepthCurveMovesPixelsToOtherLevels() {
+    let map = RFDepthMap(width: 3, height: 1, near: [0, 0.25, 1])
+    #expect(RFBlurPlan.levels(map, curve: .identity) == RFBlurPlan.levels(map))
+    #expect(RFBlurPlan.levels(map, curve: RFCurve([(0, 0), (0.25, 0.75), (1, 1)])) == [0, 47, 63])
+    #expect(RFBlurPlan.levels(map, curve: RFCurve([(0, 1), (1, 0)]))[0] == 63, "a curve may turn the depth over")
+  }
+
+  @Test func theLevelInFocusIsReadThroughTheDepthCurve() {
+    let map = RFDepthMap(width: 20, height: 20, near: [Float](repeating: 0.25, count: 400))
+    #expect(RFBlurPlan.focusLevel(map, x: 5, y: 5, curve: .identity) == 15)
+    #expect(RFBlurPlan.focusLevel(map, x: 5, y: 5, curve: RFCurve([(0, 0), (0.25, 0.75), (1, 1)])) == 47)
   }
 
   @Test func theFocusNearnessIsTheMedianOfTheWindowClampedToTheMap() {
@@ -45,7 +62,6 @@ struct RFBlurPlanTests {
     #expect(RFBlurPlan.maxRadius(forLongSide: 1600) == 16)
     #expect(RFBlurPlan.maxRadius(forLongSide: 3200) == 32)
     #expect(RFBlurPlan.maxRadius(forLongSide: 800) == 8)
-    #expect(RFBlurPlan.defaultBand == 0.07 && RFBlurPlan.maxBand == 0.3)
   }
 
   @Test func aRadiusMapIsExpandedToTheFullSizeWithTheRadiiScaled() {

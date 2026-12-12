@@ -12,8 +12,9 @@ struct RFViewActions {
   static var none: RFViewActions { RFViewActions() }
 }
 
-/// The card: the picture with the focus marker, the depth-of-field slider under it, the buttons. A picture is dropped on it
-/// or chosen from a file; a click on the picture moves the focus.
+/// The card, in two modes: *Depth map* shows the map with its curve, *Refocus* the picture with the blur curve. The picture
+/// is on top and the curve editor below. A picture is dropped on it or chosen from a file; in Refocus a click on it moves
+/// the focus.
 struct RFView: View {
   var state: RFState
   let actions: RFViewActions
@@ -23,9 +24,12 @@ struct RFView: View {
     VStack(spacing: 0) {
       DSPanelHeader(icon: "camera.aperture", title: L.text(.title))
       VStack(alignment: .leading, spacing: DS.rowGap) {
-        sourcePicker
+        modePicker
+        if state.mode == .depthMap { sourcePicker }
         stage
-        if state.original != nil { controls }
+        if state.original != nil {
+          if state.mode == .depthMap { depthControls } else { refocusControls }
+        }
         modelSection
         if let notice = state.notice {
           Text(notice).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -36,6 +40,19 @@ struct RFView: View {
     .dsPanel()
     .padding(DS.groupGap)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+  }
+
+  // MARK: The two modes
+
+  private var modePicker: some View {
+    Picker(
+      L.text(.curve), selection: Binding(get: { state.mode }, set: { state.setMode($0) })
+    ) {
+      Text(L.text(.depthMapMode)).tag(RFMode.depthMap)
+      Text(L.text(.refocusMode)).tag(RFMode.refocus)
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
   }
 
   // MARK: The depth model
@@ -66,15 +83,17 @@ struct RFView: View {
         .fill(Color.primary.opacity(dropTargeted ? 0.14 : 0.06))
       RoundedRectangle(cornerRadius: DS.minorRadius, style: .continuous)
         .strokeBorder(DS.accent.opacity(dropTargeted ? 0.9 : 0.35), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-      if let shown = state.preview ?? state.working {
+      if let shown = state.mode == .depthMap ? (state.depthImage ?? state.working) : (state.preview ?? state.working) {
         GeometryReader { geometry in
           let size = CGSize(width: shown.width, height: shown.height)
           ZStack {
             Image(nsImage: NSImage(cgImage: shown, size: .zero)).resizable().interpolation(.high).scaledToFit()
               .frame(width: geometry.size.width, height: geometry.size.height)
             let marker = RFFocusMapper.point(fraction: state.focus, in: geometry.size, imageSize: size)
-            Circle().strokeBorder(.white, lineWidth: 2).background(Circle().stroke(.black.opacity(0.5), lineWidth: 4))
-              .frame(width: 26, height: 26).position(marker).allowsHitTesting(false)
+            if state.mode == .refocus {
+              Circle().strokeBorder(.white, lineWidth: 2).background(Circle().stroke(.black.opacity(0.5), lineWidth: 4))
+                .frame(width: 26, height: 26).position(marker).allowsHitTesting(false)
+            }
             if state.isWorking {
               ProgressView().controlSize(.small).padding(8).background(.ultraThinMaterial, in: Capsule())
             }
@@ -82,7 +101,8 @@ struct RFView: View {
           .contentShape(Rectangle())
           .gesture(
             DragGesture(minimumDistance: 0).onChanged { value in
-              if let fraction = RFFocusMapper.fraction(point: value.location, in: geometry.size, imageSize: size) {
+              if state.mode == .refocus,
+                let fraction = RFFocusMapper.fraction(point: value.location, in: geometry.size, imageSize: size) {
                 state.setFocus(x: fraction.x, y: fraction.y)
               }
             })
@@ -101,20 +121,22 @@ struct RFView: View {
     .onDrop(of: [.image, .fileURL, .url], isTargeted: $dropTargeted, perform: drop)
   }
 
-  private var controls: some View {
+  private var depthControls: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      curveHeader(.depthCurveHint, reset: { state.resetDepthCurve() })
+      RFCurveView(
+        curve: state.depthCurve, visible: 0...1, shift: 0, histogram: state.histogram, marker: nil,
+        change: { state.setDepthCurve($0) })
+    }
+  }
+
+  private var refocusControls: some View {
     VStack(alignment: .leading, spacing: DS.rowGap) {
-      Text(L.text(.focusHint)).font(.caption).foregroundStyle(.secondary)
       VStack(alignment: .leading, spacing: 4) {
-        Text(L.text(.depthOfField)).font(.caption).foregroundStyle(.secondary)
-        HStack(spacing: DS.controlGap) {
-          Text(L.text(.narrow)).font(.caption2).foregroundStyle(.secondary)
-          Slider(
-            value: Binding(get: { Double(state.band) }, set: { state.setBand(Float($0)) }),
-            in: 0...Double(RFBlurPlan.maxBand)
-          )
-          .accessibilityLabel(L.text(.depthOfField))
-          Text(L.text(.wide)).font(.caption2).foregroundStyle(.secondary)
-        }
+        curveHeader(.blurCurveHint, reset: { state.resetBlurCurve() })
+        RFCurveView(
+          curve: state.blurCurve, visible: 0...Float(RFBlurPlan.levelCount - 1), shift: Float(state.focusLevel ?? 0),
+          histogram: [], marker: state.focusLevel.map(Float.init), change: { state.setBlurCurve($0) })
       }
       HStack(spacing: DS.controlGap) {
         Button(action: actions.saveToResults) {
@@ -135,6 +157,14 @@ struct RFView: View {
         .disabled(state.preview == nil || state.isSaving)
         Button(L.text(.choose), action: chooseFile).buttonStyle(DSPillButtonStyle())
       }
+    }
+  }
+
+  private func curveHeader(_ hint: L.Key, reset: @escaping () -> Void) -> some View {
+    HStack(alignment: .top, spacing: DS.controlGap) {
+      Text(L.text(hint)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      Spacer(minLength: 0)
+      Button(L.text(.resetCurve), action: reset).buttonStyle(DSPillButtonStyle())
     }
   }
 

@@ -121,4 +121,14 @@ enum RFImage {
     CGImageDestinationAddImage(destination, image, nil)
     return CGImageDestinationFinalize(destination) ? data as Data : nil
   }
+
+  /// A grey picture of one byte a pixel, row by row.
+  static func grey(_ bytes: [UInt8], width: Int, height: Int) -> CGImage? {
+    guard bytes.count == width * height, width > 0, height > 0, let provider = CGDataProvider(data: Data(bytes) as CFData)
+    else { return nil }
+    return CGImage(
+      width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+      provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+  }
 }

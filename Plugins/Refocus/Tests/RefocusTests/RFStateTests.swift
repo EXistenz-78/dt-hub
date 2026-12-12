@@ -104,14 +104,100 @@ struct RFStateTests {
     #expect(counter.estimates == 0)
   }
 
-  @Test func theFocusAndTheBandStayInTheirRange() throws {
+  @Test func theFocusStaysInsideThePicture() throws {
     let state = try state(Counter())
     state.setFocus(x: -3, y: 7)
     #expect(state.focus == CGPoint(x: 0, y: 1))
-    state.setBand(5)
-    #expect(state.band == RFBlurPlan.maxBand)
-    state.setBand(-1)
-    #expect(state.band == 0)
+  }
+
+  // MARK: The two curves
+
+  /// A state that records the levels and radii of its renders. The depth grows to the right, from 0 to 1.
+  private func curved(_ seen: LockedValue<[(levels: [UInt8], radii: [Float])]>) async throws -> RFState {
+    let state = RFState(
+      models: try models(present: true, in: try folder()),
+      estimate: { _ in
+        var near = [Float](repeating: 0, count: 80 * 60)
+        for y in 0..<60 { for x in 0..<80 { near[y * 80 + x] = Float(x) / 79 } }
+        return RFDepthMap(width: 80, height: 60, near: near)
+      },
+      render: { image, levels, radii in
+        seen.update { $0.append((levels, radii)) }
+        return image
+      })
+    state.refinesDepth = false
+    state.refreshModelState()
+    state.setImage(data: picture(width: 80, height: 60), name: "a.png")
+    await state.waitUntilIdle()
+    return state
+  }
+
+  @Test func theBlurCurveSlidesWithTheLevelInFocus() async throws {
+    let seen = LockedValue<[(levels: [UInt8], radii: [Float])]>([])
+    let state = try await curved(seen)
+    // The ramp's middle is level 51: DA3's depth is put on a log scale first.
+    let middle = try #require(state.focusLevel)
+    #expect((48...53).contains(middle))
+    #expect(seen.value.last?.radii[middle] == 0)
+    state.setFocus(x: 0.05, y: 0.5)
+    await state.waitUntilIdle()
+    let left = try #require(state.focusLevel)
+    #expect(left < 24)
+    #expect(seen.value.last?.radii[left] == 0 && (seen.value.last?.radii[middle] ?? 0) > 0.5, "an 80 px picture blurs by 0.8 px at most")
+  }
+
+  @Test func aNewBlurCurveIsRenderedAndCanBeReset() async throws {
+    let seen = LockedValue<[(levels: [UInt8], radii: [Float])]>([])
+    let state = try await curved(seen)
+    state.setBlurCurve(RFCurve([(-63, 0), (63, 0)]))
+    await state.waitUntilIdle()
+    #expect(seen.value.last?.radii.allSatisfy { $0 == 0 } == true)
+    state.resetBlurCurve()
+    await state.waitUntilIdle()
+    #expect(state.blurCurve == .defaultBlur && (seen.value.last?.radii.max() ?? 0) > 0)
+  }
+
+  @Test func theDepthCurveIsAppliedOnlyWhenBackInRefocus() async throws {
+    let seen = LockedValue<[(levels: [UInt8], radii: [Float])]>([])
+    let state = try await curved(seen)
+    state.setMode(.depthMap)
+    let before = seen.value.count
+    let grey = try #require(state.depthImage)
+    state.setDepthCurve(RFCurve([(0, 1), (1, 0)]))
+    await state.waitUntilIdle()
+    #expect(seen.value.count == before, "nothing is blurred while the map is being shaped")
+    let turned = try #require(state.depthImage)
+    #expect(RFTestImage.bytes(of: grey)[0] < 20 && RFTestImage.bytes(of: turned)[0] > 235, "the map shows the curve")
+    state.setMode(.refocus)
+    await state.waitUntilIdle()
+    #expect(seen.value.count == before + 1)
+    #expect(seen.value.last?.levels.first == 63, "the levels are cut again from the shaped map")
+  }
+
+  @Test func eachDepthModelKeepsItsOwnCurve() async throws {
+    let counter = Counter()
+    let state = try twoModels(mogePresent: true, counter: counter)
+    let turned = RFCurve([(0, 1), (1, 0)])
+    state.setDepthCurve(turned)
+    state.setDepthSource(.moge)
+    #expect(state.depthCurve == .identity)
+    state.setDepthSource(.depthAnything)
+    #expect(state.depthCurve == turned)
+  }
+
+  @Test func theCurvesAreToldSoTheyCanBeKept() async throws {
+    let state = try state(Counter())
+    var told: [(depth: [RFDepthSource: RFCurve], blur: RFCurve)] = []
+    state.onCurvesChange = { told.append(($0, $1)) }
+    state.setBlurCurve(.identity)
+    state.setDepthCurve(RFCurve([(0, 0.2), (1, 1)]))
+    #expect(told.count == 2 && told.last?.blur == .identity && told.last?.depth[.depthAnything]?.value(0) == 0.2)
+  }
+
+  @Test func theHistogramHoldsTheShapeOfTheDepth() async throws {
+    let seen = LockedValue<[(levels: [UInt8], radii: [Float])]>([])
+    let state = try await curved(seen)
+    #expect(state.histogram.count == 64 && state.histogram.max() == 1 && state.histogram.allSatisfy { $0 >= 0 })
   }
 
   @Test func aNewPictureResetsTheFocusToTheCentre() async throws {

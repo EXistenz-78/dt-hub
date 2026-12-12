@@ -28,6 +28,19 @@ final class RefocusPlugin: DTHubPlugin {
     // The choice of depth model is kept for the next time, in the plug-in's own defaults.
     let defaults = UserDefaults(suiteName: "com.exiztenz.dthub.refocus") ?? .standard
     state.onDepthSourceChange = { defaults.set($0.rawValue, forKey: "depthSource") }
+    struct Kept: Codable {
+      var depth: [String: RFCurve]
+      var blur: RFCurve
+    }
+    if let data = defaults.data(forKey: "curves"), let kept = try? JSONDecoder().decode(Kept.self, from: data) {
+      var depth: [RFDepthSource: RFCurve] = [:]
+      for (name, curve) in kept.depth { if let source = RFDepthSource(rawValue: name) { depth[source] = curve } }
+      state.restore(depthCurves: depth, blurCurve: kept.blur)
+    }
+    state.onCurvesChange = { depth, blur in
+      let kept = Kept(depth: Dictionary(uniqueKeysWithValues: depth.map { ($0.key.rawValue, $0.value) }), blur: blur)
+      defaults.set(try? JSONEncoder().encode(kept), forKey: "curves")
+    }
     if let saved = defaults.string(forKey: "depthSource"), let source = RFDepthSource(rawValue: saved) {
       state.setDepthSource(source)
     }
