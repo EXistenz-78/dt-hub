@@ -148,6 +148,27 @@ struct RFRendererTests {
     #expect(abs(Int(out[(16 * 64 + 24) * 4]) - Int(expected[(16 * 64 + 24) * 4])) <= 12, "the CPU reference agrees")
   }
 
+  /// A near object blurred over a sharp (or only slightly blurred, also near) background fades out into it, like a real
+  /// out-of-focus object: about half-transparent at its edge, then more and more so, with no jump. Taking every foreground
+  /// sample at full weight made it opaque and then end at the reach of the blur.
+  @Test(arguments: [Float(0), -3]) func aBlurredForegroundFadesOutOverItsSurroundings(surround: Float) throws {
+    guard let renderer = try renderer() else { return }
+    let (image, bytes) = RFTestImage.make(width: 96, height: 32) { x, y in
+      (24..<40).contains(x) && (8..<24).contains(y) ? (255, 255, 255) : (0, 0, 0)
+    }
+    var coc = [Float](repeating: surround, count: 96 * 32)
+    for y in 8..<24 { for x in 24..<40 { coc[y * 96 + x] = -12 } }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    let row = (40...56).map { level(out, $0, 16, width: 96) }
+    #expect(row[1] > 90 && row[1] < 215, "half-transparent just outside the edge: \(row)")
+    #expect(zip(row, row.dropFirst()).allSatisfy { $1 <= $0 + 2 }, "it only fades: \(row)")
+    #expect(zip(row, row.dropFirst()).allSatisfy { $0 - $1 <= 45 }, "with no jump: \(row)")
+    #expect(row.last! < 8, "and is gone beyond its reach: \(row)")
+    let expected = RFReference.render(rgba: bytes, width: 96, height: 32, coc: coc)
+    let off = (16 * 96 + 41) * 4
+    #expect(abs(Int(out[off]) - Int(expected[off])) <= 12, "the CPU reference agrees")
+  }
+
   @Test func theGPUMatchesTheCPUReferenceOnASignedMap() throws {
     guard let renderer = try renderer() else { return }
     let w = 96, h = 64

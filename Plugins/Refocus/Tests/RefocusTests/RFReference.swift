@@ -23,35 +23,58 @@ enum RFReference {
     for y in 0..<height {
       for x in 0..<width {
         let c = value(x, y), a = abs(c)
-        let radius = max(a, reach[y * width + x])
         let i = (y * width + x) * 4
         out[i + 3] = 255
-        if radius < 0.5 { continue }
-        var sum: [Float] = [linear(rgba[i]), linear(rgba[i + 1]), linear(rgba[i + 2])]
-        var weights: Float = 1
-        let count = min(max(Int(radius * radius * 1.2) + 8, 8), 128)
-        for k in 0..<count {
+        let centre: [Float] = [linear(rgba[i]), linear(rgba[i + 1]), linear(rgba[i + 2])]
+        var base = centre
+        func clamp01(_ v: Float) -> Float { min(max(v, 0), 1) }
+        func sample(_ k: Int, _ count: Int, _ radius: Float) -> (Int, Int, Float) {
           let angle = Float(k) * 2.39996323
           let distance = radius * (Float(k) + 0.5).squareRoot() / Float(count).squareRoot()
           let qx = min(max(Int((Float(x) + cos(angle) * distance).rounded()), 0), width - 1)
           let qy = min(max(Int((Float(y) + sin(angle) * distance).rounded()), 0), height - 1)
-          let cs = value(qx, qy)
-          let w: Float
-          if cs < 0 {
-            w = min(max(-cs - distance + 1, 0), 1)
-          } else if c < 0 {
-            w = min(max(a - distance + 1, 0), 1)
-          } else if c >= 0.5 {
-            w = min(max(min(cs, c) - distance + 1, 0), 1)
-          } else {
-            w = 0
-          }
-          if w <= 0 { continue }
-          let j = (qy * width + qx) * 4
-          sum[0] += w * linear(rgba[j]); sum[1] += w * linear(rgba[j + 1]); sum[2] += w * linear(rgba[j + 2])
-          weights += w
+          return (qx, qy, distance)
         }
-        for c in 0..<3 { out[i + c] = UInt8(min(max(pow(sum[c] / weights, 1 / 2.2) * 255, 0), 255).rounded()) }
+        if a >= 0.5 {
+          var sum = centre
+          var weights: Float = 1
+          let count = min(max(Int(a * a * 1.2) + 8, 8), 128)
+          for k in 0..<count {
+            let (qx, qy, distance) = sample(k, count, a)
+            let cs = value(qx, qy)
+            let w: Float
+            if cs < 0 {
+              w = clamp01(-cs - distance + 1)
+            } else if c < 0 {
+              w = clamp01(a - distance + 1)
+            } else {
+              w = clamp01(min(cs, c) - distance + 1)
+            }
+            if w <= 0 { continue }
+            let j = (qy * width + qx) * 4
+            sum[0] += w * linear(rgba[j]); sum[1] += w * linear(rgba[j + 1]); sum[2] += w * linear(rgba[j + 2])
+            weights += w
+          }
+          base = sum.map { $0 / weights }
+        }
+        let r = reach[y * width + x]
+        if r >= 0.5 && r > a + 0.5 {
+          var over: [Float] = [0, 0, 0]
+          var cover: Float = 0
+          let count = min(max(Int(r * r * 1.2) + 8, 8), 128)
+          for k in 0..<count {
+            let (qx, qy, distance) = sample(k, count, r)
+            let cs = value(qx, qy)
+            if cs >= 0 || -cs <= a + 0.5 { continue }
+            let w = clamp01(-cs - distance + 1) * (r * r) / (Float(count) * max(cs * cs, 1))
+            let j = (qy * width + qx) * 4
+            over[0] += w * linear(rgba[j]); over[1] += w * linear(rgba[j + 1]); over[2] += w * linear(rgba[j + 2])
+            cover += w
+          }
+          if cover > 1 { over = over.map { $0 / cover }; cover = 1 }
+          base = (0..<3).map { over[$0] + (1 - cover) * base[$0] }
+        }
+        for c in 0..<3 { out[i + c] = UInt8(min(max(pow(max(base[c], 0), 1 / 2.2) * 255, 0), 255).rounded()) }
       }
     }
     return out

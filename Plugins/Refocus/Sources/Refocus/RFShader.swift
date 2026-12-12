@@ -64,42 +64,60 @@ enum RFShader {
       uint index = gid.y * params.width + gid.x;
       float c = clamp(coc[index], -params.maxRadius, params.maxRadius);
       float a = abs(c);
-      // Every pixel gathers at least as far as a blurred foreground nearby reaches it, so that foreground spreads over a
-      // sharp background, and so the thin edge of a near object (whose depth passes close to the focus, with a tiny
-      // radius of its own) blurs with the object instead of staying a sharp outline around it.
-      float radius = max(a, reach[index]);
       float4 centre = source.read(gid);
-      if (radius < 0.5) {
-        output.write(float4(centre.rgb, 1.0), gid);
-        return;
-      }
-      float3 sum = pow(centre.rgb, float3(2.2));
-      float weights = 1.0;
-      int count = clamp(int(radius * radius * 1.2) + 8, 8, 128);
       int2 last = int2(int(params.width) - 1, int(params.height) - 1);
-      for (int k = 0; k < count; k++) {
-        float angle = float(k) * 2.39996323;
-        float distance = radius * sqrt((float(k) + 0.5) / float(count));
-        int2 q = clamp(int2(round(float2(gid) + float2(cos(angle), sin(angle)) * distance)), int2(0), last);
-        float cs = clamp(coc[q.y * params.width + q.x], -params.maxRadius, params.maxRadius);
-        float w;
-        if (cs < 0.0) {
-          // A foreground sample reaches as far as its own blur does, whatever lies under it.
-          w = saturate(-cs - distance + 1.0);
-        } else if (c < 0.0) {
-          // A foreground pixel sees what is behind it as far as its own blur reaches.
-          w = saturate(a - distance + 1.0);
-        } else if (c >= 0.5) {
-          // Behind the focus: a neighbour counts as far as both blurs reach, so a sharp subject is not smeared.
-          w = saturate(min(cs, c) - distance + 1.0);
-        } else {
-          w = 0.0;
+      float3 centreLinear = pow(centre.rgb, float3(2.2));
+      // The pixel's own blur: a foreground gathers what lies behind it as far as its own radius reaches, a pixel behind
+      // the focus gathers by the smaller of the two blurs, and a pixel in focus stays as it is.
+      float3 base = centreLinear;
+      if (a >= 0.5) {
+        float3 sum = centreLinear;
+        float weights = 1.0;
+        int count = clamp(int(a * a * 1.2) + 8, 8, 128);
+        for (int k = 0; k < count; k++) {
+          float angle = float(k) * 2.39996323;
+          float distance = a * sqrt((float(k) + 0.5) / float(count));
+          int2 q = clamp(int2(round(float2(gid) + float2(cos(angle), sin(angle)) * distance)), int2(0), last);
+          float cs = clamp(coc[q.y * params.width + q.x], -params.maxRadius, params.maxRadius);
+          float w;
+          if (cs < 0.0) {
+            // A foreground sample reaches as far as its own blur does, whatever lies under it.
+            w = saturate(-cs - distance + 1.0);
+          } else if (c < 0.0) {
+            // A foreground pixel sees what is behind it as far as its own blur reaches.
+            w = saturate(a - distance + 1.0);
+          } else {
+            // Behind the focus: a neighbour counts as far as both blurs reach, so a sharp subject is not smeared.
+            w = saturate(min(cs, c) - distance + 1.0);
+          }
+          if (w <= 0.0) { continue; }
+          sum += w * pow(source.read(uint2(q)).rgb, float3(2.2));
+          weights += w;
         }
-        if (w <= 0.0) { continue; }
-        sum += w * pow(source.read(uint2(q)).rgb, float3(2.2));
-        weights += w;
+        base = sum / weights;
       }
-      output.write(float4(pow(sum / weights, float3(1.0 / 2.2)), 1.0), gid);
+      // Then what a nearby foreground blurred more than this pixel lays over it. Each of its pixels spreads its light over
+      // a disc of its own radius, so it covers this pixel with a share of 1/area of that disc: the cover is about half at
+      // the foreground's edge and fades to nothing at the reach of its blur, instead of being opaque until it stops.
+      float reachR = reach[index];
+      if (reachR >= 0.5 && reachR > a + 0.5) {
+        float3 over = float3(0.0);
+        float cover = 0.0;
+        int count = clamp(int(reachR * reachR * 1.2) + 8, 8, 128);
+        for (int k = 0; k < count; k++) {
+          float angle = float(k) * 2.39996323;
+          float distance = reachR * sqrt((float(k) + 0.5) / float(count));
+          int2 q = clamp(int2(round(float2(gid) + float2(cos(angle), sin(angle)) * distance)), int2(0), last);
+          float cs = clamp(coc[q.y * params.width + q.x], -params.maxRadius, params.maxRadius);
+          if (cs >= 0.0 || -cs <= a + 0.5) { continue; }
+          float w = saturate(-cs - distance + 1.0) * (reachR * reachR) / (float(count) * max(cs * cs, 1.0));
+          over += w * pow(source.read(uint2(q)).rgb, float3(2.2));
+          cover += w;
+        }
+        if (cover > 1.0) { over /= cover; cover = 1.0; }
+        base = over + (1.0 - cover) * base;
+      }
+      output.write(float4(pow(max(base, float3(0.0)), float3(1.0 / 2.2)), 1.0), gid);
     }
     """
 }
