@@ -1,0 +1,248 @@
+import CoreML
+import CryptoKit
+import Foundation
+
+/// One file of the model: where it goes inside the model folder (`path`), what it is called on the server below
+/// `RFModelManifest.baseURL` (`asset`; a release has a flat list of files, so it can differ from `path`), how big it
+/// is, and its SHA-256.
+struct RFModelFile: Sendable, Equatable {
+  let path: String
+  let asset: String?
+  let size: Int64
+  let sha256: String?
+
+  init(path: String, asset: String? = nil, size: Int64, sha256: String?) {
+    self.path = path
+    self.asset = asset
+    self.size = size
+    self.sha256 = sha256
+  }
+}
+
+/// Depth Anything 3 Mono Large, converted to Core ML for Depth & Pose (see its `Scripts/convert_depth_model.py`) and shared
+/// with it: the same files, sizes, checksums, release and folder, so the model is on the disk once whoever downloaded it. fp16, one
+/// function per picture shape (`CoreMLDepthModel.shapes`), output already a 0–1 grey picture. It runs on the GPU. The
+/// weights are Apache-2.0 (ByteDance).
+enum RFModelManifest {
+  static let baseURL = URL(
+    string: "https://github.com/EXistenz-78/dt-hub/releases/download/depth-anything-3-mono-large-coreml/")!
+  static let packageName = "DepthAnything3MonoLargeF16.mlpackage"
+  static let depthAnything3: [RFModelFile] = [
+    RFModelFile(
+      path: "\(packageName)/Manifest.json", asset: "DepthAnything3MonoLargeF16-Manifest.json", size: 617,
+      sha256: "c899c48beca841be10cd93d3eab5e0b0daed00bc9861fcc91ce22b98011a7def"),
+    RFModelFile(
+      path: "\(packageName)/Data/com.apple.CoreML/model.mlmodel", asset: "DepthAnything3MonoLargeF16-model.mlmodel",
+      size: 1_517_182, sha256: "6cb023452fceb29f3183525bac0a8f9130d2faf26de4cc84dc1f693e7b4f2673"),
+    RFModelFile(
+      path: "\(packageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "DepthAnything3MonoLargeF16-weight.bin",
+      size: 703_666_240, sha256: "4b91a545bab1327c07e04e2c9b7cbde23d42ddffb488932c07590d7a7a20e269"),
+  ]
+}
+
+/// MoGe-3 ViT-L, converted to Core ML for Depth & Pose and shared with it exactly like Depth Anything 3 (same files, sizes,
+/// checksums, release and folder). fp16, functions for landscape (966×728), portrait (728×966) and square (840×840)
+/// pictures; outputs normals, a point map, a validity mask and a metric scale (Refocus uses the point map and the mask).
+/// The weights are **CC BY-NC-SA 4.0, non-commercial use only** (Microsoft); MoGe's code is MIT and the DINOv2 code
+/// inside it Apache-2.0.
+extension RFModelManifest {
+  static let moge3BaseURL = URL(
+    string: "https://github.com/EXistenz-78/dt-hub/releases/download/moge-3-vitl-coreml/")!
+  static let moge3PackageName = "MoGe3ViTLF16.mlpackage"
+  static let moge3: [RFModelFile] = [
+    RFModelFile(
+      path: "\(moge3PackageName)/Manifest.json", asset: "MoGe3ViTLF16-Manifest.json", size: 617,
+      sha256: "ee2e41d99300769553a80ecce2738ec81fb34e8f9aa2bf646d36d99770450a87"),
+    RFModelFile(
+      path: "\(moge3PackageName)/Data/com.apple.CoreML/model.mlmodel", asset: "MoGe3ViTLF16-model.mlmodel",
+      size: 1_184_191, sha256: "75b8784a2e5d57c38dc558eef9aea09eef474d2b2232662a19062cfb797e5c53"),
+    RFModelFile(
+      path: "\(moge3PackageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "MoGe3ViTLF16-weight.bin",
+      size: 695_803_264, sha256: "0ee22626e3338c7f0655c806dac9a77b150b69b74b3a1897b1efd6fd7a47f8c7"),
+  ]
+}
+
+/// A flag one install at a time can take.
+final class RFBusyFlag: @unchecked Sendable {
+  private let lock = NSLock()
+  private var taken = false
+  func tryAcquire() -> Bool {
+    lock.withLock {
+      if taken { return false }
+      taken = true
+      return true
+    }
+  }
+  func release() { lock.withLock { taken = false } }
+}
+
+/// Where a model lives on disk, and how it gets there: download, check, compile, move into place. Nothing is left
+/// half done.
+struct RFModelStore: Sendable {
+  let folder: URL
+  let files: [RFModelFile]
+  let packageName: String
+  /// The release the files are asked from (`RFModelManifest.baseURL` for the depth model).
+  let baseURL: URL
+  let downloader: any RFFileDownloading
+  let compile: @Sendable (URL) throws -> URL
+  let validate: @Sendable (URL) -> Bool
+  private let busy = RFBusyFlag()
+
+  init(
+    folder: URL = RFModelStore.defaultFolder, files: [RFModelFile] = RFModelManifest.depthAnything3,
+    packageName: String = RFModelManifest.packageName, baseURL: URL = RFModelManifest.baseURL,
+    downloader: any RFFileDownloading = RFDownloader(),
+    compile: @escaping @Sendable (URL) throws -> URL = { try MLModel.compileModel(at: $0) },
+    validate: @escaping @Sendable (URL) -> Bool = { (try? MLModel(contentsOf: $0)) != nil }
+  ) {
+    self.folder = folder
+    self.files = files
+    self.packageName = packageName
+    self.baseURL = baseURL
+    self.downloader = downloader
+    self.compile = compile
+    self.validate = validate
+  }
+
+  /// `~/Library/Application Support/DT Hub/Data/Helpers`: the helper models. Shared by the plug-ins: one that needs a
+  /// model asks for it here under the same name, so it is on the disk once, whoever downloaded it.
+  static var defaultFolder: URL { dataFolder("Helpers") }
+
+  private static func dataFolder(_ name: String) -> URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("DT Hub/Data/\(name)", isDirectory: true)
+  }
+
+  var packageURL: URL { folder.appendingPathComponent(packageName, isDirectory: true) }
+  var compiledURL: URL {
+    folder.appendingPathComponent((packageName as NSString).deletingPathExtension + ".mlmodelc", isDirectory: true)
+  }
+
+  /// The compiled model is there and opens.
+  func isPresent() -> Bool {
+    FileManager.default.fileExists(atPath: compiledURL.path) && validate(compiledURL)
+  }
+
+  /// Every file of the model is in the folder, under its path (a package someone put there by hand).
+  func hasPackageOnDisk() -> Bool {
+    files.allSatisfy { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0.path).path) }
+  }
+
+  /// Names the temporary folders of this run of the app. The folder is shared, and every plug-in is in this process.
+  private static var temporaryPrefix: String { ".download-\(ProcessInfo.processInfo.processIdentifier)-" }
+
+  /// Removes what an install that was cut short (the app quit) left behind, not what is being downloaded now.
+  func cleanUpLeftovers() {
+    let manager = FileManager.default
+    for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
+    where name.hasPrefix(".download-") && !name.hasPrefix(Self.temporaryPrefix) {
+      try? manager.removeItem(at: folder.appendingPathComponent(name))
+    }
+  }
+
+  /// At launch. A package someone put in the folder by hand is checked and compiled; a package beside a compiled model
+  /// that opens is not needed (versions up to 1.2 kept both) and is removed.
+  func prepareOnDisk() async {
+    cleanUpLeftovers()
+    if isPresent() {
+      try? FileManager.default.removeItem(at: packageURL)
+    } else {
+      if hasPackageOnDisk() { try? await installLocalPackage(from: folder) }
+    }
+  }
+
+  /// Downloads, checks, compiles and moves the compiled model into place. `progress` goes from 0 to 1.
+  func install(progress: @escaping @Sendable (Double) -> Void) async throws {
+    try await perform(progress: progress) { temp in
+      let total = max(1, files.reduce(0) { $0 + $1.size })
+      var done: Int64 = 0
+      progress(0)
+      for file in files {
+        try Task.checkCancellation()
+        let destination = temp.appendingPathComponent(file.path)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let before = done
+        let url = baseURL.appendingPathComponent(file.asset ?? file.path)
+        try await downloader.download(url, to: destination) { progress(min(1, Double(before + $0) / Double(total))) }
+        try Self.verify(file, at: destination)
+        done += file.size
+        progress(min(1, Double(done) / Double(total)))
+      }
+    }
+  }
+
+  /// Takes a package that is already on disk (`directory` holds the package under the paths of `files`, as after a
+  /// download): checks it like a download and compiles it. The original stays where it is, unless that is the models'
+  /// folder itself, where only compiled models are kept.
+  func installLocalPackage(from directory: URL) async throws {
+    try await perform(progress: { _ in }) { temp in
+      let manager = FileManager.default
+      for file in files {
+        try Task.checkCancellation()
+        let source = directory.appendingPathComponent(file.path)
+        guard manager.fileExists(atPath: source.path) else { throw RFModelError.wrongSize(file.path) }
+        let destination = temp.appendingPathComponent(file.path)
+        try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.copyItem(at: source, to: destination)
+        try Self.verify(file, at: destination)
+      }
+    }
+  }
+
+  /// The shared frame of both installs: a temporary folder `fill` puts the checked files in, then compile, move,
+  /// validate. Whatever happens, no temporary folder stays.
+  private func perform(
+    progress: @escaping @Sendable (Double) -> Void, fill: (URL) async throws -> Void
+  ) async throws {
+    guard busy.tryAcquire() else { throw RFModelError.busy }
+    defer { busy.release() }
+    let manager = FileManager.default
+    let temp = folder.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString, isDirectory: true)
+    var compiled: URL?
+    defer {
+      try? manager.removeItem(at: temp)
+      if let compiled { try? manager.removeItem(at: compiled) }
+    }
+    do {
+      try manager.createDirectory(at: temp, withIntermediateDirectories: true)
+      try await fill(temp)
+      try Task.checkCancellation()
+      do {
+        compiled = try compile(temp.appendingPathComponent(packageName))
+      } catch {
+        throw RFModelError.compileFailed
+      }
+      try? manager.removeItem(at: compiledURL)
+      try manager.moveItem(at: compiled!, to: compiledURL)
+      compiled = nil
+      guard validate(compiledURL) else {
+        try? manager.removeItem(at: compiledURL)
+        throw RFModelError.compileFailed
+      }
+      try? manager.removeItem(at: packageURL)
+      progress(1)
+    } catch let error as RFModelError {
+      throw error
+    } catch is CancellationError {
+      throw RFModelError.cancelled
+    } catch {
+      throw RFModelError.network(error.localizedDescription)
+    }
+  }
+
+  private static func verify(_ file: RFModelFile, at url: URL) throws {
+    let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? -1
+    guard size == file.size else { throw RFModelError.wrongSize(file.path) }
+    if let expected = file.sha256, try sha256(of: url) != expected { throw RFModelError.wrongChecksum(file.path) }
+  }
+
+  /// SHA-256 of a file, read a megabyte at a time.
+  static func sha256(of url: URL) throws -> String {
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    var hasher = SHA256()
+    while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+}
