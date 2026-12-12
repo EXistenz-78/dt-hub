@@ -80,24 +80,6 @@ struct RFLiveTests {
     #expect(back.width == width && back.height == height)
   }
 
-  /// `DTHUB_LIVE_PORTRAIT=<picture>`: the same refocus with and without the depth following the picture's edges.
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["DTHUB_LIVE_PORTRAIT"] != nil))
-  func hairWithAndWithoutTheRefinedDepth() async throws {
-    let path = try #require(ProcessInfo.processInfo.environment["DTHUB_LIVE_PORTRAIT"])
-    for refined in [false, true] {
-      let state = try state()
-      state.refinesDepth = refined
-      state.setImage(file: URL(fileURLWithPath: path))
-      await state.waitUntilIdle()
-      state.setFocus(x: 0.70, y: 0.46)
-      state.resetBlurCurve()
-      await state.waitUntilIdle()
-      let shown = try #require(state.preview)
-      let png = try #require(RFImage.png(shown))
-      try png.write(to: outFolder.appendingPathComponent("hair-\(refined ? "refined" : "plain").png"))
-    }
-  }
-
   /// `DTHUB_LIVE_PORTRAIT=<picture>`: the same picture, focus on the donkey, with each depth model; also the depth maps.
   @Test(.enabled(if: ProcessInfo.processInfo.environment["DTHUB_LIVE_PORTRAIT"] != nil))
   func theTwoDepthModelsOnTheDonkey() async throws {

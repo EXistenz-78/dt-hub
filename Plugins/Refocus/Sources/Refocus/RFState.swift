@@ -77,14 +77,11 @@ final class RFState {
   private let estimate: Estimate
   private let estimateMoGe: Estimate?
   private let renderBlur: Render
-  /// The picture's depth from each model that has been asked, at the size of the working picture, made to follow the
-  /// picture's edges. Switching back to a model that was used for this picture costs nothing.
+  /// The picture's depth from each model that has been asked, at the size of the working picture. Switching back to a model that was used for this picture costs nothing.
   private var depths: [RFDepthSource: RFDepthMap] = [:]
   /// Whose depth the preview is made from: the chosen model's once it is there, until then the one before.
   private var activeSource: RFDepthSource?
   var workingDepth: RFDepthMap? { activeSource.flatMap { depths[$0] } }
-  /// Whether the depth is refined with the picture (see `RFDepthRefiner`); off only to compare.
-  var refinesDepth = true
   private var depthTask: Task<Void, Never>?
   private var renderTask: Task<Void, Never>?
   private var generation = 0
@@ -256,7 +253,7 @@ final class RFState {
     startDepth()
   }
 
-  /// Works out the chosen model's depth of the working picture, refines it with the picture's edges and starts the preview.
+  /// Works out the chosen model's depth of the working picture, brings it to the picture's size and starts the preview.
   private func startDepth() {
     guard let small = working, let estimate = estimator(for: depthSource) else { return }
     depthTask?.cancel()
@@ -266,13 +263,8 @@ final class RFState {
       do {
         let map = try await estimate(small)
         guard let self, self.pictureNumber == mine, !Task.isCancelled else { return }
-        let refines = self.refinesDepth
-        let depth = await Task.detached(priority: .userInitiated) { () -> RFDepthMap in
-          let resampled = RFImage.resample(map.logStretched(strength: source.logStrength), toWidth: small.width, height: small.height)
-          guard refines, let guide = RFDepthRefiner.luma(of: small) else { return resampled }
-          return RFDepthRefiner.refine(
-            resampled, guide: guide, radius: RFDepthRefiner.radius(forLongSide: max(small.width, small.height)),
-            epsilon: RFDepthRefiner.epsilon)
+        let depth = await Task.detached(priority: .userInitiated) {
+          RFImage.resample(map.logStretched(strength: source.logStrength), toWidth: small.width, height: small.height)
         }.value
         guard self.pictureNumber == mine, !Task.isCancelled else { return }
         self.depths[source] = depth

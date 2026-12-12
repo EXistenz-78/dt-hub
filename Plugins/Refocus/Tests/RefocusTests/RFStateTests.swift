@@ -125,7 +125,6 @@ struct RFStateTests {
         seen.update { $0.append((levels, radii)) }
         return image
       })
-    state.refinesDepth = false
     state.refreshModelState()
     state.setImage(data: picture(width: 80, height: 60), name: "a.png")
     await state.waitUntilIdle()
@@ -369,8 +368,9 @@ struct RFStateTests {
     #expect(await state.saveToResults { _ in [:] } == true)
   }
 
-  @Test func theDepthIsMadeToFollowTheEdgesOfThePicture() async throws {
-    // A picture with a hard edge in the middle and a depth map that is a smooth ramp across it.
+  /// The depth is the model's own, brought to the size of the picture: an edge of the picture does not move it (a filter
+  /// that made it follow the edges left a soft, grainy fringe round everything near).
+  @Test func theDepthIsTheModelsOwnWhateverThePictureShows() async throws {
     let context = CGContext(
       data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -378,27 +378,17 @@ struct RFStateTests {
     context.fill(CGRect(x: 0, y: 0, width: 150, height: 200))
     context.setFillColor(CGColor(gray: 0.9, alpha: 1))
     context.fill(CGRect(x: 150, y: 0, width: 150, height: 200))
-    let data = RFImage.png(context.makeImage()!)!
-    func step(refined: Bool) async throws -> Float {
-      // The map's step is two pixels off the picture's edge, as a model's map brought back to size often is.
-      let state = RFState(
-        models: try models(present: true, in: try folder()),
-        estimate: { _ in
-          var near = [Float](repeating: 0, count: 150 * 100)
-          for y in 0..<100 { for x in 76..<150 { near[y * 150 + x] = 1 } }
-          return RFDepthMap(width: 150, height: 100, near: near)
-        },
-        render: { image, _, _ in image })
-      state.refreshModelState()
-      state.refinesDepth = refined
-      state.setImage(data: data, name: "edge.png")
-      await state.waitUntilIdle()
-      let depth = try #require(state.workingDepth)
-      return depth.near[100 * depth.width + 151]
-    }
-    let plain = try await step(refined: false)
-    let refined = try await step(refined: true)
-    #expect(refined > plain + 0.2, "just past the picture's edge the depth was \(plain), now \(refined)")
+    var near = [Float](repeating: 0, count: 150 * 100)
+    for y in 0..<100 { for x in 76..<150 { near[y * 150 + x] = 1 } }
+    let model = RFDepthMap(width: 150, height: 100, near: near)
+    let state = RFState(
+      models: try models(present: true, in: try folder()), estimate: { _ in model }, render: { image, _, _ in image })
+    state.refreshModelState()
+    state.setImage(data: RFImage.png(context.makeImage()!)!, name: "edge.png")
+    await state.waitUntilIdle()
+    let depth = try #require(state.workingDepth)
+    let expected = RFImage.resample(model.logStretched(strength: 30), toWidth: 300, height: 200)
+    #expect(depth.near == expected.near)
   }
 
   // MARK: The depth model to use
