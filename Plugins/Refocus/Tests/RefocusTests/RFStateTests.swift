@@ -253,4 +253,30 @@ struct RFStateTests {
     #expect(state.preview == nil)
     #expect(state.notice == L.text(.renderFailed))
   }
+
+  @Test func aSecondSaveWhileOneIsRunningIsIgnored() async throws {
+    let state = try recording(LockedValue([]))
+    let place = try folder()
+    defer { try? FileManager.default.removeItem(at: place) }
+    state.tempFolder = place.path
+    state.setImage(image: flatImage(width: 64, height: 48), name: "a.png")
+    await state.waitUntilIdle()
+    let count = LockedValue(0)
+    async let first = state.saveToResults { _ in
+      count.update { $0 += 1 }
+      try? await Task.sleep(for: .milliseconds(300))
+      return [:]
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    let second = await state.saveToResults { _ in
+      count.update { $0 += 1 }
+      return [:]
+    }
+    #expect(second == false, "a double click does not start a second save")
+    #expect(await first == true)
+    #expect(count.value == 1, "the app got one result, from one render")
+    #expect(!state.isSaving)
+    // After the first one is over, saving works again.
+    #expect(await state.saveToResults { _ in [:] } == true)
+  }
 }

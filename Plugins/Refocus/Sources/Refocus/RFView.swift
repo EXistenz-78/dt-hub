@@ -102,7 +102,7 @@ struct RFView: View {
           }
         }
         .buttonStyle(DSPillButtonStyle(prominent: true))
-        .disabled(state.preview == nil)
+        .disabled(state.preview == nil || state.isSaving)
         Button(action: actions.saveToDesktop) {
           HStack(spacing: DS.pillIconGap) {
             Image(systemName: "desktopcomputer")
@@ -110,7 +110,7 @@ struct RFView: View {
           }
         }
         .buttonStyle(DSPillButtonStyle())
-        .disabled(state.preview == nil)
+        .disabled(state.preview == nil || state.isSaving)
         Button(L.text(.choose), action: chooseFile).buttonStyle(DSPillButtonStyle())
       }
     }

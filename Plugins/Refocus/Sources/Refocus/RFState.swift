@@ -26,6 +26,8 @@ final class RFState {
   private(set) var name = ""
   private(set) var preview: CGImage?
   private(set) var isWorking = false
+  /// True while a full-size render is being saved: a second save is ignored, and the buttons are disabled.
+  private(set) var isSaving = false
   private(set) var modelState: ModelState = .missing
   /// The point in focus, as fractions of the upright picture (0…1, from the top left).
   private(set) var focus = CGPoint(x: 0.5, y: 0.5)
@@ -275,6 +277,10 @@ final class RFState {
       notice = L.text(.noFolder)
       return false
     }
+    // One file name is used for the hand-over, so two saves at once would write over each other.
+    guard !isSaving else { return false }
+    isSaving = true
+    defer { isSaving = false }
     do {
       let png = try await renderFullSize()
       let url = URL(fileURLWithPath: tempFolder).appendingPathComponent("refocus-result.png")
@@ -301,6 +307,9 @@ final class RFState {
 
   @discardableResult
   func saveToDesktop(in folder: URL = RFSaver.desktopFolder) async -> Bool {
+    guard !isSaving else { return false }
+    isSaving = true
+    defer { isSaving = false }
     do {
       let png = try await renderFullSize()
       let url = try RFSaver.saveToDesktop(png, in: folder)
