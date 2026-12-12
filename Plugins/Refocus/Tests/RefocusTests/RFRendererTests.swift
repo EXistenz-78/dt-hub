@@ -1,0 +1,90 @@
+import CoreGraphics
+import Foundation
+import Metal
+import Testing
+
+@testable import Refocus
+
+@Suite("RFRenderer")
+struct RFRendererTests {
+  private func renderer() throws -> RFRenderer? {
+    guard MTLCreateSystemDefaultDevice() != nil else { return nil }  // no GPU here: nothing to run
+    return try RFRenderer()
+  }
+
+  @Test func aZeroRadiusLeavesEveryPixelAsItWas() throws {
+    guard let renderer = try renderer() else { return }
+    let (image, bytes) = RFTestImage.make(width: 64, height: 64) { x, y in (UInt8(x * 4), UInt8(y * 4), UInt8((x * y) % 256)) }
+    let out = try renderer.render(image, coc: [Float](repeating: 0, count: 64 * 64), maxRadius: 16)
+    #expect(RFTestImage.bytes(of: out) == bytes)
+  }
+
+  @Test func theGPUMatchesTheCPUReference() throws {
+    guard let renderer = try renderer() else { return }
+    let w = 128, h = 96
+    let (image, bytes) = RFTestImage.make(width: w, height: h) { x, y in
+      ((x / 8 + y / 8) % 2 == 0 ? 230 : 25, UInt8(x * 2), UInt8(y * 2))
+    }
+    var coc = [Float](repeating: 0, count: w * h)
+    for y in 0..<h { for x in 0..<w { coc[y * w + x] = 8 * Float(x) / Float(w - 1) } }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    let expected = RFReference.render(rgba: bytes, width: w, height: h, coc: coc)
+    var total = 0, worst = 0
+    for i in stride(from: 0, to: out.count, by: 4) {
+      for c in 0..<3 {
+        let d = abs(Int(out[i + c]) - Int(expected[i + c]))
+        total += d
+        worst = max(worst, d)
+      }
+    }
+    let mean = Double(total) / Double(w * h * 3)
+    #expect(mean < 2, "mean absolute difference \(mean)")
+    #expect(worst <= 12, "worst difference \(worst)")
+  }
+
+  @Test func aBrightSquareSpreadsAndKeepsItsLight() throws {
+    guard let renderer = try renderer() else { return }
+    let size = 96
+    let (image, bytes) = RFTestImage.make(width: size, height: size) { x, y in
+      (42..<47).contains(x) && (42..<47).contains(y) ? (255, 255, 255) : (0, 0, 0)
+    }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: [Float](repeating: 6, count: size * size), maxRadius: 16))
+    func lightness(_ b: [UInt8]) -> Double {
+      stride(from: 0, to: b.count, by: 4).reduce(0.0) { $0 + pow(Double(b[$1]) / 255, 2.2) }
+    }
+    #expect(out[(44 * size + 44) * 4] < 200, "the centre is no longer full white")
+    #expect(out[(44 * size + 49) * 4] > 0, "light has spread beyond the square")
+    #expect(out[(44 * size + 70) * 4] == 0, "but not further than the radius")
+    #expect(abs(lightness(out) / lightness(bytes) - 1) < 0.25)
+  }
+
+  @Test func theOutputIsAsBigAsTheInputAndOpaque() throws {
+    guard let renderer = try renderer() else { return }
+    let (image, _) = RFTestImage.make(width: 50, height: 30) { _, _ in (10, 200, 90) }
+    let out = try renderer.render(image, coc: [Float](repeating: 3, count: 1500), maxRadius: 16)
+    #expect(out.width == 50 && out.height == 30)
+    let bytes = RFTestImage.bytes(of: out)
+    #expect(stride(from: 3, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 255 })
+  }
+
+  @Test func aWrongSizedRadiusMapIsRefused() throws {
+    guard let renderer = try renderer() else { return }
+    let (image, _) = RFTestImage.make(width: 10, height: 10) { _, _ in (0, 0, 0) }
+    #expect(throws: RFRenderer.Failure.self) { try renderer.render(image, coc: [0, 0], maxRadius: 16) }
+  }
+
+  @Test func aBigPictureIsRenderedAndTheTimeIsLogged() throws {
+    guard let renderer = try renderer() else { return }
+    let w = 1600, h = 1067
+    let (image, _) = RFTestImage.make(width: w, height: h) { x, y in (UInt8(x % 256), UInt8(y % 256), UInt8((x + y) % 256)) }
+    var coc = [Float](repeating: 0, count: w * h)
+    for y in 0..<h { for x in 0..<w { coc[y * w + x] = 16 * Float(x) / Float(w) } }
+    _ = try renderer.render(image, coc: coc, maxRadius: 16)  // warm
+    let start = ContinuousClock.now
+    let out = try renderer.render(image, coc: coc, maxRadius: 16)
+    let elapsed = ContinuousClock.now - start
+    print("Refocus render 1600x1067: \(elapsed)")
+    #expect(out.width == w && out.height == h)
+    #expect(elapsed < .seconds(1))
+  }
+}
