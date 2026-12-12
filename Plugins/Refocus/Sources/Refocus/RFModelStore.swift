@@ -40,6 +40,28 @@ enum RFModelManifest {
   ]
 }
 
+/// MoGe-3 ViT-L, converted to Core ML for Depth & Pose and shared with it exactly like Depth Anything 3 (same files, sizes,
+/// checksums, release and folder). fp16, functions for landscape (966×728), portrait (728×966) and square (840×840)
+/// pictures; outputs normals, a point map, a validity mask and a metric scale (Refocus uses the point map and the mask).
+/// The weights are **CC BY-NC-SA 4.0, non-commercial use only** (Microsoft); MoGe's code is MIT and the DINOv2 code
+/// inside it Apache-2.0.
+extension RFModelManifest {
+  static let moge3BaseURL = URL(
+    string: "https://github.com/EXistenz-78/dt-hub/releases/download/moge-3-vitl-coreml/")!
+  static let moge3PackageName = "MoGe3ViTLF16.mlpackage"
+  static let moge3: [RFModelFile] = [
+    RFModelFile(
+      path: "\(moge3PackageName)/Manifest.json", asset: "MoGe3ViTLF16-Manifest.json", size: 617,
+      sha256: "ee2e41d99300769553a80ecce2738ec81fb34e8f9aa2bf646d36d99770450a87"),
+    RFModelFile(
+      path: "\(moge3PackageName)/Data/com.apple.CoreML/model.mlmodel", asset: "MoGe3ViTLF16-model.mlmodel",
+      size: 1_184_191, sha256: "75b8784a2e5d57c38dc558eef9aea09eef474d2b2232662a19062cfb797e5c53"),
+    RFModelFile(
+      path: "\(moge3PackageName)/Data/com.apple.CoreML/weights/weight.bin", asset: "MoGe3ViTLF16-weight.bin",
+      size: 695_803_264, sha256: "0ee22626e3338c7f0655c806dac9a77b150b69b74b3a1897b1efd6fd7a47f8c7"),
+  ]
+}
+
 /// A flag one install at a time can take.
 final class RFBusyFlag: @unchecked Sendable {
   private let lock = NSLock()

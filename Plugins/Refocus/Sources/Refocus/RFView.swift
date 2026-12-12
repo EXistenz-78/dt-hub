@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct RFViewActions {
   var saveToResults: () -> Void = {}
   var saveToDesktop: () -> Void = {}
+  var chooseSource: (RFDepthSource) -> Void = { _ in }
   var downloadModel: () -> Void = {}
   static var none: RFViewActions { RFViewActions() }
 }
@@ -22,6 +23,7 @@ struct RFView: View {
     VStack(spacing: 0) {
       DSPanelHeader(icon: "camera.aperture", title: L.text(.title))
       VStack(alignment: .leading, spacing: DS.rowGap) {
+        sourcePicker
         stage
         if state.original != nil { controls }
         modelSection
@@ -34,6 +36,26 @@ struct RFView: View {
     .dsPanel()
     .padding(DS.groupGap)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+  }
+
+  // MARK: The depth model
+
+  private var sourcePicker: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(L.text(.depthModel)).font(.caption).foregroundStyle(.secondary)
+      Picker(
+        L.text(.depthModel),
+        selection: Binding(get: { state.depthSource }, set: { actions.chooseSource($0) })
+      ) {
+        Text(verbatim: "Depth Anything").tag(RFDepthSource.depthAnything)
+        Text(verbatim: "MoGe-3").tag(RFDepthSource.moge)
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      if state.depthSource == .moge {
+        Text(L.text(.mogeLicence)).font(.caption2).foregroundStyle(.secondary)
+      }
+    }
   }
 
   // MARK: The picture
@@ -130,7 +152,7 @@ struct RFView: View {
         Button(action: actions.downloadModel) {
           HStack(spacing: DS.pillIconGap) {
             Image(systemName: "arrow.down.circle")
-            Text(L.text(.downloadModel))
+            Text(L.text(state.depthSource == .moge ? .downloadMoGe : .downloadModel))
           }
         }
         .buttonStyle(DSPillButtonStyle())

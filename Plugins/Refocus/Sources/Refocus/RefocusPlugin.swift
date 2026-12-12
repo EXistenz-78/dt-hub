@@ -15,10 +15,22 @@ final class RefocusPlugin: DTHubPlugin {
     let models = RFModelStore()
     // The Metal renderer is made when the first blur is asked for, and kept.
     let renderer = RFLazyRenderer()
+    // MoGe-3: opening the model to check it would load 660 MB, so the check is that its files are there.
+    let mogeModels = RFModelStore(
+      files: RFModelManifest.moge3, packageName: RFModelManifest.moge3PackageName, baseURL: RFModelManifest.moge3BaseURL,
+      validate: { RFMoGeEstimator.looksCompiled($0) })
     state = RFState(
       models: models,
       estimate: { image in try await RFDepthEstimator(modelURL: models.compiledURL).estimate(image) },
-      render: { image, coc, radius in try renderer.get().render(image, coc: coc, maxRadius: radius) })
+      render: { image, coc, radius in try renderer.get().render(image, coc: coc, maxRadius: radius) },
+      mogeModels: mogeModels,
+      estimateMoGe: { image in try await RFMoGeEstimator(modelURL: mogeModels.compiledURL).estimate(image) })
+    // The choice of depth model is kept for the next time, in the plug-in's own defaults.
+    let defaults = UserDefaults(suiteName: "com.exiztenz.dthub.refocus") ?? .standard
+    state.onDepthSourceChange = { defaults.set($0.rawValue, forKey: "depthSource") }
+    if let saved = defaults.string(forKey: "depthSource"), let source = RFDepthSource(rawValue: saved) {
+      state.setDepthSource(source)
+    }
   }
 
   func makeViewController() -> NSViewController {
@@ -28,6 +40,7 @@ final class RefocusPlugin: DTHubPlugin {
         guard let self else { return }
         Task { await self.state.saveToDesktop() }
       },
+      chooseSource: { [weak self] in self?.state.setDepthSource($0) },
       downloadModel: { [weak self] in
         guard let self else { return }
         Task { await self.state.downloadModel() }

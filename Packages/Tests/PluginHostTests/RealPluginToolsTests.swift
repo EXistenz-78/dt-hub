@@ -479,7 +479,7 @@ struct RealPluginToolsTests {
     let plugin = try BundlePluginLoader().load(bundle, info: try PluginBundleReader.read(bundle), host: host)
     #expect(plugin.manifest.id == "com.exiztenz.dthub.refocus")
     let tools = try #require(plugin.manifest.tools)
-    #expect(tools.map(\.name) == ["get_status", "set_source", "set_focus", "set_depth_of_field", "render", "save"])
+    #expect(tools.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_of_field", "render", "save"])
     #expect(tools.map(\.level.rawValue) == ["read", "edit", "edit", "edit", "edit", "edit"])
 
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rf-real-\(UUID().uuidString)", isDirectory: true)

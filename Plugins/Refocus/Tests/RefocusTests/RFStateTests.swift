@@ -24,8 +24,11 @@ struct RFStateTests {
     private let lock = NSLock()
     private var _estimates = 0
     private var _renders = 0
+    private var _moge = 0
     var estimates: Int { lock.withLock { _estimates } }
     var renders: Int { lock.withLock { _renders } }
+    var mogeEstimates: Int { lock.withLock { _moge } }
+    func estimatedMoGe() { lock.withLock { _moge += 1 } }
     func estimated() { lock.withLock { _estimates += 1 } }
     /// The number of this render, 1 for the first.
     func rendered() -> Int { lock.withLock { _renders += 1; return _renders } }
@@ -310,5 +313,130 @@ struct RFStateTests {
     let plain = try await step(refined: false)
     let refined = try await step(refined: true)
     #expect(refined > plain + 0.2, "just past the picture's edge the depth was \(plain), now \(refined)")
+  }
+
+  // MARK: The depth model to use
+
+  /// A state with both depth models. Depth Anything's map grows to the right, MoGe's grows downwards, so the picture's
+  /// depth tells which of the two was used.
+  private func twoModels(mogePresent: Bool, counter: Counter) throws -> RFState {
+    let place = try folder()
+    let da = try models(present: true, in: place.appendingPathComponent("da"))
+    let mg = try models(present: mogePresent, in: place.appendingPathComponent("moge"))
+    let state = RFState(
+      models: da,
+      estimate: { _ in
+        counter.estimated()
+        var near = [Float](repeating: 0, count: 8 * 6)
+        for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(x) / 7 } }
+        return RFDepthMap(width: 8, height: 6, near: near)
+      },
+      render: { image, _, _ in image },
+      mogeModels: mg,
+      estimateMoGe: { _ in
+        counter.estimatedMoGe()
+        var near = [Float](repeating: 0, count: 8 * 6)
+        for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(y) / 5 } }
+        return RFDepthMap(width: 8, height: 6, near: near)
+      })
+    state.refreshModelState()
+    return state
+  }
+
+  /// Whether the depth changes more across the picture than down it (Depth Anything's fake map does, MoGe's does not).
+  private func growsToTheRight(_ state: RFState) throws -> Bool {
+    let depth = try #require(state.workingDepth)
+    func at(_ x: Int, _ y: Int) -> Float { depth.near[y * depth.width + x] }
+    let across = abs(at(depth.width - 5, depth.height / 2) - at(4, depth.height / 2))
+    let down = abs(at(depth.width / 2, depth.height - 5) - at(depth.width / 2, 4))
+    return across > down
+  }
+
+  @Test func depthAnythingIsTheDefaultSource() async throws {
+    let counter = Counter()
+    let state = try twoModels(mogePresent: true, counter: counter)
+    #expect(state.depthSource == .depthAnything)
+    state.setImage(data: picture(), name: "a.png")
+    await state.waitUntilIdle()
+    #expect(counter.estimates == 1 && counter.mogeEstimates == 0)
+    #expect(try growsToTheRight(state))
+  }
+
+  @Test func switchingToMoGeComputesItsDepthOnceAndKeepsBoth() async throws {
+    let counter = Counter()
+    let state = try twoModels(mogePresent: true, counter: counter)
+    state.setImage(data: picture(), name: "a.png")
+    await state.waitUntilIdle()
+    state.setDepthSource(.moge)
+    await state.waitUntilIdle()
+    #expect(counter.mogeEstimates == 1)
+    #expect(!(try growsToTheRight(state)), "now it is MoGe's depth")
+    state.setDepthSource(.depthAnything)
+    state.setDepthSource(.moge)
+    state.setDepthSource(.depthAnything)
+    await state.waitUntilIdle()
+    #expect(counter.estimates == 1 && counter.mogeEstimates == 1, "nothing is worked out twice")
+    #expect(try growsToTheRight(state))
+    #expect(state.preview != nil)
+  }
+
+  @Test func aNewPictureUsesTheChosenSource() async throws {
+    let counter = Counter()
+    let state = try twoModels(mogePresent: true, counter: counter)
+    state.setDepthSource(.moge)
+    state.setImage(data: picture(), name: "a.png")
+    await state.waitUntilIdle()
+    #expect(counter.estimates == 0 && counter.mogeEstimates == 1)
+    state.setImage(data: picture(width: 90, height: 60), name: "b.png")
+    await state.waitUntilIdle()
+    #expect(counter.estimates == 0 && counter.mogeEstimates == 2, "a new picture needs a new depth")
+  }
+
+  @Test func aSourceWhoseModelIsMissingKeepsThePictureAndSaysSo() async throws {
+    let counter = Counter()
+    let state = try twoModels(mogePresent: false, counter: counter)
+    state.setImage(data: picture(), name: "a.png")
+    await state.waitUntilIdle()
+    let before = state.preview
+    state.setDepthSource(.moge)
+    #expect(state.depthSource == .moge && state.modelState == .missing)
+    #expect(state.notice == L.text(.modelMissing))
+    #expect(counter.mogeEstimates == 0)
+    #expect(state.preview === before, "the picture keeps the depth it has")
+    #expect(state.original != nil)
+    state.setDepthSource(.depthAnything)
+    #expect(state.modelState == .ready)
+  }
+
+  @Test func aDropWithTheChosenModelMissingIsRefusedEvenIfTheOtherIsThere() throws {
+    let counter = Counter()
+    let state = try twoModels(mogePresent: false, counter: counter)
+    state.setDepthSource(.moge)
+    state.setImage(data: picture(), name: "a.png")
+    #expect(state.original == nil)
+    #expect(state.notice == L.text(.modelMissing))
+  }
+
+  @Test func theModelFoundLaterIsUsedWhenTheSourceIsChosenAgain() async throws {
+    let counter = Counter()
+    let place = try folder()
+    let mg = try models(present: false, in: place.appendingPathComponent("moge"))
+    let state = RFState(
+      models: try models(present: true, in: place.appendingPathComponent("da")),
+      estimate: { _ in RFDepthMap(width: 4, height: 4, near: (0..<16).map { Float($0) / 15 }) },
+      render: { image, _, _ in image }, mogeModels: mg,
+      estimateMoGe: { _ in
+        counter.estimatedMoGe()
+        return RFDepthMap(width: 4, height: 4, near: (0..<16).map { Float(15 - $0) / 15 })
+      })
+    state.refreshModelState()
+    state.setImage(data: picture(), name: "a.png")
+    await state.waitUntilIdle()
+    state.setDepthSource(.moge)
+    #expect(counter.mogeEstimates == 0)
+    try FileManager.default.createDirectory(at: mg.compiledURL, withIntermediateDirectories: true)
+    state.setDepthSource(.moge)
+    await state.waitUntilIdle()
+    #expect(counter.mogeEstimates == 1)
   }
 }

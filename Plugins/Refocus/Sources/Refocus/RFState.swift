@@ -3,6 +3,14 @@ import DTHubPluginKit
 import Foundation
 import Observation
 
+/// Which model works out the picture's depth.
+enum RFDepthSource: String, CaseIterable, Sendable {
+  /// Depth Anything 3 Mono Large: the default, Apache-2.0.
+  case depthAnything = "depth_anything"
+  /// MoGe-3 ViT-L: separates the planes of a scene better; its weights are CC BY-NC-SA 4.0, non-commercial use only.
+  case moge
+}
+
 /// What the card shows and what the tools change: the picture, the depth, the focus and the depth of field, and the
 /// picture made from them. The depth and the blur are made by closures, so a test needs neither the model nor the GPU.
 @MainActor
@@ -28,7 +36,12 @@ final class RFState {
   private(set) var isWorking = false
   /// True while a full-size render is being saved: a second save is ignored, and the buttons are disabled.
   private(set) var isSaving = false
-  private(set) var modelState: ModelState = .missing
+  /// The depth model in use (see `RFDepthSource`); the picture gets the depth of this one.
+  private(set) var depthSource = RFDepthSource.depthAnything
+  private var states: [RFDepthSource: ModelState] = [:]
+  /// The state of the chosen model's files.
+  var modelState: ModelState { states[depthSource] ?? .missing }
+  func modelState(of source: RFDepthSource) -> ModelState { states[source] ?? .missing }
   /// The point in focus, as fractions of the upright picture (0…1, from the top left).
   private(set) var focus = CGPoint(x: 0.5, y: 0.5)
   /// Half the width of the sharp zone, as a fraction of the depth range.
@@ -43,10 +56,16 @@ final class RFState {
   var hasDepth: Bool { workingDepth != nil }
 
   let models: RFModelStore
+  let mogeModels: RFModelStore?
   private let estimate: Estimate
+  private let estimateMoGe: Estimate?
   private let renderBlur: Render
-  /// The picture's depth at the size of the working picture, made to follow the picture's edges.
-  private(set) var workingDepth: RFDepthMap?
+  /// The picture's depth from each model that has been asked, at the size of the working picture, made to follow the
+  /// picture's edges. Switching back to a model that was used for this picture costs nothing.
+  private var depths: [RFDepthSource: RFDepthMap] = [:]
+  /// Whose depth the preview is made from: the chosen model's once it is there, until then the one before.
+  private var activeSource: RFDepthSource?
+  var workingDepth: RFDepthMap? { activeSource.flatMap { depths[$0] } }
   /// Whether the depth is refined with the picture (see `RFDepthRefiner`); off only to compare.
   var refinesDepth = true
   private var depthTask: Task<Void, Never>?
@@ -54,13 +73,28 @@ final class RFState {
   private var generation = 0
   /// Counts the pictures taken in; a tool compares it before and after to know the picture was really replaced.
   private(set) var pictureNumber = 0
+  /// Told when the user (or a tool) picks another depth model, so the plug-in can remember the choice.
+  var onDepthSourceChange: ((RFDepthSource) -> Void)?
   /// Whether the plug-in is switched on for the job (the tools answer only then).
   var active = false
 
-  init(models: RFModelStore, estimate: @escaping Estimate, render: @escaping Render) {
+  init(
+    models: RFModelStore, estimate: @escaping Estimate, render: @escaping Render, mogeModels: RFModelStore? = nil,
+    estimateMoGe: Estimate? = nil
+  ) {
     self.models = models
     self.estimate = estimate
     self.renderBlur = render
+    self.mogeModels = mogeModels
+    self.estimateMoGe = estimateMoGe
+  }
+
+  private func store(for source: RFDepthSource) -> RFModelStore? {
+    source == .depthAnything ? models : mogeModels
+  }
+
+  private func estimator(for source: RFDepthSource) -> Estimate? {
+    source == .depthAnything ? estimate : estimateMoGe
   }
 
   enum Failure: Error, Equatable {
@@ -75,39 +109,77 @@ final class RFState {
   // MARK: The model
 
   func refreshModelState() {
-    if case .downloading = modelState { return }
-    if models.isPresent() {
-      modelState = .ready
-    } else if FileManager.default.fileExists(atPath: models.compiledURL.path) {
-      modelState = .damaged
-    } else {
-      modelState = .missing
+    for source in RFDepthSource.allCases {
+      if case .downloading = modelState(of: source) { continue }
+      guard let store = store(for: source) else {
+        states[source] = .missing
+        continue
+      }
+      if store.isPresent() {
+        states[source] = .ready
+      } else if FileManager.default.fileExists(atPath: store.compiledURL.path) {
+        states[source] = .damaged
+      } else {
+        states[source] = .missing
+      }
     }
   }
 
   /// At start: what an install cut short left behind goes, a package put in the folder by hand is compiled.
   func prepare() async {
     await models.prepareOnDisk()
+    await mogeModels?.prepareOnDisk()
     refreshModelState()
   }
 
+  /// Downloads the chosen model's files (only when the user presses the button).
   func downloadModel() async {
-    if case .downloading = modelState { return }
-    modelState = .downloading(0)
+    let source = depthSource
+    guard let store = store(for: source) else { return }
+    if case .downloading = modelState(of: source) { return }
+    states[source] = .downloading(0)
     notice = nil
     do {
-      try await models.install { [weak self] progress in
+      try await store.install { [weak self] progress in
         Task { @MainActor [weak self] in
-          guard let self, case .downloading = self.modelState else { return }
-          self.modelState = .downloading(progress)
+          guard let self, case .downloading = self.modelState(of: source) else { return }
+          self.states[source] = .downloading(progress)
         }
       }
-      modelState = .missing
+      states[source] = .missing
     } catch {
-      modelState = .missing
+      states[source] = .missing
       notice = L.format(.downloadFailed, "\(error)")
     }
     refreshModelState()
+    // A picture waiting for this model's depth gets it now.
+    if source == depthSource, working != nil, depths[source] == nil, modelState == .ready { startDepth() }
+  }
+
+  /// Chooses which model works out the depth. A picture already on the card gets that model's depth (once; it is kept
+  /// for this picture). With the model's files missing the card keeps the depth it has and says so.
+  func setDepthSource(_ source: RFDepthSource) {
+    let changed = source != depthSource
+    depthSource = source
+    if changed { onDepthSourceChange?(source) }
+    refreshModelState()
+    guard working != nil else { return }
+    if depths[source] != nil {
+      depthTask?.cancel()
+      isWorking = false
+      notice = nil
+      activeSource = source
+      scheduleRender()
+      return
+    }
+    switch modelState {
+    case .ready:
+      notice = nil
+      startDepth()
+    case .damaged: notice = L.text(.modelDamaged)
+    case .downloading: break
+    case .missing: notice = L.text(.modelMissing)
+    }
   }
 
   // MARK: Getting a picture
@@ -153,16 +225,23 @@ final class RFState {
     depthTask?.cancel()
     generation += 1
     pictureNumber += 1
-    let mine = pictureNumber
     original = image
     working = small
     self.name = name
     preview = nil
-    workingDepth = nil
+    depths = [:]
+    activeSource = nil
     focus = CGPoint(x: 0.5, y: 0.5)
     notice = nil
+    startDepth()
+  }
+
+  /// Works out the chosen model's depth of the working picture, refines it with the picture's edges and starts the preview.
+  private func startDepth() {
+    guard let small = working, let estimate = estimator(for: depthSource) else { return }
+    depthTask?.cancel()
+    let source = depthSource, mine = pictureNumber
     isWorking = true
-    let estimate = estimate
     depthTask = Task { [weak self] in
       do {
         let map = try await estimate(small)
@@ -176,11 +255,14 @@ final class RFState {
             epsilon: RFDepthRefiner.epsilon)
         }.value
         guard self.pictureNumber == mine, !Task.isCancelled else { return }
-        self.workingDepth = depth
+        self.depths[source] = depth
         self.isWorking = false
-        self.scheduleRender()
+        if self.depthSource == source || self.activeSource == nil {
+          self.activeSource = source
+          self.scheduleRender()
+        }
       } catch {
-        guard let self, self.pictureNumber == mine else { return }
+        guard let self, self.pictureNumber == mine, !Task.isCancelled else { return }
         self.isWorking = false
         self.notice = "\(error)"
       }

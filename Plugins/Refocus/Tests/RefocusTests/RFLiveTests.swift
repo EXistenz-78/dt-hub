@@ -13,10 +13,15 @@ struct RFLiveTests {
     let models = RFModelStore()
     try #require(models.isPresent(), "the depth model is not on this Mac")
     let renderer = RFLazyRenderer()
+    let moge = RFModelStore(
+      files: RFModelManifest.moge3, packageName: RFModelManifest.moge3PackageName, baseURL: RFModelManifest.moge3BaseURL,
+      validate: { RFMoGeEstimator.looksCompiled($0) })
     let state = RFState(
       models: models,
       estimate: { try await RFDepthEstimator(modelURL: models.compiledURL).estimate($0) },
-      render: { try renderer.get().render($0, coc: $1, maxRadius: $2) })
+      render: { try renderer.get().render($0, coc: $1, maxRadius: $2) },
+      mogeModels: moge,
+      estimateMoGe: { try await RFMoGeEstimator(modelURL: moge.compiledURL).estimate($0) })
     state.refreshModelState()
     return state
   }
@@ -90,6 +95,35 @@ struct RFLiveTests {
       let shown = try #require(state.preview)
       let png = try #require(RFImage.png(shown))
       try png.write(to: outFolder.appendingPathComponent("hair-\(refined ? "refined" : "plain").png"))
+    }
+  }
+
+  /// `DTHUB_LIVE_PORTRAIT=<picture>`: the same picture, focus on the donkey, with each depth model; also the depth maps.
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["DTHUB_LIVE_PORTRAIT"] != nil))
+  func theTwoDepthModelsOnTheDonkey() async throws {
+    let path = try #require(ProcessInfo.processInfo.environment["DTHUB_LIVE_PORTRAIT"])
+    let state = try state()
+    state.setImage(file: URL(fileURLWithPath: path))
+    await state.waitUntilIdle()
+    for source in RFDepthSource.allCases {
+      let t = Date()
+      state.setDepthSource(source)
+      await state.waitUntilIdle()
+      print("LIVE \(source.rawValue): depth \(Date().timeIntervalSince(t)) s")
+      state.setFocus(x: 0.2, y: 0.54)
+      state.setBand(0.03)
+      await state.waitUntilIdle()
+      let shown = try #require(state.preview)
+      let png = try #require(RFImage.png(shown))
+      try png.write(to: outFolder.appendingPathComponent("donkey-\(source.rawValue).png"))
+      let depth = try #require(state.workingDepth)
+      var bytes = [UInt8](repeating: 0, count: depth.near.count)
+      for i in bytes.indices { bytes[i] = UInt8(min(max(depth.near[i], 0), 1) * 255) }
+      let grey = CGImage(
+        width: depth.width, height: depth.height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: depth.width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+        provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+      try RFImage.png(grey)!.write(to: outFolder.appendingPathComponent("depth-\(source.rawValue).png"))
     }
   }
 }

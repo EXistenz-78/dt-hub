@@ -351,6 +351,22 @@ struct RFModelStoreTests {
       ])
   }
 
+  @Test func theMoGeModelIsTheSameAsDepthAndPoses() {
+    #expect(RFModelManifest.moge3PackageName == "MoGe3ViTLF16.mlpackage")
+    #expect(
+      RFModelManifest.moge3BaseURL.absoluteString
+        == "https://github.com/EXistenz-78/dt-hub/releases/download/moge-3-vitl-coreml/")
+    #expect(RFModelManifest.moge3.map(\.size) == [617, 1_184_191, 695_803_264])
+    #expect(
+      RFModelManifest.moge3.map(\.sha256) == [
+        "ee2e41d99300769553a80ecce2738ec81fb34e8f9aa2bf646d36d99770450a87",
+        "75b8784a2e5d57c38dc558eef9aea09eef474d2b2232662a19062cfb797e5c53",
+        "0ee22626e3338c7f0655c806dac9a77b150b69b74b3a1897b1efd6fd7a47f8c7",
+      ])
+    let store = RFModelStore(files: RFModelManifest.moge3, packageName: RFModelManifest.moge3PackageName, baseURL: RFModelManifest.moge3BaseURL)
+    #expect(store.compiledURL.lastPathComponent == "MoGe3ViTLF16.mlmodelc")
+  }
+
   /// The folder is shared: cleaning up must leave the other plug-in's models alone.
   @Test func cleanUpLeavesOtherModelsAlone() throws {
     let folder = try folder()

@@ -24,6 +24,8 @@ The preview is worked at 1600 pixels on the long side; the saved picture is at t
 
 ## The depth model
 
+**Depth model selector.** The card has a switch between **Depth Anything** (default) and **MoGe-3**. Depth Anything often puts a whole background at the same far depth (a path running to the horizon comes out uniformly black), so it cannot be blurred in graded steps; MoGe-3 usually separates those planes better. MoGe-3 is the same file, in the same folder, as in Depth & Pose (`MoGe3ViTLF16.mlpackage`, about 660 MB), downloaded only when you press its button. **Its weights are CC BY-NC-SA 4.0 (Microsoft): non-commercial use only**; MoGe's code is MIT. Both depth maps are made to follow the picture's edges the same way, and each is kept for the current picture, so switching back and forth is instant.
+
 Refocus uses **the same file, in the same folder, as Depth & Pose**: `~/Library/Application Support/DT Hub/Data/Helpers/DepthAnything3MonoLargeF16.mlpackage` (about 670 MB), with its compiled copy beside it. If you already use Depth & Pose 1.3 or later, Refocus finds the model there and there is nothing to download. Otherwise the card shows a **Download the depth model** button; nothing is downloaded until you press it, and no tool or agent can press it for you. The two plug-ins stay independent: each can be installed without the other, and they only share the folder. The model is **Apache-2.0** (Depth Anything 3 by ByteDance, converted to Core ML as described in the Depth & Pose README).
 
 ## For AI agents (MCP)
@@ -31,6 +33,7 @@ Refocus uses **the same file, in the same folder, as Depth & Pose**: `~/Library/
 With DT Hub's remote control on (Settings › Remote control) and the plug-in **on for the job**, an agent sees these tools, named `plugin__refocus__<tool>`.
 
 - `get_status` (read): the picture (name and size), the focus point (`x`, `y`), the depth of field (`band`), whether the depth model is downloaded (`model`), whether the picture's depth is ready, the size of the last preview and the card's last notice.
+- `set_depth_model` (edit): `model` is `depth_anything` (default) or `moge`. The choice stays on the card and is remembered; with a picture open its depth is worked out again with the new model (once, then kept for that picture). It never downloads anything: without the files the answer is an error and the user has to press *Download* on the card. `get_status` reports `depthModel`, `model` (the chosen one's files) and `models` (both).
 - `set_source` (edit, «Modify the tab» or more): opens a picture (`image`: a `result_id` from `list_results`, or the path of a picture in a folder DT Hub allows) and works out its depth; the focus goes back to the centre. It never downloads the model: without it the answer is an error and the user has to press *Download* on the card.
 - `set_focus` (edit): `x` and `y`, numbers from 0 to 1 (fractions of the upright picture from its top left). Anything else is an error and nothing changes.
 - `set_depth_of_field` (edit): `band`, a number from 0 to 0.3 (the card starts at 0.07).

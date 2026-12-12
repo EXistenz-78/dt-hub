@@ -68,7 +68,7 @@ struct RFToolsTests {
     for tool in RFTools.declarations {
       #expect(tool.level != .generate, "\(tool.name)")
     }
-    #expect(RFTools.declarations.map(\.name) == ["get_status", "set_source", "set_focus", "set_depth_of_field", "render", "save"])
+    #expect(RFTools.declarations.map(\.name) == ["get_status", "set_source", "set_depth_model", "set_focus", "set_depth_of_field", "render", "save"])
     #expect(RFTools.declarations.first { $0.name == "get_status" }?.level == .read)
   }
 
@@ -183,5 +183,39 @@ struct RFToolsTests {
     let call = DTHubToolCall(try! JSONSerialization.data(withJSONObject: body))!
     let answer = await RFTools.handle(call, state: state, connection: RFTools.Connection(contribute: { _ in nil }))
     #expect(DTHubMessage.type(of: answer) == "unsupported")
+  }
+
+  @Test func theDepthModelIsChosenByName() async throws {
+    let answer = await call("set_depth_model", ["model": "moge"])
+    #expect(!answer.isError, Comment(rawValue: answer.text))
+    #expect(state.depthSource == .moge)
+    #expect(answer.json["depthModel"] as? String == "moge")
+    #expect(!(await call("set_depth_model", ["model": "depth_anything"])).isError)
+    #expect(state.depthSource == .depthAnything)
+  }
+
+  @Test func anUnknownDepthModelIsAnErrorAndChangesNothing() async {
+    for value: Any in ["midas", "", 3] {
+      #expect(await call("set_depth_model", ["model": value]).isError)
+    }
+    #expect(await call("set_depth_model").isError)
+    #expect(state.depthSource == .depthAnything)
+  }
+
+  @Test func theStatusNamesTheChosenModelAndBothStates() async throws {
+    _ = await call("set_depth_model", ["model": "moge"])
+    let json = await call("get_status").json
+    #expect(json["depthModel"] as? String == "moge")
+    let models = try #require(json["models"] as? [String: String])
+    #expect(models["depth_anything"] == "ready" && models["moge"] == "missing")
+    #expect(json["model"] as? String == "missing", "'model' is the state of the chosen one")
+  }
+
+  @Test func aMoGeSourceWithoutItsModelIsAnErrorThatDoesNotDownload() async throws {
+    _ = await call("set_depth_model", ["model": "moge"])
+    let answer = await call("set_source", ["image": try picture()])
+    #expect(answer.isError)
+    #expect(answer.text.contains("MoGe-3") && answer.text.contains("non-commercial"))
+    #expect(state.original == nil)
   }
 }

@@ -372,6 +372,7 @@ Ramo `refocus-plugin`. **Nessuna estensione del contratto**: `format: "image"` (
 | Strumento | Livello | Cosa fa |
 | --- | --- | --- |
 | `get_status` | read | immagine (nome, dimensioni), punto di fuoco (`x`,`y` 0…1 dall'alto a sinistra), `band` (profondità di campo, 0…0,3), `model` (`ready`, `missing`, `damaged`, `downloading`), `depthReady`, anteprima, ultimo avviso |
+| `set_depth_model` | edit | `model` (obbligatorio): `depth_anything` (predefinito, Apache-2.0) o `moge` (MoGe-3, pesi CC BY-NC-SA 4.0, solo uso non commerciale; separa meglio i piani). La scelta resta sulla scheda e viene ricordata. Con un'immagine già aperta ne ricalcola la profondità (una volta; resta in memoria per quell'immagine). Senza i file del modello è un errore che lo dice e **non scarica nulla** (`get_status` dà `depthModel`, `model` e `models` con lo stato di entrambi) |
 | `set_source` | edit | `image` (`format: "image"`, obbligatorio): apre l'immagine (raddrizzata secondo l'EXIF), calcola la profondità, rimette il fuoco al centro. Senza modello è un errore che lo dice (670 MB) e **non scarica nulla** |
 | `set_focus` | edit | `x`, `y` in 0…1; fuori intervallo, mancante o senza immagine = errore e nulla cambia |
 | `set_depth_of_field` | edit | `band` in 0…0,3; stesso rigore |
