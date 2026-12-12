@@ -7,7 +7,7 @@ enum L {
     case title, dropHere, choose, unreadableImage, noPicture, modelMissing, modelDamaged, downloadModel, downloading
     case downloadFailed, working
     case saveToResults, saveToDesktop, addedToResults, savedDesktop, saveFailed, notAnswered, noFolder, resultDescription
-    case resultNotAdded
+    case resultNotAdded, renderFailed, focusHint, depthOfField, narrow, wide, picture
   }
 
   static var systemIsItalian: Bool {
@@ -38,6 +38,8 @@ enum L {
     .notAnswered: "No answer from the app.", .noFolder: "No picture folder yet: switch the plug-in on first.",
     .resultDescription: "Refocus: focus at %d%% across and %d%% down, depth of field %d%%.",
     .resultNotAdded: "The picture could not be added to the Results: %@",
+    .renderFailed: "The blur could not be made.", .focusHint: "Click the picture to choose what stays sharp.",
+    .depthOfField: "Depth of field", .narrow: "Shallow", .wide: "Deep", .picture: "Picture",
   ]
   private static let it: [Key: String] = [
     .title: "Refocus", .dropHere: "Trascina qui un'immagine", .choose: "Scegli…",
@@ -51,5 +53,7 @@ enum L {
     .notAnswered: "Nessuna risposta dall'app.", .noFolder: "Ancora nessuna cartella delle immagini: accendi prima il plug-in.",
     .resultDescription: "Refocus: fuoco al %d%% in orizzontale e al %d%% in verticale, profondità di campo %d%%.",
     .resultNotAdded: "Non sono riuscito ad aggiungere l'immagine ai Risultati: %@",
+    .renderFailed: "Non sono riuscito a fare la sfocatura.", .focusHint: "Clicca l'immagine per scegliere cosa resta a fuoco.",
+    .depthOfField: "Profondità di campo", .narrow: "Stretta", .wide: "Ampia", .picture: "Immagine",
   ]
 }

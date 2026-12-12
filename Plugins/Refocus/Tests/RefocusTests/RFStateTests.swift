@@ -240,4 +240,17 @@ struct RFStateTests {
     #expect(files == ["Refocus 001.png"])
     #expect(state.notice?.contains("Refocus 001.png") == true)
   }
+
+  @Test func aBlurThatFailsLeavesANotice() async throws {
+    struct Boom: Error {}
+    let state = RFState(
+      models: try models(present: true, in: try folder()),
+      estimate: { _ in RFDepthMap(width: 4, height: 4, near: (0..<16).map { Float($0) / 15 }) },
+      render: { _, _, _ in throw Boom() })
+    state.refreshModelState()
+    state.setImage(data: picture(), name: "a.png")
+    await state.waitUntilIdle()
+    #expect(state.preview == nil)
+    #expect(state.notice == L.text(.renderFailed))
+  }
 }

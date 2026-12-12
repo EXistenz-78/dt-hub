@@ -199,7 +199,11 @@ final class RFState {
           depth, focusNearness: RFBlurPlan.focusNearness(depth, x: x, y: y), band: band, maxRadius: radius)
         return try? render(working, coc, radius)
       }.value
-      guard self.generation == mine, let result else { return }
+      guard self.generation == mine else { return }
+      guard let result else {
+        self.notice = L.text(.renderFailed)
+        return
+      }
       self.preview = result
     }
   }

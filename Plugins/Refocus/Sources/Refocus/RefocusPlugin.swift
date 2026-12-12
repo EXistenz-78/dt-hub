@@ -8,22 +8,67 @@ final class RefocusPlugin: DTHubPlugin {
   let manifest = DTHubManifest(
     id: "com.exiztenz.dthub.refocus", name: "Refocus", version: "1.0", symbol: "camera.aperture", families: nil,
     requiresEditModel: false, tools: RFTools.declarations)
+  let state: RFState
   private var host: DTHubHost?
 
+  init() {
+    let models = RFModelStore()
+    // The Metal renderer is made when the first blur is asked for, and kept.
+    let renderer = RFLazyRenderer()
+    state = RFState(
+      models: models,
+      estimate: { image in try await RFDepthEstimator(modelURL: models.compiledURL).estimate(image) },
+      render: { image, coc, radius in try renderer.get().render(image, coc: coc, maxRadius: radius) })
+  }
+
   func makeViewController() -> NSViewController {
-    NSHostingController(rootView: Text(L.text(.title)))
+    let actions = RFViewActions(
+      saveToResults: { [weak self] in self?.saveToResults() },
+      saveToDesktop: { [weak self] in
+        guard let self else { return }
+        Task { await self.state.saveToDesktop() }
+      },
+      downloadModel: { [weak self] in
+        guard let self else { return }
+        Task { await self.state.downloadModel() }
+      })
+    return NSHostingController(rootView: RFView(state: state, actions: actions))
   }
 
   func start(host: DTHubHost) {
     self.host = host
+    Task { await state.prepare() }
   }
 
   func handle(_ message: Data) async -> Data? {
     switch DTHubMessage.type(of: message) {
-    case "context", "project", "activate", "deactivate":
+    case "context":
+      state.apply(context: message)
+      return nil
+    case "project", "activate", "deactivate":
       return nil
     default:
       return DTHubMessage.bare("unsupported")
+    }
+  }
+
+  private func saveToResults() {
+    guard let host else { return }
+    Task { await state.saveToResults { await host.contribute($0) } }
+  }
+}
+
+/// The renderer, made on first use (a Mac without Metal finds out when it is asked for a blur, not at start).
+final class RFLazyRenderer: @unchecked Sendable {
+  private let lock = NSLock()
+  private var renderer: RFRenderer?
+
+  func get() throws -> RFRenderer {
+    try lock.withLock {
+      if let renderer { return renderer }
+      let made = try RFRenderer()
+      renderer = made
+      return made
     }
   }
 }

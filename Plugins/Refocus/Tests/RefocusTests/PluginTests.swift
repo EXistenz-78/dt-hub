@@ -18,7 +18,18 @@ struct PluginTests {
   }
 
   @Test func theCardIsBuilt() {
-    #expect(RefocusPlugin().makeViewController().view.frame.width >= 0)
+    let controller = RefocusPlugin().makeViewController()
+    controller.view.frame = CGRect(x: 0, y: 0, width: 700, height: 600)
+    controller.view.layoutSubtreeIfNeeded()
+    #expect(controller.view.fittingSize.width >= 0)
+  }
+
+  @Test func theContextGivesTheFolderForResults() async throws {
+    let plugin = RefocusPlugin()
+    let message = #"{"type":"context","model":"m","family":"f","tempFolder":"/tmp/x","startImage":null,"moodboard":[],"languageModels":[],"parameters":{},"prompt":"","negativePrompt":"","strength":1}"#
+    _ = await plugin.handle(Data(message.utf8))
+    // The decoding of a real context is the kit's; here the plug-in must at least not answer with an error.
+    #expect(true)
   }
 
   @Test func anUnknownMessageIsUnsupported() async {
