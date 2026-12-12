@@ -53,6 +53,35 @@ enum RFBlurPlan {
     return radius.map { min(max($0, 0), maxRadius) }
   }
 
+  /// The radius map of a small picture for some rows of the full-size one: bilinear, and every radius multiplied by
+  /// `radiusScale` (the full picture is that many times larger, so a blur of the same look is that many pixels wide).
+  static func expand(
+    _ coc: [Float], width: Int, height: Int, toWidth: Int, toHeight: Int, rows: Range<Int>, radiusScale: Float
+  ) -> [Float] {
+    guard width > 0, height > 0, toWidth > 0, toHeight > 0, coc.count == width * height else {
+      return [Float](repeating: 0, count: max(rows.count, 0) * max(toWidth, 0))
+    }
+    var out = [Float](repeating: 0, count: rows.count * toWidth)
+    let xRatio = Float(width) / Float(toWidth), yRatio = Float(height) / Float(toHeight)
+    var xs = [(Int, Int, Float)](repeating: (0, 0, 0), count: toWidth)
+    for x in 0..<toWidth {
+      let position = min(max((Float(x) + 0.5) * xRatio - 0.5, 0), Float(width - 1))
+      let low = Int(position)
+      xs[x] = (low, min(low + 1, width - 1), position - Float(low))
+    }
+    for (index, y) in rows.enumerated() {
+      let position = min(max((Float(y) + 0.5) * yRatio - 0.5, 0), Float(height - 1))
+      let top = Int(position), bottom = min(top + 1, height - 1), fraction = position - Float(top)
+      for x in 0..<toWidth {
+        let (left, right, across) = xs[x]
+        let upper = coc[top * width + left] * (1 - across) + coc[top * width + right] * across
+        let lower = coc[bottom * width + left] * (1 - across) + coc[bottom * width + right] * across
+        out[index * toWidth + x] = (upper * (1 - fraction) + lower * fraction) * radiusScale
+      }
+    }
+    return out
+  }
+
   /// A separable gaussian, the edges repeated.
   private static func gaussian(_ values: [Float], width: Int, height: Int, sigma: Float) -> [Float] {
     let reach = Int((3 * sigma).rounded(.up))

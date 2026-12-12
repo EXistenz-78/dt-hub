@@ -92,6 +92,27 @@ enum RFImage {
     return RFDepthMap(width: width, height: height, near: output)
   }
 
+  /// The pixels as RGBA bytes (alpha 255), row by row.
+  static func rgbaBytes(_ image: CGImage) -> [UInt8]? {
+    var bytes = [UInt8](repeating: 255, count: image.width * image.height * 4)
+    guard
+      let context = CGContext(
+        data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { return nil }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return bytes
+  }
+
+  static func image(rgba: [UInt8], width: Int, height: Int) -> CGImage? {
+    guard let provider = CGDataProvider(data: Data(rgba) as CFData) else { return nil }
+    return CGImage(
+      width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider, decode: nil,
+      shouldInterpolate: false, intent: .defaultIntent)
+  }
+
   static func png(_ image: CGImage) -> Data? {
     let data = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {

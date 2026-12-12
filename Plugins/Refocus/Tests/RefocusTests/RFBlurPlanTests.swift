@@ -87,4 +87,19 @@ struct RFBlurPlanTests {
     #expect(RFBlurPlan.maxRadius(forLongSide: 800) == 8)
     #expect(RFBlurPlan.defaultBand == 0.07 && RFBlurPlan.maxBand == 0.3)
   }
+
+  @Test func aRadiusMapIsExpandedToTheFullSizeWithTheRadiiScaled() {
+    let small = [Float](repeating: 4, count: 6 * 4)
+    let rows = RFBlurPlan.expand(small, width: 6, height: 4, toWidth: 12, toHeight: 8, rows: 2..<5, radiusScale: 2)
+    #expect(rows.count == 3 * 12)
+    #expect(rows.allSatisfy { abs($0 - 8) < 1e-5 }, "the same radius, in pixels twice as big")
+  }
+
+  @Test func anExpandedMapKeepsTheOrderOfTheOriginal() {
+    var small = [Float](repeating: 0, count: 5 * 2)
+    for y in 0..<2 { for x in 0..<5 { small[y * 5 + x] = Float(x) } }
+    let row = RFBlurPlan.expand(small, width: 5, height: 2, toWidth: 20, toHeight: 8, rows: 0..<1, radiusScale: 1)
+    for x in 0..<19 { #expect(row[x + 1] >= row[x] - 1e-5) }
+    #expect(row[0] == 0 && abs(row[19] - 4) < 1e-5)
+  }
 }

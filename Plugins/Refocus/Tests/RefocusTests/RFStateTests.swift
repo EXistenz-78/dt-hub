@@ -135,4 +135,109 @@ struct RFStateTests {
     let ready = try state(Counter(), present: true, folder: place)
     #expect(ready.modelState == .ready)
   }
+
+  // MARK: Full size and saving
+
+  /// A state whose blur returns its input unchanged and records what it was asked.
+  private func recording(_ calls: LockedValue<[(width: Int, height: Int, radius: Float)]>) throws -> RFState {
+    let state = RFState(
+      models: try models(present: true, in: try folder()),
+      estimate: { _ in
+        var near = [Float](repeating: 0, count: 8 * 6)
+        for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(x) / 7 } }
+        return RFDepthMap(width: 8, height: 6, near: near)
+      },
+      render: { image, coc, radius in
+        calls.update { $0.append((image.width, image.height, radius)) }
+        return image
+      })
+    state.refreshModelState()
+    return state
+  }
+
+  private func flatImage(width: Int, height: Int) -> CGImage {
+    let context = CGContext(
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    context.setFillColor(CGColor(red: 0.3, green: 0.5, blue: 0.7, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return context.makeImage()!
+  }
+
+  @Test func theFullSizeRenderHasTheSizeOfTheOriginalAndTheScaledRadius() async throws {
+    let calls = LockedValue<[(width: Int, height: Int, radius: Float)]>([])
+    let state = try recording(calls)
+    state.setImage(image: flatImage(width: 2000, height: 1200), name: "a.png")
+    await state.waitUntilIdle()
+    calls.set([])
+    let png = try await state.renderFullSize()
+    let back = try #require(RFImage.load(data: png))
+    #expect(back.width == 2000 && back.height == 1200)
+    #expect(calls.value.allSatisfy { abs($0.radius - 20) < 1e-4 }, "16 px at 1600 is 20 px at 2000")
+  }
+
+  @Test func aLargePictureIsRenderedInBandsThatCoverItAllWithAnOverlap() async throws {
+    let calls = LockedValue<[(width: Int, height: Int, radius: Float)]>([])
+    let state = try recording(calls)
+    state.bandPixels = 600_000
+    state.setImage(image: flatImage(width: 2000, height: 1200), name: "big.png")
+    await state.waitUntilIdle()
+    calls.set([])
+    let png = try await state.renderFullSize()
+    #expect(calls.value.count >= 4, "2.4 Mpixel in bands of about 0.6 Mpixel")
+    let overlap = Int(RFBlurPlan.maxRadius(forLongSide: 2000).rounded(.up))
+    #expect(calls.value.allSatisfy { $0.width * $0.height <= 600_000 + 2 * overlap * 2000 })
+    #expect(RFImage.load(data: png)?.height == 1200)
+  }
+
+  @Test func renderingWithoutAPictureThrows() async throws {
+    let state = try recording(LockedValue([]))
+    await #expect(throws: RFState.Failure.self) { try await state.renderFullSize() }
+  }
+
+  @Test func theResultGoesToTheAppAsAResultFile() async throws {
+    let calls = LockedValue<[(width: Int, height: Int, radius: Float)]>([])
+    let state = try recording(calls)
+    let place = try folder()
+    defer { try? FileManager.default.removeItem(at: place) }
+    state.tempFolder = place.path
+    state.setImage(image: flatImage(width: 64, height: 48), name: "a.png")
+    await state.waitUntilIdle()
+    var sent: [String: Any]?
+    await state.saveToResults { message in
+      sent = message
+      return [:]
+    }
+    let result = try #require(sent?["result"] as? [String: Any])
+    #expect(result["name"] as? String == "Refocus")
+    let path = try #require(result["path"] as? String)
+    #expect(FileManager.default.fileExists(atPath: path) && path.hasPrefix(place.path))
+    #expect((result["description"] as? String)?.isEmpty == false)
+    #expect(state.notice == L.text(.addedToResults))
+  }
+
+  @Test func aProblemFromTheAppBecomesTheNotice() async throws {
+    let state = try recording(LockedValue([]))
+    let place = try folder()
+    defer { try? FileManager.default.removeItem(at: place) }
+    state.tempFolder = place.path
+    state.setImage(image: flatImage(width: 64, height: 48), name: "a.png")
+    await state.waitUntilIdle()
+    await state.saveToResults { _ in ["problems": ["no room"]] }
+    #expect(state.notice?.contains("no room") == true)
+    await state.saveToResults { _ in nil }
+    #expect(state.notice == L.text(.notAnswered))
+  }
+
+  @Test func theDesktopCopyIsWrittenAndAnnounced() async throws {
+    let state = try recording(LockedValue([]))
+    let place = try folder()
+    defer { try? FileManager.default.removeItem(at: place) }
+    state.setImage(image: flatImage(width: 64, height: 48), name: "a.png")
+    await state.waitUntilIdle()
+    await state.saveToDesktop(in: place)
+    let files = try FileManager.default.contentsOfDirectory(atPath: place.path)
+    #expect(files == ["Refocus 001.png"])
+    #expect(state.notice?.contains("Refocus 001.png") == true)
+  }
 }

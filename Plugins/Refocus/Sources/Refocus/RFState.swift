@@ -1,4 +1,5 @@
 import CoreGraphics
+import DTHubPluginKit
 import Foundation
 import Observation
 
@@ -31,6 +32,10 @@ final class RFState {
   /// Half the width of the sharp zone, as a fraction of the depth range.
   private(set) var band = RFBlurPlan.defaultBand
   var notice: String?
+  /// The app's folder for pictures a plug-in hands over (from the `context` message).
+  var tempFolder: String?
+  /// The most pixels of one band of the full-size render: a big picture is blurred in bands, so memory stays flat.
+  var bandPixels = 16_000_000
 
   let models: RFModelStore
   private let estimate: Estimate
@@ -45,6 +50,15 @@ final class RFState {
     self.models = models
     self.estimate = estimate
     self.renderBlur = render
+  }
+
+  enum Failure: Error, Equatable {
+    case noPicture
+    case cannotRender
+  }
+
+  func apply(context data: Data) {
+    if let context = try? JSONDecoder().decode(DTHubContext.self, from: data) { tempFolder = context.tempFolder }
   }
 
   // MARK: The model
@@ -96,6 +110,12 @@ final class RFState {
     guard requireModel() else { return }
     guard let image = RFImage.load(file: file) else { return unreadable() }
     accept(image, name: file.lastPathComponent)
+  }
+
+  func setImage(image: CGImage, name: String) {
+    guard requireModel() else { return }
+    guard let image = RFImage.rgb(image) else { return unreadable() }
+    accept(image, name: name)
   }
 
   func dropHadNoPicture() {
@@ -191,6 +211,87 @@ final class RFState {
       let task = renderTask
       await task?.value
       if renderTask == task { break }
+    }
+  }
+
+  // MARK: Full size and saving
+
+  /// The picture at its own size with the blur of the preview, as a PNG. The radii are worked out on the small picture
+  /// and expanded band by band, each band blurred with enough rows around it for the blur to reach across the join.
+  func renderFullSize() async throws -> Data {
+    guard let original, let working, let depth = workingDepth else { throw Failure.noPicture }
+    let focus = focus, band = band, render = renderBlur, bandPixels = max(bandPixels, 1)
+    return try await Task.detached(priority: .userInitiated) {
+      let width = original.width, height = original.height
+      let x = Int((focus.x * Double(depth.width - 1)).rounded()), y = Int((focus.y * Double(depth.height - 1)).rounded())
+      let smallRadius = RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height))
+      let small = RFBlurPlan.circleOfConfusion(
+        depth, focusNearness: RFBlurPlan.focusNearness(depth, x: x, y: y), band: band, maxRadius: smallRadius)
+      let fullRadius = RFBlurPlan.maxRadius(forLongSide: max(width, height))
+      let scale = Float(width) / Float(working.width)
+      let overlap = Int(fullRadius.rounded(.up))
+      let rowsPerBand = max(1, bandPixels / width)
+      var output = [UInt8](repeating: 255, count: width * height * 4)
+      var top = 0
+      while top < height {
+        try Task.checkCancellation()
+        let bottom = min(top + rowsPerBand, height)
+        let from = max(top - overlap, 0), to = min(bottom + overlap, height)
+        guard let slice = original.cropping(to: CGRect(x: 0, y: from, width: width, height: to - from)) else {
+          throw Failure.cannotRender
+        }
+        let radii = RFBlurPlan.expand(
+          small, width: depth.width, height: depth.height, toWidth: width, toHeight: height, rows: from..<to,
+          radiusScale: scale)
+        let blurred = try render(slice, radii, fullRadius)
+        guard blurred.width == width, blurred.height == to - from,
+          let bytes = RFImage.rgbaBytes(blurred)
+        else { throw Failure.cannotRender }
+        let offset = (top - from) * width * 4
+        output.replaceSubrange(top * width * 4..<bottom * width * 4, with: bytes[offset..<offset + (bottom - top) * width * 4])
+        top = bottom
+      }
+      guard let image = RFImage.image(rgba: output, width: width, height: height), let png = RFImage.png(image) else {
+        throw Failure.cannotRender
+      }
+      return png
+    }.value
+  }
+
+  func saveToResults(contribute: ([String: Any]) async -> [String: Any]?) async {
+    guard let tempFolder else {
+      notice = L.text(.noFolder)
+      return
+    }
+    do {
+      let png = try await renderFullSize()
+      let url = URL(fileURLWithPath: tempFolder).appendingPathComponent("refocus-result.png")
+      try png.write(to: url)
+      let description = L.format(
+        .resultDescription, Int((focus.x * 100).rounded()), Int((focus.y * 100).rounded()),
+        Int((Double(band) / Double(RFBlurPlan.maxBand) * 100).rounded()))
+      let message: [String: Any] = ["result": ["path": url.path, "name": "Refocus", "description": description]]
+      guard let answer = await contribute(message) else {
+        notice = L.text(.notAnswered)
+        return
+      }
+      if let problems = answer["problems"] as? [String], let first = problems.first {
+        notice = L.format(.resultNotAdded, first)
+      } else {
+        notice = L.text(.addedToResults)
+      }
+    } catch {
+      notice = L.format(.saveFailed, "\(error)")
+    }
+  }
+
+  func saveToDesktop(in folder: URL = RFSaver.desktopFolder) async {
+    do {
+      let png = try await renderFullSize()
+      let url = try RFSaver.saveToDesktop(png, in: folder)
+      notice = L.format(.savedDesktop, url.lastPathComponent)
+    } catch {
+      notice = L.format(.saveFailed, "\(error)")
     }
   }
 }

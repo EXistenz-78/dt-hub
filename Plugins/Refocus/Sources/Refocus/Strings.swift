@@ -6,6 +6,8 @@ enum L {
   enum Key: CaseIterable {
     case title, dropHere, choose, unreadableImage, noPicture, modelMissing, modelDamaged, downloadModel, downloading
     case downloadFailed, working
+    case saveToResults, saveToDesktop, addedToResults, savedDesktop, saveFailed, notAnswered, noFolder, resultDescription
+    case resultNotAdded
   }
 
   static var systemIsItalian: Bool {
@@ -31,6 +33,11 @@ enum L {
     .modelMissing: "The depth model is not on this Mac yet: download it first.",
     .modelDamaged: "The depth model is damaged: download it again.", .downloadModel: "Download the depth model (670 MB)",
     .downloading: "Downloading… %d%%", .downloadFailed: "The download failed: %@", .working: "Working…",
+    .saveToResults: "Save to Results", .saveToDesktop: "Save to Desktop", .addedToResults: "Added to the Results.",
+    .savedDesktop: "Saved on the Desktop as %@.", .saveFailed: "The picture could not be saved: %@",
+    .notAnswered: "No answer from the app.", .noFolder: "No picture folder yet: switch the plug-in on first.",
+    .resultDescription: "Refocus: focus at %d%% across and %d%% down, depth of field %d%%.",
+    .resultNotAdded: "The picture could not be added to the Results: %@",
   ]
   private static let it: [Key: String] = [
     .title: "Refocus", .dropHere: "Trascina qui un'immagine", .choose: "Scegli…",
@@ -39,5 +46,10 @@ enum L {
     .modelDamaged: "Il modello di profondità è danneggiato: scaricalo di nuovo.",
     .downloadModel: "Scarica il modello di profondità (670 MB)", .downloading: "Scarico… %d%%",
     .downloadFailed: "Lo scarico non è riuscito: %@", .working: "Sto lavorando…",
+    .saveToResults: "Salva nei Risultati", .saveToDesktop: "Salva sul Desktop", .addedToResults: "Aggiunta ai Risultati.",
+    .savedDesktop: "Salvata sul Desktop come %@.", .saveFailed: "Non sono riuscito a salvare l'immagine: %@",
+    .notAnswered: "Nessuna risposta dall'app.", .noFolder: "Ancora nessuna cartella delle immagini: accendi prima il plug-in.",
+    .resultDescription: "Refocus: fuoco al %d%% in orizzontale e al %d%% in verticale, profondità di campo %d%%.",
+    .resultNotAdded: "Non sono riuscito ad aggiungere l'immagine ai Risultati: %@",
   ]
 }
