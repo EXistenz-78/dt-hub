@@ -15,11 +15,13 @@ si ottengono con un prompt a grandangolo f/16 (prova riuscita con Z-Image Turbo)
 
 ## Obiettivi
 
-- Da una immagine (start image di DT Hub, un risultato, o un file) fare una versione con **piano di fuoco scelto con un clic**,
-  **profondità di campo** e **forza della sfocatura** regolabili, con anteprima viva.
+- Da una immagine (trascinata o caricata da Finder, o presa dalla galleria dei Risultati di DT Hub) fare una versione con **piano di fuoco scelto con un clic** e
+  **profondità di campo** regolabile con uno slider, con anteprima viva. La forza della sfocatura è fissa nella versione 1.
 - Salvare il risultato come nuova immagine nei Risultati (oltre che sul Desktop, come Depth & Pose).
 - **Compatibile con l'MCP dall'inizio** (regola del progetto): un agente può impostare fuoco, profondità di campo e forza, rendere e salvare.
-- Nessun download nuovo: riusa Depth Anything 3 Mono Large (Core ML, Apache-2.0) già nella cartella condivisa `…/DT Hub/Data/Helpers`.
+- **Indipendente da Depth & Pose, ma nella stessa cartella dei modelli.** Il plug-in contiene una **copia del codice** di Depth & Pose che scarica e prepara
+  Depth Anything 3 Mono Large (Core ML, Apache-2.0) **esattamente nello stesso percorso** (`…/DT Hub/Data/Helpers`, stessi nomi di file, stesso controllo di integrità),
+  solo se non è già presente. Con entrambi i plug-in installati condividono lo stesso modello, senza doppioni. Lo scarico parte solo se l'utente preme il pulsante.
 
 ## Non obiettivi
 
@@ -51,21 +53,22 @@ Il disegno tiene separati **stima della profondità** e **renderer**, così la f
    La nearness è lineare in 1/z, quindi `|Δ nearness|` è proporzionale alla sfocatura fisica.
 3. **Sfocatura**: 14 livelli di sfocatura a disco con raggio crescente da 0 a `raggio_max`, calcolati **in luce lineare** (gamma 2,2) perché le luci
    facciano bokeh; per ogni pixel si mescolano i due livelli più vicini al suo `coc`.
-4. **Parametri**: `fuoco` (x, y), `banda` (profondità di campo: mezza larghezza della zona nitida, 0 … 0.3 del range, default 0.07),
-   `raggio_max` (forza della sfocatura in pixel a 1600 px di lato, 0 … 40, default 16). Il raggio si scala con la risoluzione.
+4. **Parametri**: `fuoco` (x, y), `banda` (profondità di campo: mezza larghezza della zona nitida, 0 … 0.3 del range, default 0.07: **è lo slider**),
+   `raggio_max` (forza della sfocatura, **fissa a 16 px a 1600 px di lato** nella versione 1, resta un parametro interno). Il raggio si scala con la risoluzione.
 5. A piena risoluzione la sfocatura si rifà sul file originale con gli stessi parametri (profondità riscalata).
 
-## Interfaccia
+## Interfaccia (versione 1)
 
-- Scheda «Refocus». Sorgente: start image / risultato scelto / file.
-- Immagine con **clic per il punto di fuoco** (marcatore), vista affiancata «originale | risultato» e mappa di profondità attivabile.
-- Cursori: Profondità di campo, Forza della sfocatura. Pulsanti: Salva nei Risultati, Salva sul Desktop, Ripristina.
-- Se manca il modello di profondità: pulsante di scarico (stessa procedura e stessi file di Depth & Pose); solo su richiesta dell'utente.
+**Una sola card.**
+- In alto l'immagine: si **trascina** dal Finder o dalla galleria dei Risultati di DT Hub, oppure si **carica** con un pulsante (Finder o galleria).
+- **Un clic sull'immagine** sceglie il punto di messa a fuoco (marcatore) e il risultato si aggiorna.
+- **Sotto, uno slider: Profondità di campo.** Nient'altro nei controlli della versione 1.
+- Pulsanti: Salva nei Risultati, Salva sul Desktop.
+- Se manca il modello di profondità, al posto dell'immagine un pulsante di scarico (con avanzamento), come in Depth & Pose.
 
 ## MCP (per il file `RefocusTools.swift`)
 
-Livelli come in `DTHubTool`: `get_status` (read), `set_source` (edit), `set_focus` (edit: x, y in frazioni 0–1), `set_depth_of_field` (edit: banda),
-`set_blur` (edit: forza), `render` (edit), `save` (edit; salva nei Risultati). Nessuno avvia una generazione (`startsRun` = falso). Struttura `Connection` con
+Livelli come in `DTHubTool`: `get_status` (read), `set_source` (edit), `set_focus` (edit: x, y in frazioni 0–1), `set_depth_of_field` (edit: banda), `render` (edit), `save` (edit; salva nei Risultati). Nessuno avvia una generazione (`startsRun` = falso). Struttura `Connection` con
 closure, archivi isolati, controlli prima di cambiare lo stato, come in LoRA Advisor / Batch Plus / Qwen Inpainting. Una sezione nuova in
 `docs/superpowers/specs/2026-11-08-server-mcp-design.md`, il paragrafo «For AI agents (MCP)» nel README del plug-in, la riga in
 `Plugins/README.md` e in `README.md` («Plug-in tools»), un test sul bundle reale in `RealPluginToolsTests.swift` (mai sui dati dell'utente).
@@ -89,11 +92,15 @@ closure, archivi isolati, controlli prima di cambiare lo stato, come in LoRA Adv
 ## Da decidere o verificare dal costruttore
 
 - Come il plug-in aggiunge un'immagine ai Risultati dell'app (cfr. Tiled Upscale, che lo fa) e come legge la start image/risultato (cfr. Depth & Pose).
-- Come condividere il codice dei modelli con Depth & Pose (pacchetto condiviso come `PanoramaShared`, oppure duplicare il manifest): **scelta mia provvisoria: duplicare il minimo**, per non toccare Depth & Pose.
 - Metal: kernel di sfocatura (a livelli come nel prototipo, oppure gather con campioni a spirale per pixel). Da misurare a 1600 px e 4096 px.
 - Dimensione di lavoro dell'anteprima e dell'esportazione; gestione dei file molto grandi (8192 px).
 
-## Miglioramenti successivi (non nella prima versione)
+## Miglioramenti successivi (decisi dall'utente, non nella versione 1)
 
-Sfocatura dei primi piani che si allarga sullo sfondo; matting per capelli e bordi sottili; bokeh a lamelle e «cat's eye»; luci che sfocate
-diventano dischi luminosi; profondità più precisa con fusione MoGe-3; cursore unico «diaframma f/» che lega i due parametri.
+- Sfocatura dei primi piani che si allarga sopra lo sfondo.
+- Capelli e bordi sottili, con un matting.
+- Bokeh con forma a diaframma e «cat's eye» ai bordi.
+- Luci che sfocate diventano dischi luminosi.
+- Profondità più precisa sui bordi, combinando MoGe-3 e Depth Anything 3.
+- Velocità su immagini grandi.
+- (Mia aggiunta, da confermare) forza della sfocatura regolabile o cursore unico «diaframma f/».
