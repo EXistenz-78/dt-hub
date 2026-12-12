@@ -6,7 +6,7 @@ import SwiftUI
 final class RefocusPlugin: DTHubPlugin {
   /// Any family, any model: Refocus does not generate, it blurs a picture by its depth.
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.refocus", name: "Refocus", version: "1.1", symbol: "camera.aperture", families: nil,
+    id: "com.exiztenz.dthub.refocus", name: "Refocus", version: "1.1.1", symbol: "camera.aperture", families: nil,
     requiresEditModel: false, tools: RFTools.declarations)
   let state: RFState
   private var host: DTHubHost?
