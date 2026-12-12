@@ -87,4 +87,68 @@ struct RFRendererTests {
     #expect(out.width == w && out.height == h)
     #expect(elapsed < .seconds(1))
   }
+
+  /// A white square on black, 64×32, the square at x 24..<40, y 8..<24.
+  private func squareScene() -> (CGImage, [UInt8]) {
+    RFTestImage.make(width: 64, height: 32) { x, y in
+      (24..<40).contains(x) && (8..<24).contains(y) ? (255, 255, 255) : (0, 0, 0)
+    }
+  }
+
+  private func level(_ bytes: [UInt8], _ x: Int, _ y: Int, width: Int = 64) -> Int { Int(bytes[(y * width + x) * 4]) }
+
+  @Test func aBlurredForegroundSpillsOverASharpBackground() throws {
+    guard let renderer = try renderer() else { return }
+    let (image, _) = squareScene()
+    // The square is the foreground (negative radius), the black around it is sharp.
+    var coc = [Float](repeating: 0, count: 64 * 32)
+    for y in 8..<24 { for x in 24..<40 { coc[y * 64 + x] = -8 } }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    #expect(level(out, 42, 16) > 20, "just outside the square the background shows its light: \(level(out, 42, 16))")
+    #expect(level(out, 52, 16) == 0, "far outside, beyond the reach, nothing")
+  }
+
+  @Test func aBlurredBackgroundDoesNotSpillOverASharpSubject() throws {
+    guard let renderer = try renderer() else { return }
+    let (image, _) = squareScene()
+    // The square is sharp and in focus, the black around it is blurred and behind.
+    var coc = [Float](repeating: 8, count: 64 * 32)
+    for y in 8..<24 { for x in 24..<40 { coc[y * 64 + x] = 0 } }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    #expect(level(out, 24, 16) == 255 && level(out, 25, 16) == 255, "the edge of the subject stays as it is")
+    #expect(level(out, 39, 16) == 255 && level(out, 30, 8) == 255)
+  }
+
+  @Test func theBodyOfABlurredForegroundKeepsItsColour() throws {
+    guard let renderer = try renderer() else { return }
+    let (image, _) = squareScene()
+    var coc = [Float](repeating: 0, count: 64 * 32)
+    for y in 8..<24 { for x in 24..<40 { coc[y * 64 + x] = -4 } }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    #expect(level(out, 32, 16) >= 250, "its middle is still white: \(level(out, 32, 16))")
+  }
+
+  @Test func theGPUMatchesTheCPUReferenceOnASignedMap() throws {
+    guard let renderer = try renderer() else { return }
+    let w = 96, h = 64
+    let (image, bytes) = RFTestImage.make(width: w, height: h) { x, y in
+      ((x / 6 + y / 6) % 2 == 0 ? 230 : 25, UInt8(x * 2), UInt8(y * 3))
+    }
+    var coc = [Float](repeating: 0, count: w * h)
+    // Foreground blurred on the left, sharp in the middle, background blurred on the right.
+    for y in 0..<h { for x in 0..<w { coc[y * w + x] = 10 * (Float(x) - 48) / 48 } }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    let expected = RFReference.render(rgba: bytes, width: w, height: h, coc: coc)
+    var total = 0, worst = 0
+    for i in stride(from: 0, to: out.count, by: 4) {
+      for c in 0..<3 {
+        let d = abs(Int(out[i + c]) - Int(expected[i + c]))
+        total += d
+        worst = max(worst, d)
+      }
+    }
+    let mean = Double(total) / Double(w * h * 3)
+    #expect(mean < 2, "mean absolute difference \(mean)")
+    #expect(worst <= 16, "worst difference \(worst)")
+  }
 }

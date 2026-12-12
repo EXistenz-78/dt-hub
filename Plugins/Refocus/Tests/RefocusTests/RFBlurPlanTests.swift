@@ -12,9 +12,10 @@ struct RFBlurPlanTests {
     return RFDepthMap(width: width, height: height, near: near)
   }
 
+  /// The size of the radius of every pixel (the sign, which side of the focus, has tests of its own).
   private func coc(_ map: RFDepthMap, focusX: Int, band: Float, max: Float = 16) -> [Float] {
     let focus = RFBlurPlan.focusNearness(map, x: focusX, y: map.height / 2)
-    return RFBlurPlan.circleOfConfusion(map, focusNearness: focus, band: band, maxRadius: max)
+    return RFBlurPlan.circleOfConfusion(map, focusNearness: focus, band: band, maxRadius: max).map { abs($0) }
   }
 
   @Test func theFocusPlaneIsSharp() {
@@ -65,7 +66,7 @@ struct RFBlurPlanTests {
       let focus = RFBlurPlan.focusNearness(map, x: x, y: y)
       #expect(focus.isFinite && focus >= 0 && focus <= 1)
       let result = RFBlurPlan.circleOfConfusion(map, focusNearness: focus, band: 0.07, maxRadius: 16)
-      #expect(result.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 16 })
+      #expect(result.allSatisfy { $0.isFinite && abs($0) <= 16 })
     }
     var sky = ramp()
     for i in sky.near.indices { sky.near[i] = i % sky.width < 50 ? 0 : sky.near[i] }
@@ -101,5 +102,34 @@ struct RFBlurPlanTests {
     let row = RFBlurPlan.expand(small, width: 5, height: 2, toWidth: 20, toHeight: 8, rows: 0..<1, radiusScale: 1)
     for x in 0..<19 { #expect(row[x + 1] >= row[x] - 1e-5) }
     #expect(row[0] == 0 && abs(row[19] - 4) < 1e-5)
+  }
+
+  @Test func whatIsNearerThanTheFocusHasANegativeRadius() {
+    let map = ramp()  // nearer to the right
+    let focus = RFBlurPlan.focusNearness(map, x: 100, y: 10)
+    let c = RFBlurPlan.circleOfConfusion(map, focusNearness: focus, band: 0.05, maxRadius: 16)
+    #expect(c[10 * 200 + 195] < -8, "in front of the focus: negative")
+    #expect(c[10 * 200 + 5] > 8, "behind the focus: positive")
+    #expect(abs(c[10 * 200 + 100]) < 0.5)
+  }
+
+  @Test func theSizeOfTheRadiusDoesNotDependOnTheSide() {
+    // The same distance in front and behind gives the same size, with opposite signs.
+    let map = ramp()
+    let focus = RFBlurPlan.focusNearness(map, x: 100, y: 10)
+    let c = RFBlurPlan.circleOfConfusion(map, focusNearness: focus, band: 0.05, maxRadius: 16)
+    #expect(abs(abs(c[10 * 200 + 150]) - abs(c[10 * 200 + 50])) < 0.5)
+  }
+
+  @Test func aForegroundAndABackgroundOnOppositeSidesLeaveNoSharpSeam() {
+    // Left half very near, right half very far, focus in between: both blurred, and the radius must not dip to zero
+    // where they meet (smoothing the signed values would).
+    let w = 80, h = 20
+    var near = [Float](repeating: 0, count: w * h)
+    for y in 0..<h { for x in 0..<w { near[y * w + x] = x < 40 ? 1 : 0 } }
+    let map = RFDepthMap(width: w, height: h, near: near)
+    let c = RFBlurPlan.circleOfConfusion(map, focusNearness: 0.5, band: 0, maxRadius: 16)
+    for x in 36..<44 { #expect(abs(c[10 * w + x]) > 6, "x=\(x): \(c[10 * w + x])") }
+    #expect(c[10 * w + 5] < 0 && c[10 * w + 75] > 0)
   }
 }

@@ -29,8 +29,11 @@ enum RFBlurPlan {
   }
 
   /// The blur radius of every pixel, in pixels: `d = |n − n_focus| / (max n − min n)`, then
-  /// `clamp((d − band) / max(0.5 − band, 0.05), 0, 1) · maxRadius`, softened with a gaussian. A map with no depth
-  /// (a flat wall) gives no blur at all.
+  /// `clamp((d − band) / max(0.5 − band, 0.05), 0, 1) · maxRadius`, softened with a gaussian. The sign says on which side
+  /// of the focus the pixel is: **negative is nearer than the focus** (a foreground, whose blur spreads over what lies
+  /// behind it), positive is the focus plane and everything behind it. The size is smoothed, the sign is not, so two
+  /// planes on opposite sides of the focus leave no sharp seam between them. A map with no depth (a flat wall) gives no
+  /// blur at all.
   static func circleOfConfusion(
     _ map: RFDepthMap, focusNearness: Float, band: Float, maxRadius: Float
   ) -> [Float] {
@@ -50,7 +53,10 @@ enum RFBlurPlan {
       return min(max((d - band) / slope, 0), 1) * maxRadius
     }
     radius = gaussian(radius, width: map.width, height: map.height, sigma: smoothing)
-    return radius.map { min(max($0, 0), maxRadius) }
+    return zip(radius, map.near).map { size, value in
+      let clamped = min(max(size, 0), maxRadius)
+      return value > focusNearness ? -clamped : clamped
+    }
   }
 
   /// The radius map of a small picture for some rows of the full-size one: bilinear, and every radius multiplied by

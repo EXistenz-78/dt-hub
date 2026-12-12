@@ -3,12 +3,27 @@ import Foundation
 
 /// The same blur as the Metal kernel, in plain Swift on RGBA bytes: the reference the GPU is compared with.
 enum RFReference {
-  static func render(rgba: [UInt8], width: Int, height: Int, coc: [Float]) -> [UInt8] {
+  /// `coc` is signed: negative is in front of the focus (it spreads over what lies behind), positive behind it.
+  static func render(rgba: [UInt8], width: Int, height: Int, coc: [Float], maxRadius: Float = 16) -> [UInt8] {
     var out = rgba
     func linear(_ byte: UInt8) -> Float { pow(Float(byte) / 255, 2.2) }
+    func value(_ x: Int, _ y: Int) -> Float { min(max(coc[y * width + x], -maxRadius), maxRadius) }
+    // How far a blurred foreground nearby can reach: the largest foreground radius in a square window.
+    let window = Int(maxRadius.rounded(.up))
+    var reach = [Float](repeating: 0, count: width * height)
     for y in 0..<height {
       for x in 0..<width {
-        let radius = coc[y * width + x]
+        var m: Float = 0
+        for yy in max(y - window, 0)...min(y + window, height - 1) {
+          for xx in max(x - window, 0)...min(x + window, width - 1) { m = max(m, -value(xx, yy)) }
+        }
+        reach[y * width + x] = m
+      }
+    }
+    for y in 0..<height {
+      for x in 0..<width {
+        let c = value(x, y), a = abs(c)
+        let radius = c < 0 ? a : max(a, reach[y * width + x])
         let i = (y * width + x) * 4
         out[i + 3] = 255
         if radius < 0.5 { continue }
@@ -20,7 +35,17 @@ enum RFReference {
           let distance = radius * (Float(k) + 0.5).squareRoot() / Float(count).squareRoot()
           let qx = min(max(Int((Float(x) + cos(angle) * distance).rounded()), 0), width - 1)
           let qy = min(max(Int((Float(y) + sin(angle) * distance).rounded()), 0), height - 1)
-          let w = min(max(coc[qy * width + qx] - distance + 1, 0), 1)
+          let cs = value(qx, qy)
+          let w: Float
+          if cs < 0 {
+            w = min(max(-cs - distance + 1, 0), 1)
+          } else if c < 0 {
+            w = min(max(a - distance + 1, 0), 1)
+          } else if c >= 0.5 {
+            w = min(max(min(cs, c) - distance + 1, 0), 1)
+          } else {
+            w = 0
+          }
           if w <= 0 { continue }
           let j = (qy * width + qx) * 4
           sum[0] += w * linear(rgba[j]); sum[1] += w * linear(rgba[j + 1]); sum[2] += w * linear(rgba[j + 2])

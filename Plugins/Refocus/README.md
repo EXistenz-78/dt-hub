@@ -18,6 +18,7 @@ The preview is worked at 1600 pixels on the long side; the saved picture is at t
 ## How it works
 
 - **Depth:** [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3) **Mono Large**, converted to Core ML, gives how near each point is, stretched over the whole picture (a sky counts as the farthest). It runs on your Mac, once per picture; moving the focus or the slider does not run it again.
+- **Foreground:** what is nearer than the focus is blurred over what lies behind it, even over a sharp background (a blurred flower pot softens the wall it stands against), while a blurred background never spills over a sharp subject. The radius carries a sign for this: negative is in front of the focus.
 - **Blur:** a Metal compute shader gathers the neighbours of every pixel within its own circle of confusion, in linear light (so a bright lamp keeps its light), weighting each by whether it reaches that pixel. Colours are never changed where the radius is zero.
 - **Focus:** the nearness at the click (the median of a small window, so a hair or a speck does not decide), compared with each pixel's; a pixel inside the depth-of-field band stays sharp, outside it the radius grows up to the maximum.
 
@@ -41,7 +42,7 @@ Nothing here generates: the depth and the blur are local work, so no tool is «g
 ## Limits (version 1)
 
 - The blur is a simple disc: no aperture-shaped bokeh, no «cat's eye», lights do not turn into luminous discs.
-- A blurred foreground does not spread over the sharp background behind it, and fine hair or net-like edges are treated as solid surfaces, so a thin halo can remain.
+- Fine hair or net-like edges are treated as solid surfaces, so a thin halo can remain.
 - One slider only (the depth of field); the strength of the blur is fixed.
 - The depth is one model's guess from one picture: at hard edges it can be off by a few pixels.
 
