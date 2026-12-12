@@ -37,6 +37,9 @@ final class RFState {
   /// The most pixels of one band of the full-size render: a big picture is blurred in bands, so memory stays flat.
   var bandPixels = 16_000_000
 
+  /// Whether the picture's depth is worked out (a focus or a slider move then gives a blur).
+  var hasDepth: Bool { workingDepth != nil }
+
   let models: RFModelStore
   private let estimate: Estimate
   private let renderBlur: Render
@@ -44,7 +47,10 @@ final class RFState {
   private var depthTask: Task<Void, Never>?
   private var renderTask: Task<Void, Never>?
   private var generation = 0
-  private var pictureNumber = 0
+  /// Counts the pictures taken in; a tool compares it before and after to know the picture was really replaced.
+  private(set) var pictureNumber = 0
+  /// Whether the plug-in is switched on for the job (the tools answer only then).
+  var active = false
 
   init(models: RFModelStore, estimate: @escaping Estimate, render: @escaping Render) {
     self.models = models
@@ -262,10 +268,11 @@ final class RFState {
     }.value
   }
 
-  func saveToResults(contribute: ([String: Any]) async -> [String: Any]?) async {
+  @discardableResult
+  func saveToResults(contribute: ([String: Any]) async -> [String: Any]?) async -> Bool {
     guard let tempFolder else {
       notice = L.text(.noFolder)
-      return
+      return false
     }
     do {
       let png = try await renderFullSize()
@@ -277,25 +284,30 @@ final class RFState {
       let message: [String: Any] = ["result": ["path": url.path, "name": "Refocus", "description": description]]
       guard let answer = await contribute(message) else {
         notice = L.text(.notAnswered)
-        return
+        return false
       }
       if let problems = answer["problems"] as? [String], let first = problems.first {
         notice = L.format(.resultNotAdded, first)
-      } else {
-        notice = L.text(.addedToResults)
+        return false
       }
+      notice = L.text(.addedToResults)
+      return true
     } catch {
       notice = L.format(.saveFailed, "\(error)")
+      return false
     }
   }
 
-  func saveToDesktop(in folder: URL = RFSaver.desktopFolder) async {
+  @discardableResult
+  func saveToDesktop(in folder: URL = RFSaver.desktopFolder) async -> Bool {
     do {
       let png = try await renderFullSize()
       let url = try RFSaver.saveToDesktop(png, in: folder)
       notice = L.format(.savedDesktop, url.lastPathComponent)
+      return true
     } catch {
       notice = L.format(.saveFailed, "\(error)")
+      return false
     }
   }
 }

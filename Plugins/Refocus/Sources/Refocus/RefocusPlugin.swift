@@ -45,8 +45,17 @@ final class RefocusPlugin: DTHubPlugin {
     case "context":
       state.apply(context: message)
       return nil
-    case "project", "activate", "deactivate":
+    case "activate":
+      state.active = true
       return nil
+    case "deactivate":
+      state.active = false
+      return nil
+    case "project":
+      return nil
+    case "tool.call":
+      guard let call = DTHubToolCall(message), let host else { return DTHubMessage.bare("unsupported") }
+      return await RFTools.handle(call, state: state, connection: RFTools.Connection(contribute: { await host.contribute($0) }))
     default:
       return DTHubMessage.bare("unsupported")
     }

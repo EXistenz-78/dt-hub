@@ -467,4 +467,39 @@ struct RealPluginToolsTests {
     let refused = try await call(plugin, "make_maps", ["depth_model": "midas"])
     #expect(refused["isError"] as? Bool == true)
   }
+
+  nonisolated static let refocusPath = ProcessInfo.processInfo.environment["DTHUB_RF_BUNDLE"]
+
+  /// `DTHUB_RF_BUNDLE=/path/Refocus.dthubplugin swift test --filter RealPluginToolsTests`. Nothing of the user's is
+  /// touched: the tools asked here read the card or are refused before they change it, and no picture is opened.
+  @Test(.enabled(if: RealPluginToolsTests.refocusPath != nil))
+  func theRealRefocusBundleAnswersItsTools() async throws {
+    let bundle = URL(fileURLWithPath: try #require(Self.refocusPath))
+    let host = RecordingHost()
+    let plugin = try BundlePluginLoader().load(bundle, info: try PluginBundleReader.read(bundle), host: host)
+    #expect(plugin.manifest.id == "com.exiztenz.dthub.refocus")
+    let tools = try #require(plugin.manifest.tools)
+    #expect(tools.map(\.name) == ["get_status", "set_source", "set_focus", "set_depth_of_field", "render", "save"])
+    #expect(tools.map(\.level.rawValue) == ["read", "edit", "edit", "edit", "edit", "edit"])
+
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rf-real-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    // Before it is active the plug-in answers nothing about the card.
+    #expect(try await call(plugin, "get_status")["isError"] as? Bool == true)
+    let context = try JSONSerialization.data(withJSONObject: [
+      "type": "context", "model": "flux.ckpt", "family": "flux2_9b", "tempFolder": folder.path,
+    ])
+    _ = await plugin.send(context)
+    _ = await plugin.send(PluginMessageType.bare("activate"))
+    let status = try await call(plugin, "get_status")
+    #expect(status["isError"] as? Bool != true, Comment(rawValue: "\(status)"))
+    #expect((status["text"] as? String)?.contains("\"hasPicture\":false") == true, Comment(rawValue: "\(status)"))
+    #expect(try await call(plugin, "set_focus", ["x": 0.5, "y": 0.5])["isError"] as? Bool == true, "no picture yet")
+    #expect(try await call(plugin, "set_focus", ["x": 4, "y": 0.5])["isError"] as? Bool == true)
+    #expect(try await call(plugin, "set_depth_of_field", ["band": 1])["isError"] as? Bool == true)
+    #expect(try await call(plugin, "render")["isError"] as? Bool == true)
+    #expect(try await call(plugin, "save")["isError"] as? Bool == true)
+    #expect(try await call(plugin, "set_source", ["image": folder.appendingPathComponent("none.png").path])["isError"] as? Bool == true)
+  }
 }

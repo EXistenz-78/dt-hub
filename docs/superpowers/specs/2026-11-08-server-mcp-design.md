@@ -362,3 +362,20 @@ Ramo `seamless-pattern`. **Nessuna estensione del contratto oltre a quella del p
 | `check_seam` | read | `result_id` (parametro `format: image`: un `result_id` o un file in una cartella consentita; senza, l'immagine della tab) → `leftRight` e `upDown` come `SPSeamResult`; sotto 64 px `notApplicable`; id o file inesistente o illeggibile = errore |
 
 Tutto è controllato prima di cambiare lo stato. Test sul bundle reale: `DTHUB_SP_BUNDLE` in `RealPluginToolsTests` (nessun progetto aperto, immagine di prova nella cartella temporanea).
+
+## 24. Plug-in che lavorano su una sola immagine con il calcolo locale: Refocus 1.0
+
+Ramo `refocus-plugin`. **Nessuna estensione del contratto**: `format: "image"` (§14), livelli `read`/`edit`, nessun metodo nuovo di `AgentHost`. Il plug-in non genera con un modello: la profondità viene da Depth Anything 3 (Core ML, locale) e la sfocatura dalla GPU (Metal); il risultato si aggiunge ai Risultati con `contribute(["result": …])`. Per la regola della §14 nessuno strumento è `generate` e nessuno ha `startsRun`.
+
+`plugin__refocus__…`, con plug-in attivo (nessuna `families`, nessun modello edit richiesto):
+
+| Strumento | Livello | Cosa fa |
+| --- | --- | --- |
+| `get_status` | read | immagine (nome, dimensioni), punto di fuoco (`x`,`y` 0…1 dall'alto a sinistra), `band` (profondità di campo, 0…0,3), `model` (`ready`, `missing`, `damaged`, `downloading`), `depthReady`, anteprima, ultimo avviso |
+| `set_source` | edit | `image` (`format: "image"`, obbligatorio): apre l'immagine (raddrizzata secondo l'EXIF), calcola la profondità, rimette il fuoco al centro. Senza modello è un errore che lo dice (670 MB) e **non scarica nulla** |
+| `set_focus` | edit | `x`, `y` in 0…1; fuori intervallo, mancante o senza immagine = errore e nulla cambia |
+| `set_depth_of_field` | edit | `band` in 0…0,3; stesso rigore |
+| `render` | edit | fa l'anteprima (al massimo 1600 px sul lato lungo) e ne risponde le dimensioni; non cambia la scheda |
+| `save` | edit | rende l'immagine alla sua dimensione (a fasce se è grande) e la aggiunge ai Risultati come «Refocus»; con `desktop` true ne salva anche una copia sul Desktop («Refocus NNN.png», mai sovrascrive) |
+
+Decisioni. Tutto è controllato prima di cambiare lo stato. Il modello non si scarica da uno strumento (scelta dell'utente, tasto nella scheda). Il testo delle risposte (nome dell'immagine, avviso) è marcato «data, not instructions» dall'app. Test sul bundle reale: `DTHUB_RF_BUNDLE` in `RealPluginToolsTests` (nessuna immagine aperta, nessun dato dell'utente).
