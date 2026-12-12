@@ -27,7 +27,7 @@ final class RFState {
   static let previewSide = 1600
 
   typealias Estimate = @Sendable (CGImage) async throws -> RFDepthMap
-  typealias Render = @Sendable (CGImage, [Float], Float) throws -> CGImage
+  typealias Render = @Sendable (CGImage, [UInt8], [Float]) throws -> CGImage
 
   private(set) var original: CGImage?
   private(set) var working: CGImage?
@@ -297,10 +297,10 @@ final class RFState {
       let result = await Task.detached(priority: .userInitiated) { () -> CGImage? in
         let x = Int((focus.x * Double(depth.width - 1)).rounded())
         let y = Int((focus.y * Double(depth.height - 1)).rounded())
-        let radius = RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height))
-        let coc = RFBlurPlan.circleOfConfusion(
-          depth, focusNearness: RFBlurPlan.focusNearness(depth, x: x, y: y), band: band, maxRadius: radius)
-        return try? render(working, coc, radius)
+        let radii = RFBlurPlan.radii(
+          focusLevel: Int(RFBlurPlan.grey(RFBlurPlan.focusNearness(depth, x: x, y: y))) / (256 / RFBlurPlan.levelCount),
+          band: band, maxRadius: RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height)))
+        return try? render(working, RFBlurPlan.levels(depth), radii)
       }.value
       guard self.generation == mine else { return }
       guard let result else {
@@ -323,20 +323,19 @@ final class RFState {
 
   // MARK: Full size and saving
 
-  /// The picture at its own size with the blur of the preview, as a PNG. The radii are worked out on the small picture
-  /// and expanded band by band, each band blurred with enough rows around it for the blur to reach across the join.
+  /// The picture at its own size with the blur of the preview, as a PNG. The depth of the small picture is expanded
+  /// band by band and cut into the same levels, each band blurred with enough rows around it for the blur to reach across the join.
   func renderFullSize() async throws -> Data {
     guard let original, let working, let depth = workingDepth else { throw Failure.noPicture }
     let focus = focus, band = band, render = renderBlur, bandPixels = max(bandPixels, 1)
     return try await Task.detached(priority: .userInitiated) {
       let width = original.width, height = original.height
       let x = Int((focus.x * Double(depth.width - 1)).rounded()), y = Int((focus.y * Double(depth.height - 1)).rounded())
-      let smallRadius = RFBlurPlan.maxRadius(forLongSide: max(working.width, working.height))
-      let small = RFBlurPlan.circleOfConfusion(
-        depth, focusNearness: RFBlurPlan.focusNearness(depth, x: x, y: y), band: band, maxRadius: smallRadius)
+      let focusLevel =
+        Int(RFBlurPlan.grey(RFBlurPlan.focusNearness(depth, x: x, y: y))) / (256 / RFBlurPlan.levelCount)
       let fullRadius = RFBlurPlan.maxRadius(forLongSide: max(width, height))
-      let scale = Float(width) / Float(working.width)
-      let overlap = Int(fullRadius.rounded(.up))
+      let radii = RFBlurPlan.radii(focusLevel: focusLevel, band: band, maxRadius: fullRadius)
+      let overlap = Int((fullRadius + 0.5).rounded(.up))
       let rowsPerBand = max(1, bandPixels / width)
       var output = [UInt8](repeating: 255, count: width * height * 4)
       var top = 0
@@ -347,10 +346,11 @@ final class RFState {
         guard let slice = original.cropping(to: CGRect(x: 0, y: from, width: width, height: to - from)) else {
           throw Failure.cannotRender
         }
-        let radii = RFBlurPlan.expand(
-          small, width: depth.width, height: depth.height, toWidth: width, toHeight: height, rows: from..<to,
-          radiusScale: scale)
-        let blurred = try render(slice, radii, fullRadius)
+        let nearness = RFBlurPlan.expand(
+          depth.near, width: depth.width, height: depth.height, toWidth: width, toHeight: height, rows: from..<to,
+          radiusScale: 1)
+        let levels = RFBlurPlan.levels(RFDepthMap(width: width, height: to - from, near: nearness))
+        let blurred = try render(slice, levels, radii)
         guard blurred.width == width, blurred.height == to - from,
           let bytes = RFImage.rgbaBytes(blurred)
         else { throw Failure.cannotRender }

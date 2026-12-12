@@ -151,7 +151,7 @@ struct RFStateTests {
         return RFDepthMap(width: 8, height: 6, near: near)
       },
       render: { image, coc, radius in
-        calls.update { $0.append((image.width, image.height, radius)) }
+        calls.update { $0.append((image.width, image.height, radius.max() ?? 0)) }
         return image
       })
     state.refreshModelState()
@@ -188,7 +188,7 @@ struct RFStateTests {
     calls.set([])
     let png = try await state.renderFullSize()
     #expect(calls.value.count >= 4, "2.4 Mpixel in bands of about 0.6 Mpixel")
-    let overlap = Int(RFBlurPlan.maxRadius(forLongSide: 2000).rounded(.up))
+    let overlap = Int((RFBlurPlan.maxRadius(forLongSide: 2000) + 0.5).rounded(.up))
     #expect(calls.value.allSatisfy { $0.width * $0.height <= 600_000 + 2 * overlap * 2000 })
     #expect(RFImage.load(data: png)?.height == 1200)
   }

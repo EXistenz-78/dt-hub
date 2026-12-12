@@ -22,7 +22,7 @@ final class RefocusPlugin: DTHubPlugin {
     state = RFState(
       models: models,
       estimate: { image in try await RFDepthEstimator(modelURL: models.compiledURL).estimate(image) },
-      render: { image, coc, radius in try renderer.get().render(image, coc: coc, maxRadius: radius) },
+      render: { image, levels, radii in try renderer.get().render(image, levels: levels, radii: radii) },
       mogeModels: mogeModels,
       estimateMoGe: { image in try await RFMoGeEstimator(modelURL: mogeModels.compiledURL).estimate(image) })
     // The choice of depth model is kept for the next time, in the plug-in's own defaults.

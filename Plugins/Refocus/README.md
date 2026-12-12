@@ -18,9 +18,9 @@ The preview is worked at 1600 pixels on the long side; the saved picture is at t
 ## How it works
 
 - **Depth:** [Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3) **Mono Large**, converted to Core ML, gives how near each point is, stretched over the whole picture (a sky counts as the farthest). It runs on your Mac, once per picture; moving the focus or the slider does not run it again.
-- **Foreground:** what is nearer than the focus is blurred over what lies behind it, even over a sharp background (a blurred flower pot softens the wall it stands against), while a blurred background never spills over a sharp subject. The radius carries a sign for this: negative is in front of the focus.
-- **Blur:** a Metal compute shader gathers the neighbours of every pixel within its own circle of confusion, in linear light (so a bright lamp keeps its light), weighting each by whether it reaches that pixel. Colours are never changed where the radius is zero.
-- **Focus:** the nearness at the click (the median of a small window, so a hair or a speck does not decide), compared with each pixel's; a pixel inside the depth-of-field band stays sharp, outside it the radius grows up to the maximum.
+- **Layers:** the depth map, as 8-bit grey (0 far, 255 near), is cut into 64 levels of four greys each. A pixel is in one level only, with no soft edges.
+- **Blur:** each level is blurred on its own by a disc (Metal, in linear light so a bright lamp keeps its light) and laid over the levels behind it, far to near: a nearer level covers what is behind, a farther one never spreads over what is in front. A level holds only its own pixels; next to a silhouette, where their cover falls short, the colour is scaled up.
+- **Focus:** the level of the point you click (from the median of a small window, so a hair or a speck does not decide). Every other level is blurred by how many levels it is from that one; those inside the depth-of-field band stay sharp.
 
 ## The depth model
 

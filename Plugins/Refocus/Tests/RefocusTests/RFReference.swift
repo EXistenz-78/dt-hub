@@ -1,81 +1,56 @@
 import CoreGraphics
 import Foundation
 
-/// The same blur as the Metal kernel, in plain Swift on RGBA bytes: the reference the GPU is compared with.
+/// The same layered blur as the Metal kernels, in plain Swift and summing the disc pixel by pixel row: the reference the
+/// GPU is compared with. Far level first; each level holds only its own pixels.
 enum RFReference {
-  /// `coc` is signed: negative is in front of the focus (it spreads over what lies behind), positive behind it.
-  static func render(rgba: [UInt8], width: Int, height: Int, coc: [Float], maxRadius: Float = 16) -> [UInt8] {
-    var out = rgba
-    func linear(_ byte: UInt8) -> Float { pow(Float(byte) / 255, 2.2) }
-    func value(_ x: Int, _ y: Int) -> Float { min(max(coc[y * width + x], -maxRadius), maxRadius) }
-    // How far a blurred foreground nearby can reach: the largest foreground radius in a square window.
-    let window = Int(maxRadius.rounded(.up))
-    var reach = [Float](repeating: 0, count: width * height)
-    for y in 0..<height {
-      for x in 0..<width {
-        var m: Float = 0
-        for yy in max(y - window, 0)...min(y + window, height - 1) {
-          for xx in max(x - window, 0)...min(x + window, width - 1) { m = max(m, -value(xx, yy)) }
+  static func render(rgba: [UInt8], width: Int, height: Int, levels: [UInt8], radii: [Float]) -> [UInt8] {
+    var colour = [Float](repeating: 0, count: width * height * 3)
+    var total = [Float](repeating: 0, count: width * height)
+    let linear = rgba.map { pow(Float($0) / 255, 2.2) }
+    for level in 0..<64 {
+      let inside = levels.map { Int($0) == level }
+      if !inside.contains(true) { continue }
+      let r = radii[level]
+      let n = r < 0.5 ? 0 : Int((r + 0.5).rounded(.up))
+      for y in 0..<height {
+        for x in 0..<width {
+          var sum: [Float] = [0, 0, 0]
+          var alpha: Float = 0
+          var area: Float = 0
+          for dy in -n...n {
+            let yy = y + dy
+            if yy < 0 || yy >= height { continue }
+            var half: Float = 0
+            if n > 0 {
+              let square = (r + 0.5) * (r + 0.5) - Float(dy * dy)
+              if square <= 0.25 { continue }
+              half = square.squareRoot() - 0.5
+            }
+            let from = max(Float(x) - half, 0), to = min(Float(x) + 1 + half, Float(width))
+            area += to - from
+            for xx in Int(from)..<min(Int(to.rounded(.up)), width) {
+              let share = min(to, Float(xx + 1)) - max(from, Float(xx))
+              let j = yy * width + xx
+              if share <= 0 || !inside[j] { continue }
+              for c in 0..<3 { sum[c] += share * linear[j * 4 + c] }
+              alpha += share
+            }
+          }
+          let i = y * width + x
+          let a = alpha / area
+          for c in 0..<3 { colour[i * 3 + c] = sum[c] / area + colour[i * 3 + c] * (1 - a) }
+          total[i] = a + total[i] * (1 - a)
         }
-        reach[y * width + x] = m
       }
     }
-    for y in 0..<height {
-      for x in 0..<width {
-        let c = value(x, y), a = abs(c)
-        let i = (y * width + x) * 4
-        out[i + 3] = 255
-        let centre: [Float] = [linear(rgba[i]), linear(rgba[i + 1]), linear(rgba[i + 2])]
-        var base = centre
-        func clamp01(_ v: Float) -> Float { min(max(v, 0), 1) }
-        func sample(_ k: Int, _ count: Int, _ radius: Float) -> (Int, Int, Float) {
-          let angle = Float(k) * 2.39996323
-          let distance = radius * (Float(k) + 0.5).squareRoot() / Float(count).squareRoot()
-          let qx = min(max(Int((Float(x) + cos(angle) * distance).rounded()), 0), width - 1)
-          let qy = min(max(Int((Float(y) + sin(angle) * distance).rounded()), 0), height - 1)
-          return (qx, qy, distance)
-        }
-        if a >= 0.5 {
-          var sum = centre
-          var weights: Float = 1
-          let count = min(max(Int(a * a * 1.2) + 8, 8), 128)
-          for k in 0..<count {
-            let (qx, qy, distance) = sample(k, count, a)
-            let cs = value(qx, qy)
-            let w: Float
-            if cs < 0 {
-              w = clamp01(-cs - distance + 1)
-            } else if c < 0 {
-              w = clamp01(a - distance + 1)
-            } else {
-              w = clamp01(min(cs, c) - distance + 1)
-            }
-            if w <= 0 { continue }
-            let j = (qy * width + qx) * 4
-            sum[0] += w * linear(rgba[j]); sum[1] += w * linear(rgba[j + 1]); sum[2] += w * linear(rgba[j + 2])
-            weights += w
-          }
-          base = sum.map { $0 / weights }
-        }
-        let r = reach[y * width + x]
-        if r >= 0.5 && r > a + 0.5 {
-          var over: [Float] = [0, 0, 0]
-          var cover: Float = 0
-          let count = min(max(Int(r * r * 1.2) + 8, 8), 128)
-          for k in 0..<count {
-            let (qx, qy, distance) = sample(k, count, r)
-            let cs = value(qx, qy)
-            if cs >= 0 || -cs <= a + 0.5 { continue }
-            let w = clamp01(-cs - distance + 1) * (r * r) / (Float(count) * max(cs * cs, 1))
-            let j = (qy * width + qx) * 4
-            over[0] += w * linear(rgba[j]); over[1] += w * linear(rgba[j + 1]); over[2] += w * linear(rgba[j + 2])
-            cover += w
-          }
-          if cover > 1 { over = over.map { $0 / cover }; cover = 1 }
-          base = (0..<3).map { over[$0] + (1 - cover) * base[$0] }
-        }
-        for c in 0..<3 { out[i + c] = UInt8(min(max(pow(max(base[c], 0), 1 / 2.2) * 255, 0), 255).rounded()) }
+    var out = rgba
+    for i in 0..<width * height {
+      for c in 0..<3 {
+        let v = colour[i * 3 + c] / max(total[i], 1e-6)
+        out[i * 4 + c] = UInt8(min(max(pow(max(v, 0), 1 / 2.2) * 255, 0), 255).rounded())
       }
+      out[i * 4 + 3] = 255
     }
     return out
   }

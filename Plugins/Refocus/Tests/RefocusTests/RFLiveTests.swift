@@ -19,7 +19,7 @@ struct RFLiveTests {
     let state = RFState(
       models: models,
       estimate: { try await RFDepthEstimator(modelURL: models.compiledURL).estimate($0) },
-      render: { try renderer.get().render($0, coc: $1, maxRadius: $2) },
+      render: { try renderer.get().render($0, levels: $1, radii: $2) },
       mogeModels: moge,
       estimateMoGe: { try await RFMoGeEstimator(modelURL: moge.compiledURL).estimate($0) })
     state.refreshModelState()
