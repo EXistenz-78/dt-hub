@@ -119,6 +119,8 @@ struct RFLiveTests {
       let depth = try #require(state.workingDepth)
       let sorted = depth.near.sorted()
       print("LIVE \(source.rawValue) percentiles", [0.05, 0.25, 0.5, 0.6, 0.7, 0.8, 0.9, 0.97, 1].map { String(format: "%.4f", sorted[Int(Double(sorted.count - 1) * $0)]) })
+      let floats = depth.near.withUnsafeBufferPointer { Data(buffer: $0) }
+      try floats.write(to: outFolder.appendingPathComponent("depth-\(source.rawValue)-\(depth.width)x\(depth.height).f32"))
       var bytes = [UInt8](repeating: 0, count: depth.near.count)
       for i in bytes.indices { bytes[i] = UInt8(min(max(depth.near[i], 0), 1) * 255) }
       let grey = CGImage(
