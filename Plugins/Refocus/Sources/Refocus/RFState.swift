@@ -91,9 +91,10 @@ final class RFState {
     modelState = .downloading(0)
     notice = nil
     do {
-      try await models.install { progress in
+      try await models.install { [weak self] progress in
         Task { @MainActor [weak self] in
-          if case .downloading = self?.modelState { self?.modelState = .downloading(progress) }
+          guard let self, case .downloading = self.modelState else { return }
+          self.modelState = .downloading(progress)
         }
       }
       modelState = .missing
