@@ -23,6 +23,11 @@ final class RFRenderer: @unchecked Sendable {
     var top: UInt32 = 0
     var firstRow: UInt32 = 0
     var endRow: UInt32 = 0
+    var boost: Float = 0
+    var catEye: Float = 0
+    var originY: UInt32 = 0
+    var frameWidth: UInt32 = 0
+    var frameHeight: UInt32 = 0
   }
 
   /// Levels blurred together (next to each other, with the same radius) and where their pixels are.
@@ -94,8 +99,8 @@ final class RFRenderer: @unchecked Sendable {
   }
 
   /// `levels` has the depth level of each pixel of the picture, row by row (0 is the farthest); `radii` the blur radius,
-  /// in pixels, of each of the `RFBlurPlan.levelCount` levels.
-  func render(_ image: CGImage, levels: [UInt8], radii: [Float]) throws -> CGImage {
+  /// in pixels, of each of the `RFBlurPlan.levelCount` levels; `optics` the lens that draws the blur.
+  func render(_ image: CGImage, levels: [UInt8], radii: [Float], optics: RFOptics = RFOptics()) throws -> CGImage {
     let width = image.width, height = image.height
     guard levels.count == width * height, radii.count == RFBlurPlan.levelCount, width > 0, height > 0 else {
       throw Failure.badRadiusMap
@@ -121,6 +126,11 @@ final class RFRenderer: @unchecked Sendable {
       region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: rgba, bytesPerRow: width * 4)
     memset(below.contents(), 0, below.length)
 
+    let lens = optics.lens
+    let frameWidth = optics.frameWidth > 0 ? optics.frameWidth : width
+    let frameHeight = optics.frameHeight > 0 ? optics.frameHeight : height
+    // The same for every pass and for the resolve, which undoes it.
+    let boost = lens.highlights * 0.98
     let passes = Self.passes(levels: levels, radii: radii, width: width, height: height)
     try lock.withLock {
       let group = MTLSize(width: 16, height: 16, depth: 1)
@@ -136,12 +146,20 @@ final class RFRenderer: @unchecked Sendable {
         var layer = Layer(
           width: UInt32(width), height: UInt32(height), low: UInt32(pass.low), high: UInt32(pass.high),
           radius: pass.radius, left: UInt32(left), top: UInt32(top), firstRow: UInt32(pass.minY),
-          endRow: UInt32(pass.maxY + 1))
+          endRow: UInt32(pass.maxY + 1), boost: boost,
+          catEye: lens.catEye, originY: UInt32(optics.originY), frameWidth: UInt32(frameWidth),
+          frameHeight: UInt32(frameHeight))
+        let table =
+          reach > 0 ? RFAperture.rows(radius: pass.radius, blades: lens.blades, rotation: lens.rotation) : [SIMD2<Float>(1, -1)]
+        guard let spans = device.makeBuffer(bytes: table, length: table.count * 8, options: .storageModeShared) else {
+          throw Failure.cannotRun
+        }
         encoder.setTexture(source, index: 0)
         encoder.setBuffer(levelBuffer, offset: 0, index: 0)
         encoder.setBytes(&layer, length: MemoryLayout<Layer>.stride, index: 1)
         encoder.setBuffer(sums, offset: 0, index: 2)
         encoder.setBuffer(below, offset: 0, index: 3)
+        encoder.setBuffer(spans, offset: 0, index: 4)
         if reach > 0 {
           encoder.setComputePipelineState(rows)
           encoder.dispatchThreads(
@@ -157,7 +175,7 @@ final class RFRenderer: @unchecked Sendable {
       guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else {
         throw Failure.cannotRun
       }
-      var layer = Layer(width: UInt32(width), height: UInt32(height))
+      var layer = Layer(width: UInt32(width), height: UInt32(height), boost: boost)
       encoder.setComputePipelineState(resolve)
       encoder.setTexture(output, index: 1)
       encoder.setBytes(&layer, length: MemoryLayout<Layer>.stride, index: 1)

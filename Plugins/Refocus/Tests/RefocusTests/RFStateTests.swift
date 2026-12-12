@@ -44,7 +44,7 @@ struct RFStateTests {
         for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(x) / 7 } }
         return RFDepthMap(width: 8, height: 6, near: near)
       },
-      render: { image, coc, radius in
+      render: { image, coc, radius, _ in
         let n = counter.rendered()
         return RFTestImage.make(width: 1, height: 1) { _, _ in (UInt8(n), 0, 0) }.0
       })
@@ -113,7 +113,10 @@ struct RFStateTests {
   // MARK: The two curves
 
   /// A state that records the levels and radii of its renders. The depth grows to the right, from 0 to 1.
-  private func curved(_ seen: LockedValue<[(levels: [UInt8], radii: [Float])]>) async throws -> RFState {
+  private func curved(
+    _ seen: LockedValue<[(levels: [UInt8], radii: [Float])]>,
+    optical: LockedValue<[(width: Int, height: Int, optics: RFOptics)]> = LockedValue([])
+  ) async throws -> RFState {
     let state = RFState(
       models: try models(present: true, in: try folder()),
       estimate: { _ in
@@ -121,8 +124,9 @@ struct RFStateTests {
         for y in 0..<60 { for x in 0..<80 { near[y * 80 + x] = Float(x) / 79 } }
         return RFDepthMap(width: 80, height: 60, near: near)
       },
-      render: { image, levels, radii in
+      render: { image, levels, radii, optics in
         seen.update { $0.append((levels, radii)) }
+        optical.update { $0.append((image.width, image.height, optics)) }
         return image
       })
     state.refreshModelState()
@@ -235,7 +239,7 @@ struct RFStateTests {
         for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(x) / 7 } }
         return RFDepthMap(width: 8, height: 6, near: near)
       },
-      render: { image, coc, radius in
+      render: { image, coc, radius, _ in
         calls.update { $0.append((image.width, image.height, radius.max() ?? 0)) }
         return image
       })
@@ -334,7 +338,7 @@ struct RFStateTests {
     let state = RFState(
       models: try models(present: true, in: try folder()),
       estimate: { _ in RFDepthMap(width: 4, height: 4, near: (0..<16).map { Float($0) / 15 }) },
-      render: { _, _, _ in throw Boom() })
+      render: { _, _, _, _ in throw Boom() })
     state.refreshModelState()
     state.setImage(data: picture(), name: "a.png")
     await state.waitUntilIdle()
@@ -382,13 +386,69 @@ struct RFStateTests {
     for y in 0..<100 { for x in 76..<150 { near[y * 150 + x] = 1 } }
     let model = RFDepthMap(width: 150, height: 100, near: near)
     let state = RFState(
-      models: try models(present: true, in: try folder()), estimate: { _ in model }, render: { image, _, _ in image })
+      models: try models(present: true, in: try folder()), estimate: { _ in model }, render: { image, _, _, _ in image })
     state.refreshModelState()
     state.setImage(data: RFImage.png(context.makeImage()!)!, name: "edge.png")
     await state.waitUntilIdle()
     let depth = try #require(state.workingDepth)
     let expected = RFImage.resample(model.logStretched(strength: 30), toWidth: 300, height: 200)
     #expect(depth.near == expected.near)
+  }
+
+  // MARK: The lens
+
+  @Test func theLensIsUsedByTheRenderAndKept() async throws {
+    let seen = LockedValue<[(levels: [UInt8], radii: [Float])]>([])
+    let optical = LockedValue<[(width: Int, height: Int, optics: RFOptics)]>([])
+    let state = try await curved(seen, optical: optical)
+    var told: [RFLens] = []
+    state.onLensChange = { told.append($0) }
+    #expect(state.lens == RFLens())
+    let before = seen.value.last?.radii.max() ?? 0
+    let lens = RFLens(maxBlur: 48, blades: 7, catEye: 0.5, highlights: 0.25)
+    state.setLens(lens)
+    await state.waitUntilIdle()
+    #expect(told == [lens] && optical.value.last?.optics == RFOptics(lens: lens))
+    #expect(abs((seen.value.last?.radii.max() ?? 0) - 3 * before) < 0.5, "48 px is three times 16")
+    state.resetLens()
+    await state.waitUntilIdle()
+    #expect(state.lens == RFLens())
+  }
+
+  @Test func aLensChangedOnTheDepthMapIsRenderedOnTheWayBack() async throws {
+    let seen = LockedValue<[(levels: [UInt8], radii: [Float])]>([])
+    let state = try await curved(seen)
+    state.setMode(.depthMap)
+    let renders = seen.value.count
+    state.setLens(RFLens(blades: 6))
+    await state.waitUntilIdle()
+    #expect(seen.value.count == renders && state.previewIsStale)
+    state.setMode(.refocus)
+    await state.waitUntilIdle()
+    #expect(seen.value.count == renders + 1)
+  }
+
+  /// Each band says where it lies in the frame, and overlaps the next by the lens's largest radius.
+  @Test func theBandsOfAFullSizeRenderKnowTheirPlace() async throws {
+    let calls = LockedValue<[(width: Int, height: Int, optics: RFOptics)]>([])
+    let state = try await curved(LockedValue([]), optical: calls)
+    state.setImage(image: flatImage(width: 2000, height: 1200), name: "big.png")
+    await state.waitUntilIdle()
+    let lens = RFLens(maxBlur: 64, catEye: 1)
+    state.setLens(lens)
+    await state.waitUntilIdle()
+    state.bandPixels = 600_000
+    calls.set([])
+    _ = try await state.renderFullSize()
+    #expect(calls.value.count >= 4)
+    let overlap = Int((RFBlurPlan.maxRadius(forLongSide: 2000, lens: lens) + 0.5).rounded(.up))
+    #expect(overlap == 81)
+    var top = 0
+    for call in calls.value {
+      #expect(call.optics.lens == lens && call.optics.frameWidth == 2000 && call.optics.frameHeight == 1200)
+      #expect(call.optics.originY == max(top - overlap, 0))
+      top += 300
+    }
   }
 
   // MARK: The depth model to use
@@ -407,7 +467,7 @@ struct RFStateTests {
         for y in 0..<6 { for x in 0..<8 { near[y * 8 + x] = Float(x) / 7 } }
         return RFDepthMap(width: 8, height: 6, near: near)
       },
-      render: { image, _, _ in image },
+      render: { image, _, _, _ in image },
       mogeModels: mg,
       estimateMoGe: { _ in
         counter.estimatedMoGe()
@@ -500,7 +560,7 @@ struct RFStateTests {
     let state = RFState(
       models: try models(present: true, in: place.appendingPathComponent("da")),
       estimate: { _ in RFDepthMap(width: 4, height: 4, near: (0..<16).map { Float($0) / 15 }) },
-      render: { image, _, _ in image }, mogeModels: mg,
+      render: { image, _, _, _ in image }, mogeModels: mg,
       estimateMoGe: { _ in
         counter.estimatedMoGe()
         return RFDepthMap(width: 4, height: 4, near: (0..<16).map { Float(15 - $0) / 15 })

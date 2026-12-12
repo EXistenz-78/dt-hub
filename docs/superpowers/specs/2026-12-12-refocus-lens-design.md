@@ -20,12 +20,13 @@ MCP: `set_lens`; `get_status` riporta l'obiettivo. I valori sono ricordati.
 **Motore:** il disco è già sommato riga per riga. La forma diventa una tabella di estremi per riga, calcolata sulla CPU per
 ogni raggio (riflessa, perché il motore raccoglie invece di spargere). Cat's eye = la forma, spostata di mezzo passo
 verso il centro, intersecata con un cerchio spostato di mezzo passo verso l'esterno (il passo cresce con la distanza dal
-centro dell'inquadratura intera, anche nelle fasce). Luci = prima di sfocare, in luce lineare, i pixel quasi bianchi sono
-amplificati, in proporzione al raggio (a fuoco nulla cambia).
+centro dell'inquadratura intera, anche nelle fasce). Luci = in luce lineare i valori sopra 0,5 sono espansi prima di sfocare e ricompressi dopo (una funzione e la sua
+inversa), così nella media i punti chiari pesano molto di più e le zone uniformi restano identiche.
 
 **Scartato:** scalare l'immagine per disegnare dischi grandi (grana e bordi); spargere un disco per pixel (troppo lento).
 
-**Limite:** *Luci* non distingue una lampada da un muro bianco.
+**Limite:** *Luci* non ricrea la luce tagliata dal bianco della foto: la fa pesare di più, non la inventa. La prima versione
+moltiplicava i pixel quasi bianchi e bruciava cielo e muri: scartata alla prova a occhio.
 
 **Ordine:** 1) `RFLens` e `RFAperture`; 2) kernel e renderer; 3) stato e fasce; 4) vista, strumenti, documenti; 5) prova a
 occhio e tempi; 6) build firmata. Test prima del codice.

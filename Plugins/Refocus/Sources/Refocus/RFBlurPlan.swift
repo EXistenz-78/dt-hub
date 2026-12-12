@@ -3,14 +3,14 @@ import Foundation
 /// The maths of the blur, apart from the pixels: which depth level every pixel is in, and how large the blur disc of
 /// every level is, given the point in focus and the blur curve. Pure, so it can be tested without a model or a GPU.
 enum RFBlurPlan {
-  /// The blur radius, in pixels, at this long side; it scales with the picture.
+  /// The long side the lens's blur size refers to; the radius scales with the picture.
   static let referenceSide = 1600
-  static let referenceRadius: Float = 16
   /// How many depth levels the picture is cut into: four steps of the depth map's grey each.
   static let levelCount = 64
 
-  static func maxRadius(forLongSide side: Int) -> Float {
-    referenceRadius * Float(side) / Float(referenceSide)
+  /// The largest blur radius of a picture of this long side, in pixels: the lens says it at 1600.
+  static func maxRadius(forLongSide side: Int, lens: RFLens = RFLens()) -> Float {
+    lens.maxBlur * Float(side) / Float(referenceSide)
   }
 
   /// The nearness of the plane in focus: the median of a 13×13 window around the click, clamped to the map.
