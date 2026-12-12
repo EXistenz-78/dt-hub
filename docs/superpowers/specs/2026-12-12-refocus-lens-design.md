@@ -22,6 +22,7 @@ ogni raggio (riflessa, perché il motore raccoglie invece di spargere). Cat's ey
 verso il centro, intersecata con un cerchio spostato di mezzo passo verso l'esterno (il passo cresce con la distanza dal
 centro dell'inquadratura intera, anche nelle fasce). Luci = in luce lineare i valori sopra 0,5 sono espansi prima di sfocare e ricompressi dopo (una funzione e la sua
 inversa), così nella media i punti chiari pesano molto di più e le zone uniformi restano identiche.
+(1.1.1) La forza va come `1 - 0,02^Luci`: con la proporzione semplice quasi tutto l'effetto stava sopra l'80% del cursore.
 
 **Scartato:** scalare l'immagine per disegnare dischi grandi (grana e bordi); spargere un disco per pixel (troppo lento).
 

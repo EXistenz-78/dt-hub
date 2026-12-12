@@ -130,7 +130,8 @@ final class RFRenderer: @unchecked Sendable {
     let frameWidth = optics.frameWidth > 0 ? optics.frameWidth : width
     let frameHeight = optics.frameHeight > 0 ? optics.frameHeight : height
     // The same for every pass and for the resolve, which undoes it.
-    let boost = lens.highlights * 0.98
+    // Spread so that each stretch of the slider is felt (the effect goes as 1/(1-boost)); 0 is off, 1 is 0.98.
+    let boost = 1 - pow(0.02, lens.highlights)
     let passes = Self.passes(levels: levels, radii: radii, width: width, height: height)
     try lock.withLock {
       let group = MTLSize(width: 16, height: 16, depth: 1)

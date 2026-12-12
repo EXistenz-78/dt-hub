@@ -103,6 +103,15 @@ struct RFOpticsRenderTests {
     #expect(at(40, 40) > 100 && at(52, 40) > 100, "\(at(40, 40))")
   }
 
+  /// The slider is felt all along its way, not only at the end.
+  @Test func theMiddleOfTheLightsSliderIsFelt() throws {
+    guard try renderer() != nil else { return }
+    let spot = try [Float(0), 0.4, 0.7, 1].map { try render(lights: [(40, 40)], lens: RFLens(highlights: $0))(40, 40) }
+    #expect(Double(spot[1]) > Double(spot[0]) * 1.4, "\(spot)")
+    #expect(Double(spot[2]) > Double(spot[1]) * 1.4, "\(spot)")
+    #expect(Double(spot[3]) > Double(spot[2]) * 1.3, "\(spot)")
+  }
+
   /// A pale sky or a white wall is not a lamp: blurred, it must keep its own tone.
   @Test func highlightsLeaveAFlatBrightAreaAsItIs() throws {
     guard try renderer() != nil else { return }

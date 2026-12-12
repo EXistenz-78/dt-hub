@@ -12,7 +12,7 @@ struct PluginTests {
     let manifest = RefocusPlugin().manifest
     #expect(manifest.id == "com.exiztenz.dthub.refocus")
     #expect(manifest.name == "Refocus")
-    #expect(manifest.version == "1.1")
+    #expect(manifest.version == "1.1.1")
     #expect(manifest.families == nil)
     #expect(manifest.requiresEditModel == false, "it works on any picture, with no generative model")
   }
