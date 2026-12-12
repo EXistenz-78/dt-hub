@@ -91,7 +91,7 @@ closure, archivi isolati, controlli prima di cambiare lo stato, come in LoRA Adv
 
 ## Da decidere o verificare dal costruttore
 
-- Come il plug-in aggiunge un'immagine ai Risultati dell'app (cfr. Tiled Upscale, che lo fa) e come legge la start image/risultato (cfr. Depth & Pose).
+- Come il plug-in aggiunge un'immagine ai Risultati dell'app (cfr. Tiled Upscale, che lo fa) e come il plug-in riceve un'immagine trascinata dalla galleria dei Risultati dell'app (e dal Finder) o la sceglie con un pulsante (cfr. Depth & Pose, Tiled Upscale).
 - Metal: kernel di sfocatura (a livelli come nel prototipo, oppure gather con campioni a spirale per pixel). Da misurare a 1600 px e 4096 px.
 - Dimensione di lavoro dell'anteprima e dell'esportazione; gestione dei file molto grandi (8192 px).
 
