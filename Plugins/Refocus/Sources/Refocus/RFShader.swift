@@ -64,9 +64,10 @@ enum RFShader {
       uint index = gid.y * params.width + gid.x;
       float c = clamp(coc[index], -params.maxRadius, params.maxRadius);
       float a = abs(c);
-      // A foreground pixel gathers within its own radius. Any other pixel also gathers as far as a blurred foreground
-      // nearby can reach it, so that foreground spreads over a sharp background.
-      float radius = c < 0.0 ? a : max(a, reach[index]);
+      // Every pixel gathers at least as far as a blurred foreground nearby reaches it, so that foreground spreads over a
+      // sharp background, and so the thin edge of a near object (whose depth passes close to the focus, with a tiny
+      // radius of its own) blurs with the object instead of staying a sharp outline around it.
+      float radius = max(a, reach[index]);
       float4 centre = source.read(gid);
       if (radius < 0.5) {
         output.write(float4(centre.rgb, 1.0), gid);

@@ -110,13 +110,15 @@ struct RFLiveTests {
       state.setDepthSource(source)
       await state.waitUntilIdle()
       print("LIVE \(source.rawValue): depth \(Date().timeIntervalSince(t)) s")
-      state.setFocus(x: 0.2, y: 0.54)
+      state.setFocus(x: 0.55, y: 0.42)
       state.setBand(0.03)
       await state.waitUntilIdle()
       let shown = try #require(state.preview)
       let png = try #require(RFImage.png(shown))
       try png.write(to: outFolder.appendingPathComponent("donkey-\(source.rawValue).png"))
       let depth = try #require(state.workingDepth)
+      let sorted = depth.near.sorted()
+      print("LIVE \(source.rawValue) percentiles", [0.05, 0.25, 0.5, 0.6, 0.7, 0.8, 0.9, 0.97, 1].map { String(format: "%.4f", sorted[Int(Double(sorted.count - 1) * $0)]) })
       var bytes = [UInt8](repeating: 0, count: depth.near.count)
       for i in bytes.indices { bytes[i] = UInt8(min(max(depth.near[i], 0), 1) * 255) }
       let grey = CGImage(

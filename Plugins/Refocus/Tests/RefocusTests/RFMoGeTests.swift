@@ -78,3 +78,25 @@ struct RFMoGeTests {
     #expect(map.near.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 })
   }
 }
+
+@Suite("RFDepthMapStretch")
+struct RFDepthMapStretchTests {
+  @Test func theLogStretchKeepsTheEndsAndOrderAndOpensTheFarEnd() {
+    let map = RFDepthMap(width: 6, height: 1, near: [0, 0.003, 0.015, 0.1, 0.7, 1])
+    let out = map.logStretched(strength: 30)
+    #expect(out.near.first == 0 && abs(out.near.last! - 1) < 1e-6)
+    #expect(zip(out.near, out.near.dropFirst()).allSatisfy { $0 < $1 }, "order kept")
+    #expect(out.near[2] > 0.10 && out.near[3] > 0.35, "the squeezed far end is opened up: \(out.near)")
+    #expect(out.near.allSatisfy { $0 >= 0 && $0 <= 1 })
+  }
+
+  @Test func aZeroStrengthChangesNothing() {
+    let map = RFDepthMap(width: 3, height: 1, near: [0, 0.2, 1])
+    #expect(map.logStretched(strength: 0).near == map.near)
+  }
+
+  @Test func depthAnythingIsStretchedAndMoGeIsNot() async throws {
+    #expect(RFDepthSource.depthAnything.logStrength > 0)
+    #expect(RFDepthSource.moge.logStrength == 0)
+  }
+}

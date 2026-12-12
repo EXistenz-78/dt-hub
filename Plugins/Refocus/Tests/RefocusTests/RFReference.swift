@@ -23,7 +23,7 @@ enum RFReference {
     for y in 0..<height {
       for x in 0..<width {
         let c = value(x, y), a = abs(c)
-        let radius = c < 0 ? a : max(a, reach[y * width + x])
+        let radius = max(a, reach[y * width + x])
         let i = (y * width + x) * 4
         out[i + 3] = 255
         if radius < 0.5 { continue }

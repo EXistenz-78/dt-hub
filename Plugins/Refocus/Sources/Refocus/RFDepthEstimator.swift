@@ -11,6 +11,25 @@ struct RFDepthMap: Sendable {
   var near: [Float]
 }
 
+extension RFDepthMap {
+  /// Nearness on a logarithmic scale, `log(1 + k·n) / log(1 + k)`, which keeps 0 and 1, keeps the order and opens up the
+  /// far end. Depth Anything's nearness is about 1/distance, so a whole background from a path to the horizon is squeezed
+  /// into the first tenth of the scale, where the blur cannot tell its planes apart; on this scale they are spread out.
+  func logStretched(strength k: Float) -> RFDepthMap {
+    guard k > 0 else { return self }
+    let scale = 1 / log(1 + k)
+    var out = self
+    out.near = near.map { min(max(log(1 + k * min(max($0, 0), 1)) * scale, 0), 1) }
+    return out
+  }
+}
+
+extension RFDepthSource {
+  /// How much the model's nearness is stretched at the far end before it is used (see `logStretched`). MoGe's already
+  /// has its planes apart.
+  var logStrength: Float { self == .depthAnything ? 30 : 0 }
+}
+
 struct RFDepthShape: Equatable, Sendable {
   var name: String
   var width: Int

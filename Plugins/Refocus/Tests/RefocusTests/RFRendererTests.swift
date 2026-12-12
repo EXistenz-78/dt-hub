@@ -128,6 +128,26 @@ struct RFRendererTests {
     #expect(level(out, 32, 16) >= 250, "its middle is still white: \(level(out, 32, 16))")
   }
 
+  /// The edge of a near object passes through depths close to the focus, so its pixels get a tiny radius: a dark outline
+  /// would stay sharp around a blurred hand. They must blur with the object.
+  @Test func theThinEdgeOfABlurredForegroundIsBlurredToo() throws {
+    guard let renderer = try renderer() else { return }
+    // White body at x 25..<40, a 1-pixel black rim at x 24 (and 40), black background around.
+    let (image, bytes) = RFTestImage.make(width: 64, height: 32) { x, y in
+      (25..<40).contains(x) && (8..<24).contains(y) ? (255, 255, 255) : (0, 0, 0)
+    }
+    var coc = [Float](repeating: 0, count: 64 * 32)
+    for y in 8..<24 {
+      for x in 25..<40 { coc[y * 64 + x] = -10 }
+      coc[y * 64 + 24] = -0.2
+      coc[y * 64 + 40] = -0.2
+    }
+    let out = RFTestImage.bytes(of: try renderer.render(image, coc: coc, maxRadius: 16))
+    #expect(level(out, 24, 16) > 60, "the rim takes the body's light: \(level(out, 24, 16))")
+    let expected = RFReference.render(rgba: bytes, width: 64, height: 32, coc: coc)
+    #expect(abs(Int(out[(16 * 64 + 24) * 4]) - Int(expected[(16 * 64 + 24) * 4])) <= 12, "the CPU reference agrees")
+  }
+
   @Test func theGPUMatchesTheCPUReferenceOnASignedMap() throws {
     guard let renderer = try renderer() else { return }
     let w = 96, h = 64

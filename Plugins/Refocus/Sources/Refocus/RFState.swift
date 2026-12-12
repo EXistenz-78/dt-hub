@@ -248,7 +248,7 @@ final class RFState {
         guard let self, self.pictureNumber == mine, !Task.isCancelled else { return }
         let refines = self.refinesDepth
         let depth = await Task.detached(priority: .userInitiated) { () -> RFDepthMap in
-          let resampled = RFImage.resample(map, toWidth: small.width, height: small.height)
+          let resampled = RFImage.resample(map.logStretched(strength: source.logStrength), toWidth: small.width, height: small.height)
           guard refines, let guide = RFDepthRefiner.luma(of: small) else { return resampled }
           return RFDepthRefiner.refine(
             resampled, guide: guide, radius: RFDepthRefiner.radius(forLongSide: max(small.width, small.height)),
