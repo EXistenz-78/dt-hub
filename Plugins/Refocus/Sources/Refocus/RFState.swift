@@ -45,7 +45,10 @@ final class RFState {
   let models: RFModelStore
   private let estimate: Estimate
   private let renderBlur: Render
-  private var workingDepth: RFDepthMap?
+  /// The picture's depth at the size of the working picture, made to follow the picture's edges.
+  private(set) var workingDepth: RFDepthMap?
+  /// Whether the depth is refined with the picture (see `RFDepthRefiner`); off only to compare.
+  var refinesDepth = true
   private var depthTask: Task<Void, Never>?
   private var renderTask: Task<Void, Never>?
   private var generation = 0
@@ -164,7 +167,16 @@ final class RFState {
       do {
         let map = try await estimate(small)
         guard let self, self.pictureNumber == mine, !Task.isCancelled else { return }
-        self.workingDepth = RFImage.resample(map, toWidth: small.width, height: small.height)
+        let refines = self.refinesDepth
+        let depth = await Task.detached(priority: .userInitiated) { () -> RFDepthMap in
+          let resampled = RFImage.resample(map, toWidth: small.width, height: small.height)
+          guard refines, let guide = RFDepthRefiner.luma(of: small) else { return resampled }
+          return RFDepthRefiner.refine(
+            resampled, guide: guide, radius: RFDepthRefiner.radius(forLongSide: max(small.width, small.height)),
+            epsilon: RFDepthRefiner.epsilon)
+        }.value
+        guard self.pictureNumber == mine, !Task.isCancelled else { return }
+        self.workingDepth = depth
         self.isWorking = false
         self.scheduleRender()
       } catch {
