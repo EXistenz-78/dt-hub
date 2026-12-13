@@ -7158,23 +7158,6 @@
         }
       }
     },
-    "prefs.plugins.repo.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Available in the repository"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disponibili nel repository"
-          }
-        }
-      }
-    },
     "prefs.plugins.repo.install": {
       "extractionState": "manual",
       "localizations": {
@@ -7273,23 +7256,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Richiede un'app più recente"
-          }
-        }
-      }
-    },
-    "prefs.plugins.repo.installed": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed: %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installato: %@"
           }
         }
       }
@@ -7477,6 +7443,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ultimo avviso: %@"
+          }
+        }
+      }
+    },
+    "prefs.plugins.list.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plug-ins"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plug-in"
           }
         }
       }

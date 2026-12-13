@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import HubCore
@@ -41,5 +42,44 @@ struct PluginCatalogTests {
       plugins: [Self.item("l", "LoRA Advisor", "1"), Self.item("b", "Batch Plus", "1")], installed: [:],
       supportedContracts: [1])
     #expect(rows.map(\.id) == ["b", "l"])
+  }
+}
+
+@MainActor
+struct PluginListTests {
+  static func entry(_ id: String, _ name: String, _ version: String) -> PluginEntry {
+    PluginEntry(
+      id: id, url: URL(filePath: "/tmp/\(id)"), name: name, version: version, state: .off, isActive: false, manifest: nil)
+  }
+
+  static func list(_ entries: [PluginEntry], _ repository: [ReleaseItem]) -> [PluginListRow] {
+    PluginCatalog.list(entries: entries, repository: repository, supportedContracts: [1])
+  }
+
+  @Test func anInstalledPluginOfTheRepositoryIsOneRow() {
+    let rows = Self.list([Self.entry("a", "A", "1")], [PluginCatalogTests.item("a", "A", "2")])
+    #expect(rows.count == 1)
+    #expect(rows[0].entry?.version == "1")
+    #expect(rows[0].catalog?.state == .updatable(installed: "1"))
+  }
+
+  @Test func installedAndAvailableShareOneAlphabeticalOrder() {
+    let rows = Self.list(
+      [Self.entry("m", "Mine", "1"), Self.entry("c", "Canvas", "1")],
+      [PluginCatalogTests.item("b", "Batch Plus", "1"), PluginCatalogTests.item("r", "Refocus", "1")])
+    #expect(rows.map(\.name) == ["Batch Plus", "Canvas", "Mine", "Refocus"])
+    #expect(rows.map { $0.entry != nil } == [false, true, true, false])
+  }
+
+  @Test func withoutARepositoryTheInstalledOnesStay() {
+    let rows = Self.list([Self.entry("a", "A", "1")], [])
+    #expect(rows.map(\.id) == ["a"])
+    #expect(rows[0].catalog == nil)
+  }
+
+  @Test func aBrokenFolderDoesNotCountAsInstalled() {
+    let rows = Self.list([Self.entry("broken:/x/a", "a", "")], [PluginCatalogTests.item("a", "A", "2")])
+    #expect(rows.count == 2)
+    #expect(rows.first { $0.id == "a" }?.catalog?.state == .notInstalled)
   }
 }
