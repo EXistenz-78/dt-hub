@@ -171,7 +171,13 @@ final class I4State: ObservableObject {
 
   func select(_ id: Int?) { selectedElement = id }
 
-  /// A gesture on the canvas is over (spec §5). A box drawn makes a new object; a click on empty canvas selects
+  /// The number of the selected element when it has no position: the next box drawn is its own.
+  var elementToPlace: Int? {
+    document.elements.firstIndex { $0.id == selectedElement && $0.bbox == nil }.map { $0 + 1 }
+  }
+
+  /// A gesture on the canvas is over (spec §5). A box drawn goes to the selected element if it has no position, and
+  /// otherwise makes a new object; a click on empty canvas selects
   /// nothing; moving or resizing sets the box and selects it; a click on a tag selects the box, and
   /// when it is already selected changes its type.
   func canvasEnd(_ drag: CanvasDrag, geometry: CanvasGeometry) {
@@ -181,7 +187,13 @@ final class I4State: ObservableObject {
         selectedElement = nil
         return
       }
-      let id = document.addElement(type: .obj, bbox: box)
+      let id: Int
+      if let index = elementToPlace {
+        id = document.elements[index - 1].id
+        document.updateElement(id) { $0.bbox = box }
+      } else {
+        id = document.addElement(type: .obj, bbox: box)
+      }
       expandedElements.insert(id)
       selectedElement = id
     case .move(let id, _), .resize(let id, _, _):
@@ -207,6 +219,33 @@ final class I4State: ObservableObject {
 
   /// The plug-in is on, nothing is being sent and there is something to send (a text emptied by hand sends nothing).
   var canSend: Bool { active && !isSending && !isWriting && !jsonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+  // MARK: The import
+
+  /// The caption read from the Generation prompt; nil when the prompt is not one.
+  @Published private(set) var importable: I4Import.Caption?
+
+  func update(generationPrompt prompt: String) { importable = I4Import.parse(prompt) }
+
+  var canImport: Bool { active && !isWriting && !isSending && importable != nil }
+  /// Something an import would replace.
+  var hasContent: Bool { hasGeneralContent || hasElements || hasEditedJSON }
+
+  /// The button: false when the prompt is not a caption or the tab is busy.
+  @discardableResult
+  func importFromGeneration() -> Bool {
+    guard canImport, let importable else { return false }
+    apply(imported: importable)
+    return true
+  }
+
+  func apply(imported: I4Import.Caption) {
+    document = document.importing(imported, catalog: catalog)
+    editedJSON = nil
+    expandedElements = []
+    selectedElement = nil
+    status = L.format(.imported, document.elements.count, italian: italian)
+  }
 
   // MARK: The language model
 

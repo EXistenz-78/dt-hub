@@ -51,6 +51,14 @@ struct RenderTests {
     return state
   }
 
+  private func importedState() -> I4State {
+    let state = freshState()
+    state.active = true
+    state.update(generationPrompt: ##"{"high_level_description": "Un porto all'alba", "style_description": {"aesthetics": "quieto e vasto, con una calma fredda", "lighting": "luce radente dorata da sinistra", "photo": "ripreso in campo largo", "medium": "pellicola a grana fine", "color_palette": ["#0B1F3A"]}, "compositional_deconstruction": {"background": "mare grigio", "elements": [{"type": "obj", "bbox": [300, 100, 800, 500], "desc": "una barca rossa"}]}}"##)
+    state.importFromGeneration()
+    return state
+  }
+
   private func render(_ state: I4State, dark: Bool, name: String) throws -> NSBitmapImageRep {
     let view = NSHostingView(rootView: I4View(state: state, send: {}, write: {}))
     view.frame = NSRect(x: 0, y: 0, width: 1180, height: 700)
@@ -80,7 +88,7 @@ struct RenderTests {
   }
 
   @Test func theTabIsDrawnInLightAndDarkWithAFilledStateAndAnEmptyOne() throws {
-    for (state, label) in [(filledState(), "filled"), (freshState(), "empty")] {
+    for (state, label) in [(filledState(), "filled"), (freshState(), "empty"), (importedState(), "imported")] {
       for dark in [false, true] {
         let rep = try render(state, dark: dark, name: "tab-\(label)-\(dark ? "dark" : "light").png")
         #expect(rep.pixelsWide >= 1180 && distinctColors(rep) > 20, "\(label) \(dark)")
