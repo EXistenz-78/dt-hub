@@ -78,6 +78,15 @@ private struct SectionView: View {
         title: title, detail: nil, count: state.document.chosenCount(in: field, catalog: state.catalog),
         isOpen: state.isOpen(section: field.rawValue), isSection: true
       ) { state.toggleOpen(section: field.rawValue) }
+      // The free text (an imported caption) stays visible when there is one, the section open or not.
+      if state.isOpen(section: field.rawValue) || state.document.styleText[field.rawValue] != nil {
+        NoteField(
+          text: Binding(
+            get: { state.document.styleText[field.rawValue] ?? "" },
+            set: { state.document.styleText[field.rawValue] = $0.isEmpty ? nil : $0 }),
+          placeholder: L.text(.importedText, italian: state.italian), minHeight: 40, maxHeight: 100)
+        .padding(.leading, 14).padding(.bottom, 4)
+      }
       if state.isOpen(section: field.rawValue) {
         SectionCategories(state: state, field: field).padding(.leading, 14)
       }

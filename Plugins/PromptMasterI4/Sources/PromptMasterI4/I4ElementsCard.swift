@@ -8,6 +8,7 @@ struct I4ElementsCard: View {
   let send: () -> Void
   let write: () -> Void
   @State private var reviewing = false
+  @State private var confirmingImport = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -66,6 +67,21 @@ struct I4ElementsCard: View {
           }
           .buttonStyle(DSPillButtonStyle())
           .disabled(!state.canWrite)
+          Button {
+            if state.hasContent { confirmingImport = true } else { state.importFromGeneration() }
+          } label: {
+            HStack(spacing: DS.pillIconGap) {
+              Image(systemName: "square.and.arrow.down")
+              Text(L.text(.importFromGeneration, italian: state.italian))
+            }
+          }
+          .buttonStyle(DSPillButtonStyle())
+          .disabled(!state.canImport)
+          .help(L.text(.importHelp, italian: state.italian))
+          .confirmationDialog(L.text(.importConfirm, italian: state.italian), isPresented: $confirmingImport) {
+            Button(L.text(.importReplace, italian: state.italian), role: .destructive) { state.importFromGeneration() }
+            Button(L.text(.cancel, italian: state.italian), role: .cancel) {}
+          }
           Spacer(minLength: 0)
           Button(action: send) {
             if state.isSending {

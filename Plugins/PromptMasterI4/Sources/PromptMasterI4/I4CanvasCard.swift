@@ -28,7 +28,11 @@ struct I4CanvasCard: View {
             }
           }
           .frame(maxWidth: .infinity, maxHeight: Self.maxHeight)
-        Text(L.text(.canvasHint, italian: state.italian)).font(.caption).foregroundStyle(.secondary)
+        if let number = state.elementToPlace {
+          Text(L.format(.placeHint, number, italian: state.italian)).font(.caption).foregroundStyle(DS.accent)
+        } else {
+          Text(L.text(.canvasHint, italian: state.italian)).font(.caption).foregroundStyle(.secondary)
+        }
       }
       .padding(DS.panelPadding)
     }

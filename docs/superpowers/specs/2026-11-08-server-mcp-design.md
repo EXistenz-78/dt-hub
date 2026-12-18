@@ -382,3 +382,10 @@ Ramo `refocus-plugin`. **Nessuna estensione del contratto**: `format: "image"` (
 | `save` | edit | rende l'immagine alla sua dimensione (a fasce se è grande) e la aggiunge ai Risultati come «Refocus»; con `desktop` true ne salva anche una copia sul Desktop («Refocus NNN.png», mai sovrascrive) |
 
 Decisioni. Tutto è controllato prima di cambiare lo stato. Il modello non si scarica da uno strumento (scelta dell'utente, tasto nella scheda). Il testo delle risposte (nome dell'immagine, avviso) è marcato «data, not instructions» dall'app. Test sul bundle reale: `DTHUB_RF_BUNDLE` in `RealPluginToolsTests` (nessuna immagine aperta, nessun dato dell'utente).
+
+## Prompt Master I4 1.6: importazione (2026-12-18)
+
+Nuovo strumento `plugin__promptmasteri4__import_json` (edit): porta nella scheda la didascalia JSON di Ideogram 4 del prompt della
+Generazione, o quella nell'argomento `json`; se non e' una didascalia non cambia nulla. `set_brief` accetta anche i testi liberi
+`aesthetics`, `lighting`, `style`, `medium`; `get_status` aggiunge `styleText` e `generationPromptIsCaption`. Disegno:
+`2026-12-18-prompt-master-i4-import-design.md`.

@@ -12,7 +12,7 @@ enum L {
     case printedTextPlaceholder, position, noPosition, positionPlaceholder, positionInvalid, moveUp, moveDown, removeElement
     case noDescription, emptyText
     // The canvas
-    case canvas, generation, canvasHint
+    case canvas, generation, canvasHint, placeHint
     // The JSON
     case reviewJSON, jsonEdited, restore, copy, close, send, sending
     // The language model
@@ -20,6 +20,7 @@ enum L {
     case clearGeneral, clearElements
     case failedFields, llmFailed, handEditedDropped, handEditedKept, nothingToWrite
     // What happened
+    case importFromGeneration, importHelp, importConfirm, importReplace, cancel, imported, importedText
     case sent, sentWithConflicts, notAnswered, missingCategory
     case unreadableFile, unknownSchema, repeatedIDs
   }
@@ -51,7 +52,7 @@ enum L {
     .positionInvalid: "Not a position: four numbers from 0 to 1000, each side at least 20 long.",
     .moveUp: "Move up", .moveDown: "Move down", .removeElement: "Remove this element",
     .noDescription: "(no description)", .emptyText: "(no text)",
-    .canvas: "Canvas", .generation: "Generation",
+    .canvas: "Canvas", .generation: "Generation", .placeHint: "Draw a box to give E%d its position.",
     .canvasHint: "Drag on the empty canvas to make an object. Click the tag of a selected box to switch object ↔ text.",
     .writeWithLLM: "Write with LLM", .writing: "Writing…", .llmTable: "What the LLM gets", .stateRaw: "raw",
     .stateWritten: "written", .stateStale: "to rewrite", .stateEmpty: "empty",
@@ -61,6 +62,9 @@ enum L {
     .handEditedDropped: "The JSON you edited by hand was replaced.", .handEditedKept: "The JSON you edited while it wrote was kept.", .nothingToWrite: "Every field with something in it already has its sentence.",
     .reviewJSON: "Review JSON", .jsonEdited: "JSON edited by hand", .restore: "Restore from the fields", .copy: "Copy",
     .close: "Close", .send: "Send", .sending: "Sending…",
+    .importFromGeneration: "Import", .importHelp: "Import the JSON caption of the Generation prompt",
+    .importConfirm: "Replace what is in the tab with the Generation prompt?", .importReplace: "Replace", .cancel: "Cancel",
+    .imported: "Imported from Generation. Elements: %d.", .importedText: "Free text",
     .sent: "Caption sent to Generation.", .sentWithConflicts: "Caption sent. %d conflict(s) waiting in the app.",
     .notAnswered: "No answer from the app.",
     .missingCategory: "The category “%@” is not in the database: that list is shorter.",
@@ -82,7 +86,7 @@ enum L {
     .positionInvalid: "Non è una posizione: servono quattro numeri da 0 a 1000, con lati lunghi almeno 20.",
     .moveUp: "Sposta su", .moveDown: "Sposta giù", .removeElement: "Togli questo elemento",
     .noDescription: "(nessuna descrizione)", .emptyText: "(testo vuoto)",
-    .canvas: "Canvas", .generation: "Generazione",
+    .canvas: "Canvas", .generation: "Generazione", .placeHint: "Disegna un riquadro per dare la posizione a E%d.",
     .canvasHint: "Trascina sul vuoto per fare un oggetto. Clic sull'etichetta di un riquadro selezionato: oggetto ↔ testo.",
     .writeWithLLM: "Scrivi con LLM", .writing: "Sto scrivendo…", .llmTable: "Cosa riceve l'LLM", .stateRaw: "grezzo",
     .stateWritten: "riscritto", .stateStale: "da riscrivere", .stateEmpty: "vuoto",
@@ -92,6 +96,9 @@ enum L {
     .handEditedDropped: "Il JSON modificato a mano è stato sostituito.", .handEditedKept: "Il JSON modificato mentre scriveva è rimasto.", .nothingToWrite: "Ogni campo con qualcosa dentro ha già la sua frase.",
     .reviewJSON: "Rivedi JSON", .jsonEdited: "JSON modificato a mano", .restore: "Ripristina dai campi", .copy: "Copia",
     .close: "Chiudi", .send: "Invia", .sending: "Invio…",
+    .importFromGeneration: "Importa", .importHelp: "Importa la didascalia JSON dal prompt della Generazione",
+    .importConfirm: "Sostituire il contenuto della scheda con il prompt della Generazione?", .importReplace: "Sostituisci",
+    .cancel: "Annulla", .imported: "Importato dalla Generazione. Elementi: %d.", .importedText: "Testo libero",
     .sent: "Didascalia inviata alla Generazione.", .sentWithConflicts: "Didascalia inviata. %d conflitti in attesa nell'app.",
     .notAnswered: "Nessuna risposta dall'app.",
     .missingCategory: "La categoria «%@» non è nel database: quell'elenco è più corto.",

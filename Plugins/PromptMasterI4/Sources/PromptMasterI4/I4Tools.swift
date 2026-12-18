@@ -32,7 +32,17 @@ enum I4Tools {
         DTHubToolParameter(name: "add_terms", description: "Term ids to choose, comma separated."),
         DTHubToolParameter(name: "remove_terms", description: "Term ids to drop, comma separated."),
         DTHubToolParameter(name: "clear_terms", type: "boolean", description: "First drop every chosen term."),
+        DTHubToolParameter(name: "aesthetics", description: "Free text of the Aesthetics section (empty removes it); chosen terms are added after it."),
+        DTHubToolParameter(name: "lighting", description: "Free text of the Lighting section."),
+        DTHubToolParameter(name: "style", description: "Free text of the Photo or Art style section."),
+        DTHubToolParameter(name: "medium", description: "Free text of the Medium section."),
       ]),
+    DTHubTool(
+      name: "import_json",
+      description:
+        "Replaces the tab's content with an Ideogram 4 JSON caption (high_level_description, style_description, compositional_deconstruction with elements and boxes): the one in the Generation tab's prompt field (default) or the one given in json. Nothing changes if it is not such a caption.",
+      level: .edit,
+      parameters: [DTHubToolParameter(name: "json", description: "The caption to import instead of the Generation prompt.")]),
     DTHubTool(
       name: "add_element",
       description:
@@ -80,6 +90,7 @@ enum I4Tools {
       case "set_brief": object = try setBrief(call, state)
       case "add_element": object = try addElement(call, state)
       case "remove_element": object = try removeElement(call, state)
+      case "import_json": object = try importJSON(call, state)
       case "write_with_llm": object = try await write(state, actions)
       case "send_to_generation": object = try await send(state, actions)
       default: return DTHubMessage.bare("unsupported")
@@ -115,6 +126,8 @@ enum I4Tools {
       "busy": state.isWriting || state.isSending, "handEditedJSON": state.hasEditedJSON, "caption": state.jsonText,
       "languageModel": LLMChoice.description(family: state.contextFamily, languageModels: state.languageModels),
     ]
+    object["styleText"] = document.styleText
+    object["generationPromptIsCaption"] = state.importable != nil
     if !state.status.isEmpty { object["lastStatus"] = state.status }
     return object
   }
@@ -148,7 +161,8 @@ enum I4Tools {
       guard let value = StyleMode(rawValue: text) else { throw Failure(text: "mode is photo or art.") }
       mode = value
     }
-    for text in [call.string("description"), call.string("background")].compactMap({ $0 }) where text.count > ToolSupport.maxDescription {
+    let styles = I4Field.listed.compactMap { field in call.string(field.rawValue).map { (field, $0) } }
+    for text in [call.string("description"), call.string("background")].compactMap({ $0 }) + styles.map(\.1) where text.count > ToolSupport.maxDescription {
       throw Failure(text: "A text is longer than \(ToolSupport.maxDescription) characters.")
     }
     if add.count > 60 { throw Failure(text: "At most 60 terms at a time.") }
@@ -162,6 +176,7 @@ enum I4Tools {
     if call.bool("clear_terms") == true { state.document.selection = [] }
     for id in remove where state.isChosen(id) { state.choose(id) }
     for id in add where !state.isChosen(id) { state.choose(id) }
+    for (field, text) in styles { state.document.styleText[field.rawValue] = text.isEmpty ? nil : text }
     return status(state)
   }
 
@@ -207,6 +222,17 @@ enum I4Tools {
     }
     state.removeElement(id)
     return ["removed": id, "elements": state.document.elements.count]
+  }
+
+  @MainActor
+  private static func importJSON(_ call: DTHubToolCall, _ state: I4State) throws -> [String: Any] {
+    guard !state.isWriting, !state.isSending else { throw Failure(text: "Prompt Master I4 is busy: try again when it is done.") }
+    let given = call.string("json")
+    guard let caption = given.map(I4Import.parse) ?? state.importable else {
+      throw Failure(text: "\(given == nil ? "The Generation prompt" : "json") is not an Ideogram 4 caption: nothing changed.")
+    }
+    state.apply(imported: caption)
+    return status(state)
   }
 
   @MainActor

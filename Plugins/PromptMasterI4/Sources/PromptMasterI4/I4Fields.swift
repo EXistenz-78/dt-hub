@@ -54,9 +54,11 @@ extension I4Document {
   func fields(catalog: I4Catalog) -> [I4FieldInfo] {
     func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     func termLines(_ field: I4Field) -> [String] {
-      catalog.categories(for: field, mode: mode).compactMap { category in
-        chosen(in: category).map { "\(category.en): \($0.en)" }
-      }
+      let own = trimmed(styleText[field.rawValue] ?? "")
+      return (own.isEmpty ? [] : [own])
+        + catalog.categories(for: field, mode: mode).compactMap { category in
+          chosen(in: category).map { "\(category.en): \($0.en)" }
+        }
     }
     func make(
       _ id: String, tag: String, title: String, kind: String? = nil, lines: [String], raw: String

@@ -345,6 +345,28 @@ struct RealPluginToolsTests {
     }
   }
 
+  nonisolated static let promptMasterI4BundlePath = ProcessInfo.processInfo.environment["DTHUB_PMI4_BUNDLE"]
+
+  /// `DTHUB_PMI4_BUNDLE=/path/PromptMasterI4.dthubplugin swift test --filter RealPluginToolsTests` (from
+  /// `Plugins/PromptMasterI4/Scripts/build.sh`). As for Ming: the prompt is given in the context and no project is opened.
+  @Test(.enabled(if: RealPluginToolsTests.promptMasterI4BundlePath != nil))
+  func theRealPromptMasterI4BundleImportsTheGenerationPrompt() async throws {
+    let bundle = URL(fileURLWithPath: try #require(Self.promptMasterI4BundlePath))
+    let plugin = try BundlePluginLoader().load(bundle, info: try PluginBundleReader.read(bundle), host: RecordingHost())
+    #expect(plugin.manifest.id == "com.exiztenz.dthub.promptmasteri4")
+    #expect(plugin.manifest.tools?.map(\.name).contains("import_json") == true)
+    let json = ##"{"high_level_description": "A harbour.", "compositional_deconstruction": {"background": "fog", "elements": [{"type": "text", "bbox": [0, 0, 500, 500], "text": "HELLO", "desc": "white letters"}]}}"##
+    _ = await plugin.send(try JSONSerialization.data(withJSONObject: [
+      "type": "context", "model": "ideogram.ckpt", "family": "ideogram_4", "tempFolder": NSTemporaryDirectory(), "prompt": json,
+    ]))
+    _ = await plugin.send(PluginMessageType.bare("activate"))
+    let imported = try await call(plugin, "import_json")
+    #expect(imported["isError"] == nil, Comment(rawValue: "\(imported)"))
+    #expect((imported["text"] as? String)?.contains("HELLO") == true)
+    let refused = try await call(plugin, "import_json", ["json": "plain text"])
+    #expect(refused["isError"] as? Bool == true)
+  }
+
   nonisolated static let promptMasterMingBundlePath = ProcessInfo.processInfo.environment["DTHUB_PMMING_BUNDLE"]
 
   /// `DTHUB_PMMING_BUNDLE=/path/PromptMasterMing.dthubplugin swift test --filter RealPluginToolsTests` (from

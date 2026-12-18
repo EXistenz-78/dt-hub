@@ -39,12 +39,27 @@ struct CanvasStateTests {
     #expect(state.document.elements.count == 1 && state.document.elements[0].bbox == nil && state.selectedElement == nil)
   }
 
-  @Test func aBoxDrawnNeverGoesToAnElementThatHasNoPositionButMakesANewOne() {
+  @Test func aBoxDrawnWithNothingSelectedMakesANewElement() {
     let state = state()
     state.addElement(.text)
     state.canvasEnd(drawing(CGPoint(x: 10, y: 10), CGPoint(x: 110, y: 110)), geometry: canvas)
     #expect(state.document.elements.count == 2 && state.document.elements[0].bbox == nil && state.document.elements[1].bbox != nil)
     #expect(state.document.elements[1].type == .obj)
+  }
+
+  @Test func aBoxDrawnGoesToTheSelectedElementThatHasNoPosition() {
+    let state = state()
+    state.addElement(.text)
+    let id = state.document.elements[0].id
+    state.select(id)
+    #expect(state.elementToPlace == 1)
+    state.canvasEnd(drawing(CGPoint(x: 100, y: 50), CGPoint(x: 200, y: 150)), geometry: canvas)
+    #expect(state.document.elements.count == 1 && state.document.elements[0].type == .text)
+    #expect(state.document.elements[0].bbox == BBox(y0: 200, x0: 200, y1: 600, x1: 400) && state.selectedElement == id)
+    // It has a position now: the next box is a new element.
+    #expect(state.elementToPlace == nil)
+    state.canvasEnd(drawing(CGPoint(x: 300, y: 50), CGPoint(x: 400, y: 150)), geometry: canvas)
+    #expect(state.document.elements.count == 2 && state.selectedElement == state.document.elements[1].id)
   }
 
   @Test func removingAnElementForgetsItsSelection() {

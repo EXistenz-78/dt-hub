@@ -27,6 +27,8 @@ struct I4Document: Codable, Equatable, Sendable {
   var selection: Set<String> = []
   var colors: [String] = []
   var background = ""
+  /// Free text of the four sections (`I4Field.rawValue`), what an imported caption says when it is not the names of terms.
+  var styleText: [String: String] = [:]
   var elements: [I4Element] = []
   var nextElementID = 1
   /// The sentences a language model wrote, by field (`I4FieldInfo.id`), each with the input it was written for.
@@ -44,6 +46,7 @@ struct I4Document: Codable, Equatable, Sendable {
     background = try container.decode(String.self, forKey: .background)
     elements = try container.decode([I4Element].self, forKey: .elements)
     nextElementID = try container.decode(Int.self, forKey: .nextElementID)
+    styleText = try container.decodeIfPresent([String: String].self, forKey: .styleText) ?? [:]
     written = try container.decodeIfPresent([String: WrittenPhrase].self, forKey: .written) ?? [:]
   }
 
@@ -72,6 +75,8 @@ struct I4Document: Codable, Equatable, Sendable {
 
   /// Photo ↔ Art: the lists change, and the choices of the categories that disappear go with them.
   mutating func setMode(_ newMode: StyleMode, catalog: I4Catalog) {
+    // The text of Photo/Art style belongs to its mode, as its terms do.
+    if newMode != mode { styleText[I4Field.style.rawValue] = nil }
     mode = newMode
     var shown = Set<String>()
     for field in I4Field.listed + [.background] {
@@ -90,9 +95,10 @@ struct I4Document: Codable, Equatable, Sendable {
 
   func chosenCount(in field: I4Field, catalog: I4Catalog) -> Int { terms(in: field, catalog: catalog).count }
 
-  /// The English names of the chosen terms of a field, joined (what the caption holds until the language model writes).
+  /// The free text of a section, then the English names of its chosen terms (what the caption holds until the language
+  /// model writes).
   func rawText(_ field: I4Field, catalog: I4Catalog) -> String {
-    Self.join(terms(in: field, catalog: catalog).map(\.en))
+    Self.join([styleText[field.rawValue] ?? ""] + terms(in: field, catalog: catalog).map(\.en))
   }
 
   /// The user's words, then the chosen backdrop.
@@ -147,10 +153,12 @@ struct I4Document: Codable, Equatable, Sendable {
     selection = []
     colors = []
     background = ""
+    styleText = [:]
   }
 
   var hasGeneralContent: Bool {
     !description.isEmpty || !selection.isEmpty || !colors.isEmpty || !background.isEmpty
+      || styleText.values.contains { !$0.isEmpty }
   }
 
   /// Moves an element one place up (-1) or down (+1) in the list: the order is the stacking order of the caption.
