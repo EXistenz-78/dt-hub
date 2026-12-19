@@ -85,8 +85,8 @@ public enum ModelFamily: String, Sendable, CaseIterable {
         case "ernieimage", "ernie_image":
             // Ernie Image uses the 32-channel Flux 2 coefficients upstream.
             return .flux2
-        case "ideogram4", "ideogram_4":
-            // Ideogram 4 uses the 32-channel Flux 2 coefficients upstream.
+        case "ideogram4", "ideogram_4", "ideogram_4.6":
+            // Ideogram 4 and 4.6 use the 32-channel Flux 2 coefficients upstream.
             return .flux2
         case "krea2", "krea_2":
             // Krea 2 uses the 16-channel Qwen/Wan 2.1 coefficients upstream.

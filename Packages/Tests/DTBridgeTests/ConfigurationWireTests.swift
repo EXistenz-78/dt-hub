@@ -31,4 +31,9 @@ struct ConfigurationWireTests {
     // The engine's snapback fields: DT Hub never writes them, so the server keeps its defaults (off).
     for slot in [188, 190, 192, 194, 196] { #expect(Self.field(slot, in: data) == nil, "slot \(slot)") }
   }
+
+  /// Ideogram 4.6 has a version of its own since the engine reads it natively; its latents are FLUX.2's.
+  @Test func ideogram46HasTheLatentsOfFlux2() {
+    #expect(ModelFamily.detect(from: "ideogram_4.6") == .flux2)
+  }
 }

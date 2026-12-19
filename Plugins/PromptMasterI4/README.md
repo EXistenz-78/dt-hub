@@ -1,7 +1,7 @@
 # Prompt Master I4
 
-> **Works with:** **Ideogram 4** only (`ideogram_4`).
-> On any other family the plug-in is switched off and its tab is hidden (and [Prompt Master](../PromptMaster/README.md) is switched off on Ideogram 4).
+> **Works with:** **Ideogram 4** and **Ideogram 4.6** only (`ideogram_4`, `ideogram_4.6`; 4.6 from 1.7).
+> On any other family the plug-in is switched off and its tab is hidden (and [Prompt Master](../PromptMaster/README.md) is switched off on Ideogram 4 and 4.6).
 
 A DT Hub plug-in for **Ideogram 4**: it composes the fixed-order JSON caption the model saw during training and sends it to the
 Prompt field of the Generation tab. You pick entries from the terms database (one per category), write the texts, and define the

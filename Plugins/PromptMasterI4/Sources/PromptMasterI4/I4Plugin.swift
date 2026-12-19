@@ -4,10 +4,10 @@ import SwiftUI
 
 @MainActor
 final class PromptMasterI4Plugin: DTHubPlugin {
-  /// On the other families the plug-in is switched off and its tab is hidden: this plug-in writes the caption of Ideogram 4 only.
+  /// On the other families the plug-in is switched off and its tab is hidden: this plug-in writes the caption of Ideogram 4 and 4.6 only.
   let manifest = DTHubManifest(
-    id: "com.exiztenz.dthub.promptmasteri4", name: "Prompt Master I4", version: "1.6", symbol: "wand.and.stars",
-    families: ["ideogram_4"], tools: I4Tools.declarations)
+    id: "com.exiztenz.dthub.promptmasteri4", name: "Prompt Master I4", version: "1.7", symbol: "wand.and.stars",
+    families: ["ideogram_4", "ideogram_4.6"], tools: I4Tools.declarations)
   private let state = I4State()
 
   init() {

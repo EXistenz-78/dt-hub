@@ -4,7 +4,7 @@ import Foundation
 /// JSON caption from the brief; the caption is cleaned the way Ideogram's own pipeline does it (and laid out for the
 /// prompt field by `IdeogramCaptionText`).
 enum IdeogramMagicPrompt {
-  static let family = "ideogram_4"
+  static let families: Set<String> = ["ideogram_4", "ideogram_4.6"]
 
   /// The user turn of both requests.
   static func userTurn(ratio: String, prompt: String) -> String {

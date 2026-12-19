@@ -59,6 +59,11 @@ struct PromptAssistantMagicTests {
     LanguageModelOptions(system: system, temperature: 0.7, topP: 0.8, topK: 20, maxTokens: 4096)
   }
 
+  @Test func ideogram46HasTheMagicPromptToo() async {
+    _ = await assistant().enhance(PromptPair(prompt: "gatto", negative: ""), family: "ideogram_4.6")
+    #expect(log.adapter != nil)
+  }
+
   @Test func ideogramWritesTheCleanedCaption() async {
     let assistant = assistant()
     let current = PromptPair(prompt: "gatto", negative: "n")

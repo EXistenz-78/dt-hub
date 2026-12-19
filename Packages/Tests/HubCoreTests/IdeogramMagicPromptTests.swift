@@ -4,6 +4,10 @@ import Testing
 @testable import HubCore
 
 struct IdeogramMagicPromptTests {
+  @Test func bothIdeogramFamiliesHaveTheMagicPrompt() {
+    #expect(IdeogramMagicPrompt.families == ["ideogram_4", "ideogram_4.6"])
+  }
+
   let folder = URL(fileURLWithPath: "/m/qwen", isDirectory: true)
   let prompts = #"{"text_to_image_brief":{"text":"BRIEF"},"text_to_image_caption":{"text":"CAPTION"}}"#
   let config = #"{"r":128,"lora_alpha":32}"#

@@ -258,7 +258,7 @@
       "shift": 1,
       "steps": 48
     },
-    "ideogram_4_6_dev": {
+    "ideogram_4.6_dev": {
       "guidanceScale": 1,
       "resolutionDependentShift": false,
       "sampler": 16,

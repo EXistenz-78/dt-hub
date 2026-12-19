@@ -30,7 +30,7 @@ HAND_ADDED_FAMILIES = {
 }
 HAND_ADDED_MODELS = {
     # Ideogram 4.6 dev: same family as Ideogram 4, but 12 steps without guidance.
-    "ideogram_4_6_dev": {"steps": 12, "guidanceScale": 1, "sampler": 16, "shift": 1, "resolutionDependentShift": False},
+    "ideogram_4.6_dev": {"steps": 12, "guidanceScale": 1, "sampler": 16, "shift": 1, "resolutionDependentShift": False},
 }
 
 

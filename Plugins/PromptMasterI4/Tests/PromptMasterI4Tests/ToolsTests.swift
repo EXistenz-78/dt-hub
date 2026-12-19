@@ -34,6 +34,10 @@ struct ToolsTests {
     return (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any] ?? [:]
   }
 
+  @Test @MainActor func thePluginServesBothIdeogramFamilies() {
+    #expect(PromptMasterI4Plugin().manifest.families == ["ideogram_4", "ideogram_4.6"])
+  }
+
   @Test func theDeclarationsAreWellFormedAndNoneStartsAGeneration() throws {
     for tool in I4Tools.declarations {
       #expect(tool.name.range(of: "^[a-z][a-z0-9_]{0,39}$", options: .regularExpression) != nil)

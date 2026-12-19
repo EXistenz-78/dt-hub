@@ -88,7 +88,7 @@ struct ComputeUnitsEstimatorTests {
     #expect(huge > 0 && huge <= ComputeUnitsEstimator.ceiling)
   }
 
-  @Test(arguments: ["qwen_image", "qwen_image_2.1", "ernie_image", "ideogram_4", "seedvr2_3b", "seedvr2_7b"])
+  @Test(arguments: ["qwen_image", "qwen_image_2.1", "ernie_image", "ideogram_4", "ideogram_4.6", "seedvr2_3b", "seedvr2_7b"])
   func theFamiliesOfThisGroupHaveAnEstimate(family: String) {
     #expect(estimate(inputs(family, steps: 20, guidance: 4)) > 0)
   }
@@ -159,6 +159,13 @@ struct ComputeUnitsEstimatorTests {
   @Test func referenceImagesRaiseTheEstimateOfAnEditModel() {
     let none = estimate(inputs("flux2_9b", hasImage: true, references: 0, capabilities: edit("kontext")))
     let two = estimate(inputs("flux2_9b", hasImage: true, references: 2, capabilities: edit("kontext")))
+    #expect(two > none)
+  }
+
+  /// Ideogram 4.6 reads its reference pictures, so they cost compute units.
+  @Test func referenceImagesRaiseTheEstimateOfIdeogram46() {
+    let none = estimate(inputs("ideogram_4.6", hasImage: true, references: 0, capabilities: edit("kontext")))
+    let two = estimate(inputs("ideogram_4.6", hasImage: true, references: 2, capabilities: edit("kontext")))
     #expect(two > none)
   }
 

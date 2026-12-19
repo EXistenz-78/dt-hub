@@ -14,6 +14,7 @@ enum CUFamily: String {
   case qwenImage2_1 = "qwen_image_2.1"
   case ernieImage = "ernie_image"
   case ideogram4 = "ideogram_4"
+  case ideogram4_6 = "ideogram_4.6"
   case seedvr2_3b = "seedvr2_3b"
   case seedvr2_7b = "seedvr2_7b"
   case kandinskySR = "kandinsky_sr"
@@ -193,12 +194,14 @@ enum ComputeUnitsEstimator {
         channels: 4_096, layers: 36, intermediateSize: 12_288)
       let fixed = ErnieImageFixedInstructionCount(batchSize: 1, textLength: baseTokenLength, channels: 4_096)
       counts = (main * imageBatch, fixed * imageBatch)
-    case .ideogram4:
+    case .ideogram4, .ideogram4_6:
+      // An Ideogram 4.6 reference image is tokens of 4x4 latents, a quarter of the 2x2 count.
+      let referenceTokens = family == .ideogram4_6 ? referenceLength / 4 : 0
       let main = Ideogram4InstructionCount(
         batchSize: 1, height: startHeight, width: startWidth, textLength: baseTokenLength,
-        channels: 4_608, layers: 34, intermediateSize: 12_288)
+        referenceLength: referenceTokens, channels: 4_608, layers: 34, intermediateSize: 12_288)
       let fixed = Ideogram4FixedInstructionCount(
-        timesteps: 1, batchSize: 1, textLength: baseTokenLength, channels: 4_608, layers: 34)
+        timesteps: 1, batchSize: 1, textLength: baseTokenLength, referenceLength: referenceTokens, channels: 4_608, layers: 34)
       counts = (main * imageBatch, fixed * imageBatch)
     case .flux1:
       let main = Flux1InstructionCount(
@@ -406,7 +409,7 @@ enum ComputeUnitsEstimator {
   static func tokenLength(family: CUFamily, padded: Int) -> Int {
     if padded > 0 { return padded }
     switch family {
-    case .zImage, .qwenImage, .qwenImage2_1, .ernieImage, .ideogram4, .flux1, .flux2, .flux2_9b, .flux2_4b, .flux3_5b,
+    case .zImage, .qwenImage, .qwenImage2_1, .ernieImage, .ideogram4, .ideogram4_6, .flux1, .flux2, .flux2_9b, .flux2_4b, .flux3_5b,
       .mossImage, .minimaxH3:
       return 512
     case .ltx2, .ltx2_3: return 128

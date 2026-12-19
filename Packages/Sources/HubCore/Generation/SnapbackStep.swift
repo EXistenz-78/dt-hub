@@ -6,9 +6,11 @@ import ImageIO
 /// What is done to each picture of an edit before it is saved: with Ideogram 4.6, `Snapback` against the canvas
 /// or, without one, the first Moodboard picture.
 public enum SnapbackStep {
-  /// Whether the switch has a meaning for this model: Ideogram 4.6, the editing model of its family.
+  public static let family = "ideogram_4.6"
+
+  /// Whether the switch has a meaning for this model: Ideogram 4.6 with a model that edits.
   public static func applies(family: String?, editModel: Bool) -> Bool {
-    family == IdeogramMagicPrompt.family && editModel
+    family == Self.family && editModel
   }
 
   /// Nil when there is nothing to do: switched off, another family, a model that does not edit, or no pictures.

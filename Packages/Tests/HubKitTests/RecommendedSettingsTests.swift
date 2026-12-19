@@ -109,8 +109,7 @@ struct RecommendedSettingsTests {
     #expect(shipped.values(forFile: "ming_image_0.2_design_i8x.ckpt", family: "ming_image")?.guidanceScale == 1)
   }
 
-  /// Ideogram 4.6 dev has the family of Ideogram 4 but is a 12-step model without guidance: without an entry of its
-  /// own it would start with Ideogram 4's 48 steps and guidance 7.
+  /// Ideogram 4.6 dev is a 12-step model without guidance, and its version is its own family.
   @Test func theShippedTableHasIdeogram46Dev() throws {
     let root = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -118,9 +117,10 @@ struct RecommendedSettingsTests {
     let shipped = RecommendedSettings(data: data)
     let expected = RecommendedValues(
       steps: 12, guidanceScale: 1, sampler: .ddimTrailing, shift: 1, resolutionDependentShift: false)
-    #expect(shipped.values(forFile: "ideogram_4_6_dev_i8x.ckpt", family: "ideogram_4") == expected)
-    #expect(shipped.values(forFile: "ideogram_4_6_dev_f16.ckpt", family: "ideogram_4") == expected)
+    #expect(shipped.values(forFile: "ideogram_4.6_dev_i8x.ckpt", family: "ideogram_4.6") == expected)
+    #expect(shipped.values(forFile: "ideogram_4.6_dev_q6p.ckpt", family: "ideogram_4.6") == expected)
     #expect(shipped.values(forFile: "ideogram_4_i8x.ckpt", family: "ideogram_4")?.steps == 48)
+    #expect(!LoRAFamilies.runs(loraFamily: "ideogram_4", onModelFamily: "ideogram_4.6"))
   }
 
   /// Kandinsky ImageSR 2.0 is a one-step model Draw Things' list does not have: added by hand.

@@ -167,7 +167,7 @@ public final class PromptAssistant {
       return nil
     }
     if droppedImages { note = .imagesNotSent }
-    if kind == .enhance, !instructsAboutImages, family == IdeogramMagicPrompt.family, let magic = choice.profile.magicPrompt, let respondWithAdapter {
+    if kind == .enhance, !instructsAboutImages, IdeogramMagicPrompt.families.contains(family ?? ""), let magic = choice.profile.magicPrompt, let respondWithAdapter {
       note = controlHasImages ? .magicPromptTextOnly : nil
       return await caption(current, magic: magic, ratio: ratio, model: choice.model, respond: respondWithAdapter)
     }
