@@ -495,8 +495,13 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
     case usesSolAttention = 182
     case solAttentionStart = 184
     case solAttentionTau = 186
-    case scheduler = 188
-    case seamlessTile = 190
+    case snapback = 188
+    case snapbackPixelDifference = 190
+    case snapbackBlur = 192
+    case snapbackFeather = 194
+    case snapbackShadeMatch = 196
+    case scheduler = 198
+    case seamlessTile = 200
     var v: Int32 { Int32(self.rawValue) }
     var p: VOffset { self.rawValue }
   }
@@ -603,9 +608,14 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
   public var usesSolAttention: Bool { let o = _accessor.offset(VTOFFSET.usesSolAttention.v); return o == 0 ? false : _accessor.readBuffer(of: Bool.self, at: o) }
   public var solAttentionStart: Int32 { let o = _accessor.offset(VTOFFSET.solAttentionStart.v); return o == 0 ? 2 : _accessor.readBuffer(of: Int32.self, at: o) }
   public var solAttentionTau: Float32 { let o = _accessor.offset(VTOFFSET.solAttentionTau.v); return o == 0 ? 0.5 : _accessor.readBuffer(of: Float32.self, at: o) }
+  public var snapback: Bool { let o = _accessor.offset(VTOFFSET.snapback.v); return o == 0 ? false : _accessor.readBuffer(of: Bool.self, at: o) }
+  public var snapbackPixelDifference: Float32 { let o = _accessor.offset(VTOFFSET.snapbackPixelDifference.v); return o == 0 ? 15.0 : _accessor.readBuffer(of: Float32.self, at: o) }
+  public var snapbackBlur: Float32 { let o = _accessor.offset(VTOFFSET.snapbackBlur.v); return o == 0 ? 8.0 : _accessor.readBuffer(of: Float32.self, at: o) }
+  public var snapbackFeather: Float32 { let o = _accessor.offset(VTOFFSET.snapbackFeather.v); return o == 0 ? 60.0 : _accessor.readBuffer(of: Float32.self, at: o) }
+  public var snapbackShadeMatch: Bool { let o = _accessor.offset(VTOFFSET.snapbackShadeMatch.v); return o == 0 ? true : _accessor.readBuffer(of: Bool.self, at: o) }
   public var scheduler: Int32 { let o = _accessor.offset(VTOFFSET.scheduler.v); return o == 0 ? 0 : _accessor.readBuffer(of: Int32.self, at: o) }
   public var seamlessTile: Int8 { let o = _accessor.offset(VTOFFSET.seamlessTile.v); return o == 0 ? 0 : _accessor.readBuffer(of: Int8.self, at: o) }
-  public static func startGenerationConfiguration(_ fbb: inout FlatBufferBuilder) -> UOffset { fbb.startTable(with: 94) }
+  public static func startGenerationConfiguration(_ fbb: inout FlatBufferBuilder) -> UOffset { fbb.startTable(with: 99) }
   public static func add(id: Int64, _ fbb: inout FlatBufferBuilder) { fbb.add(element: id, def: 0, at: VTOFFSET.id.p) }
   public static func add(startWidth: UInt16, _ fbb: inout FlatBufferBuilder) { fbb.add(element: startWidth, def: 0, at: VTOFFSET.startWidth.p) }
   public static func add(startHeight: UInt16, _ fbb: inout FlatBufferBuilder) { fbb.add(element: startHeight, def: 0, at: VTOFFSET.startHeight.p) }
@@ -713,6 +723,11 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
    at: VTOFFSET.usesSolAttention.p) }
   public static func add(solAttentionStart: Int32, _ fbb: inout FlatBufferBuilder) { fbb.add(element: solAttentionStart, def: 2, at: VTOFFSET.solAttentionStart.p) }
   public static func add(solAttentionTau: Float32, _ fbb: inout FlatBufferBuilder) { fbb.add(element: solAttentionTau, def: 0.5, at: VTOFFSET.solAttentionTau.p) }
+  public static func add(snapback: Bool, _ fbb: inout FlatBufferBuilder) { fbb.add(element: snapback, def: false, at: VTOFFSET.snapback.p) }
+  public static func add(snapbackPixelDifference: Float32, _ fbb: inout FlatBufferBuilder) { fbb.add(element: snapbackPixelDifference, def: 15.0, at: VTOFFSET.snapbackPixelDifference.p) }
+  public static func add(snapbackBlur: Float32, _ fbb: inout FlatBufferBuilder) { fbb.add(element: snapbackBlur, def: 8.0, at: VTOFFSET.snapbackBlur.p) }
+  public static func add(snapbackFeather: Float32, _ fbb: inout FlatBufferBuilder) { fbb.add(element: snapbackFeather, def: 60.0, at: VTOFFSET.snapbackFeather.p) }
+  public static func add(snapbackShadeMatch: Bool, _ fbb: inout FlatBufferBuilder) { fbb.add(element: snapbackShadeMatch, def: true, at: VTOFFSET.snapbackShadeMatch.p) }
   public static func add(scheduler: Int32, _ fbb: inout FlatBufferBuilder) { fbb.add(element: scheduler, def: 0, at: VTOFFSET.scheduler.p) }
   public static func add(seamlessTile: Int8, _ fbb: inout FlatBufferBuilder) { fbb.add(element: seamlessTile, def: 0, at: VTOFFSET.seamlessTile.p) }
   public static func endGenerationConfiguration(_ fbb: inout FlatBufferBuilder, start: UOffset) -> Offset { let end = Offset(offset: fbb.endTable(at: start)); return end }
@@ -808,6 +823,11 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
     usesSolAttention: Bool = false,
     solAttentionStart: Int32 = 2,
     solAttentionTau: Float32 = 0.5,
+    snapback: Bool = false,
+    snapbackPixelDifference: Float32 = 15.0,
+    snapbackBlur: Float32 = 8.0,
+    snapbackFeather: Float32 = 60.0,
+    snapbackShadeMatch: Bool = true,
     scheduler: Int32 = 0,
     seamlessTile: Int8 = 0
   ) -> Offset {
@@ -902,6 +922,11 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
     GenerationConfiguration.add(usesSolAttention: usesSolAttention, &fbb)
     GenerationConfiguration.add(solAttentionStart: solAttentionStart, &fbb)
     GenerationConfiguration.add(solAttentionTau: solAttentionTau, &fbb)
+    GenerationConfiguration.add(snapback: snapback, &fbb)
+    GenerationConfiguration.add(snapbackPixelDifference: snapbackPixelDifference, &fbb)
+    GenerationConfiguration.add(snapbackBlur: snapbackBlur, &fbb)
+    GenerationConfiguration.add(snapbackFeather: snapbackFeather, &fbb)
+    GenerationConfiguration.add(snapbackShadeMatch: snapbackShadeMatch, &fbb)
     GenerationConfiguration.add(scheduler: scheduler, &fbb)
     GenerationConfiguration.add(seamlessTile: seamlessTile, &fbb)
     return GenerationConfiguration.endGenerationConfiguration(&fbb, start: __start)
@@ -1074,6 +1099,11 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
     GenerationConfiguration.add(usesSolAttention: obj.usesSolAttention, &builder)
     GenerationConfiguration.add(solAttentionStart: obj.solAttentionStart, &builder)
     GenerationConfiguration.add(solAttentionTau: obj.solAttentionTau, &builder)
+    GenerationConfiguration.add(snapback: obj.snapback, &builder)
+    GenerationConfiguration.add(snapbackPixelDifference: obj.snapbackPixelDifference, &builder)
+    GenerationConfiguration.add(snapbackBlur: obj.snapbackBlur, &builder)
+    GenerationConfiguration.add(snapbackFeather: obj.snapbackFeather, &builder)
+    GenerationConfiguration.add(snapbackShadeMatch: obj.snapbackShadeMatch, &builder)
     GenerationConfiguration.add(scheduler: obj.scheduler, &builder)
     GenerationConfiguration.add(seamlessTile: obj.seamlessTile, &builder)
     return GenerationConfiguration.endGenerationConfiguration(&builder, start: __root)
@@ -1171,6 +1201,11 @@ public struct GenerationConfiguration: FlatBufferObject, Verifiable, ObjectAPIPa
     try _v.visit(field: VTOFFSET.usesSolAttention.p, fieldName: "usesSolAttention", required: false, type: Bool.self)
     try _v.visit(field: VTOFFSET.solAttentionStart.p, fieldName: "solAttentionStart", required: false, type: Int32.self)
     try _v.visit(field: VTOFFSET.solAttentionTau.p, fieldName: "solAttentionTau", required: false, type: Float32.self)
+    try _v.visit(field: VTOFFSET.snapback.p, fieldName: "snapback", required: false, type: Bool.self)
+    try _v.visit(field: VTOFFSET.snapbackPixelDifference.p, fieldName: "snapbackPixelDifference", required: false, type: Float32.self)
+    try _v.visit(field: VTOFFSET.snapbackBlur.p, fieldName: "snapbackBlur", required: false, type: Float32.self)
+    try _v.visit(field: VTOFFSET.snapbackFeather.p, fieldName: "snapbackFeather", required: false, type: Float32.self)
+    try _v.visit(field: VTOFFSET.snapbackShadeMatch.p, fieldName: "snapbackShadeMatch", required: false, type: Bool.self)
     try _v.visit(field: VTOFFSET.scheduler.p, fieldName: "scheduler", required: false, type: Int32.self)
     try _v.visit(field: VTOFFSET.seamlessTile.p, fieldName: "seamlessTile", required: false, type: Int8.self)
     _v.finish()
@@ -1269,6 +1304,11 @@ public class GenerationConfigurationT: NativeObject {
   public var usesSolAttention: Bool
   public var solAttentionStart: Int32
   public var solAttentionTau: Float32
+  public var snapback: Bool
+  public var snapbackPixelDifference: Float32
+  public var snapbackBlur: Float32
+  public var snapbackFeather: Float32
+  public var snapbackShadeMatch: Bool
   public var scheduler: Int32
   public var seamlessTile: Int8
 
@@ -1371,6 +1411,11 @@ public class GenerationConfigurationT: NativeObject {
     usesSolAttention = _t.usesSolAttention
     solAttentionStart = _t.solAttentionStart
     solAttentionTau = _t.solAttentionTau
+    snapback = _t.snapback
+    snapbackPixelDifference = _t.snapbackPixelDifference
+    snapbackBlur = _t.snapbackBlur
+    snapbackFeather = _t.snapbackFeather
+    snapbackShadeMatch = _t.snapbackShadeMatch
     scheduler = _t.scheduler
     seamlessTile = _t.seamlessTile
   }
@@ -1458,6 +1503,11 @@ public class GenerationConfigurationT: NativeObject {
     usesSolAttention = false
     solAttentionStart = 2
     solAttentionTau = 0.5
+    snapback = false
+    snapbackPixelDifference = 15.0
+    snapbackBlur = 8.0
+    snapbackFeather = 60.0
+    snapbackShadeMatch = true
     scheduler = 0
     seamlessTile = 0
   }
