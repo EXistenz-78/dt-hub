@@ -13,7 +13,10 @@ struct ModelsTabView: View {
 
   var body: some View {
     HStack(spacing: DS.rowGap) {
-      models
+      VStack(alignment: .leading, spacing: DS.rowGap) {
+        models
+        ModelConverterButton()
+      }
       // Only for the server DT Hub starts: its LoRA cards are in a folder of this Mac.
       if let folder = connection.localModelsFolder {
         LoRACardView(folder: folder, generation: generation, connection: connection)
