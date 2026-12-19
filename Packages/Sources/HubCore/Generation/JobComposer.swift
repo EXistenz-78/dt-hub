@@ -19,6 +19,12 @@ public enum JobComposer {
     var sent = parameters
     sent.loras = parameters.loras.filter { catalog.status(of: $0, family: family) == .usable }
     if !traits.usesShift { sent.cfgZeroStar = false }
+    // MiniMax H3 Image was distilled on its own sigma grid. The engine applies Shift to it since 0d7ed531; DT Hub
+    // keeps sending the grid as trained.
+    if family == "minimax_h3_image" {
+      sent.shift = 1
+      sent.resolutionDependentShift = false
+    }
     sent.advanced = advanced(parameters, model: catalog.model(forFile: model), catalog: catalog)
     let videoInfo = VideoFamilies.info(for: family)
     if let videoInfo {

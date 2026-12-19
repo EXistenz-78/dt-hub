@@ -119,6 +119,7 @@ struct RecommendedSettingsTests {
       steps: 12, guidanceScale: 1, sampler: .ddimTrailing, shift: 1, resolutionDependentShift: false)
     #expect(shipped.values(forFile: "ideogram_4.6_dev_i8x.ckpt", family: "ideogram_4.6") == expected)
     #expect(shipped.values(forFile: "ideogram_4.6_dev_q6p.ckpt", family: "ideogram_4.6") == expected)
+    #expect(shipped.values(forFile: "ideogram_4.6_dev_i4x.ckpt", family: "ideogram_4.6") == expected)
     #expect(shipped.values(forFile: "ideogram_4_i8x.ckpt", family: "ideogram_4")?.steps == 48)
     #expect(!LoRAFamilies.runs(loraFamily: "ideogram_4", onModelFamily: "ideogram_4.6"))
   }

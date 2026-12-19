@@ -57,7 +57,7 @@ class MakeRecommendedSettingsTests(unittest.TestCase):
     def test_models_added_by_hand_are_there_and_the_list_wins_over_them(self):
         self.assertEqual(tool.convert([])["models"]["ideogram_4.6_dev"],
                          {"steps": 12, "guidanceScale": 1, "sampler": 16, "shift": 1, "resolutionDependentShift": False})
-        table = tool.convert([entry("ideogram_4.6_dev_q8p.ckpt", steps=20, guidanceScale=1, sampler=10)])
+        table = tool.convert([entry("ideogram_4.6_dev_i4x.ckpt", steps=20, guidanceScale=1, sampler=10)])
         self.assertEqual(table["models"]["ideogram_4.6_dev"]["steps"], 20)
 
 

@@ -201,7 +201,7 @@ public struct RecommendedSettings: Equatable, Sendable {
   public static func key(forFile file: String) -> String {
     var name = file
     if name.hasSuffix(".ckpt") { name.removeLast(5) }
-    while let range = name.range(of: #"_(f16|f32|bf16|q\d+p|i8x|svd)$"#, options: .regularExpression) {
+    while let range = name.range(of: #"_(f16|f32|bf16|q\d+p|i\d+xh?|svd)$"#, options: .regularExpression) {
       name.removeSubrange(range)
     }
     return name

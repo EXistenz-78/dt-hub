@@ -9487,6 +9487,23 @@
         }
       }
     },
+    "run.blocked.modelOutdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Ideogram 4.6 file was converted before Draw Things read the model: download Ideogram 4.6 again from Draw Things"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo file Ideogram 4.6 è stato convertito prima che Draw Things leggesse il modello: scarica di nuovo Ideogram 4.6 da Draw Things"
+          }
+        }
+      }
+    },
     "run.blocked.needsStartImage": {
       "extractionState": "manual",
       "localizations": {

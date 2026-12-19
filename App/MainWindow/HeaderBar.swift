@@ -384,6 +384,7 @@ struct HeaderBar: View {
     case .noModelSelected: String(localized: "run.blocked.noModel")
     case .modelBrowsingDisabled: connection.noModelsText
     case .modelNotOnServer: String(localized: "run.blocked.modelMissing")
+    case .modelOutdated: String(localized: "run.blocked.modelOutdated")
     case .needsStartImage: String(localized: "run.blocked.needsStartImage")
     case nil: String(localized: "header.run.help")
     }

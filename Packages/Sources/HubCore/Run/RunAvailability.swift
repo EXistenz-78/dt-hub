@@ -8,6 +8,9 @@ public enum RunBlocker: Equatable, Sendable {
   case modelBrowsingDisabled
   /// The selected model is not installed on the connected server.
   case modelNotOnServer
+  /// An Ideogram 4.6 file made by Model Converter before Draw Things read the model: the server runs it as
+  /// Ideogram 4, without reference pictures and without saying so.
+  case modelOutdated
   /// The chosen model only works on a start image (Kandinsky ImageSR) and the Control tab has none.
   case needsStartImage
 }
@@ -21,7 +24,8 @@ public enum RunAvailability {
     guard connection == .connected else { return .notConnected }
     guard !catalog.isModelBrowsingDisabled else { return .modelBrowsingDisabled }
     guard let selectedModel, !selectedModel.isEmpty else { return .noModelSelected }
-    guard catalog.model(forFile: selectedModel) != nil else { return .modelNotOnServer }
+    guard let model = catalog.model(forFile: selectedModel) else { return .modelNotOnServer }
+    if model.family == "ideogram_4", selectedModel.hasPrefix("ideogram_4_6_") { return .modelOutdated }
     return nil
   }
 

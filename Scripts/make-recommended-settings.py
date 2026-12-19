@@ -23,7 +23,7 @@ import sys
 
 DEFAULT_SOURCE = os.path.expanduser("~/Library/Containers/com.liuliu.draw-things/Data/Library/Caches/net/configs.json")
 DEFAULT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "App", "Resources", "RecommendedSettings.json")
-QUANTIZATION = re.compile(r"_(f16|f32|bf16|q\d+p|i8x|svd)$")
+QUANTIZATION = re.compile(r"_(f16|f32|bf16|q\d+p|i\d+xh?|svd)$")
 HAND_ADDED_FAMILIES = {
     # Kandinsky ImageSR 2.0: one-step super-resolution, no shift.
     "kandinsky_sr": {"steps": 1, "guidanceScale": 1, "sampler": 16, "resolutionDependentShift": False},

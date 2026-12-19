@@ -26,7 +26,7 @@ This build uses only the models folder it is started with: it never lists, reads
 The engine reads both models itself, so this build no longer carries DT Hub's own support for them. **Download the weights from Draw Things** (already converted and quantized): there is nothing to convert.
 
 - Ideogram 4.6 has its own model version, `ideogram_4.6`.
-- A 4.6 file converted with Model Converter 1.7 to 2.0 uses the old layout and is not read by this server: download the model again. The old files are yours to keep or delete.
+- A 4.6 file converted with Model Converter 1.7 to 2.0 uses the old layout: this server would run it as Ideogram 4, without reference pictures and without an error. DT Hub refuses to run it; download the model again. The old files are yours to keep or delete.
 
 ## Ming-Image (new)
 
@@ -51,7 +51,7 @@ The engine reads both models itself, so this build no longer carries DT Hub's ow
 
 App and server must be of the same version: the two fields below moved when the engine added its own (see the end of this section and *Seamless tile*).
 
-The fork's engine spaces the steps with ComfyUI's schedulers independently of the sampler, but only for local use. The patch in `krea2-edit.patch` carries the choice over gRPC: `GenerationConfiguration` gets an appended field `scheduler` (0 the sampler's own, 1 simple, 2 sgm_uniform, 3 normal, 4 karras, 5 exponential, 6 linear_quadratic, 7 beta), and the server runs the request on a copy of the generator that has it. A client or server without the field sees 0, so nothing changes for them. The Substep samplers and Stable Cascade keep their own schedule; MiniMax H3 Image ignores Shift, as in ComfyUI.
+The fork's engine spaces the steps with ComfyUI's schedulers independently of the sampler, but only for local use. The patch in `krea2-edit.patch` carries the choice over gRPC: `GenerationConfiguration` gets an appended field `scheduler` (0 the sampler's own, 1 simple, 2 sgm_uniform, 3 normal, 4 karras, 5 exponential, 6 linear_quadratic, 7 beta), and the server runs the request on a copy of the generator that has it. A client or server without the field sees 0, so nothing changes for them. The Substep samplers and Stable Cascade keep their own schedule; The engine now applies Shift to MiniMax H3 Image; DT Hub always sends 1 for it, the grid the model was trained on.
 
 ## Seamless tile (new)
 
