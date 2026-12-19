@@ -5050,6 +5050,40 @@
         }
       }
     },
+    "models.converter.get": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Model Converter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ottieni Model Converter"
+          }
+        }
+      }
+    },
+    "models.converter.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Converter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Converter"
+          }
+        }
+      }
+    },
     "models.current": {
       "extractionState": "manual",
       "localizations": {
