@@ -2,12 +2,11 @@
 
 This is a custom build of `gRPCServerCLI` (the Draw Things image server), so that [DT Hub](https://github.com/EXistenz-78/dt-hub) can use things the official server does not have:
 
-- **Ideogram 4.6 dev** (new, text to image and editing; see below), and the corrected colours of Ideogram 4 / 4 Fast.
+- **Ideogram 4.6 dev** and **MiniMax H3 Image**, which the engine now reads natively (see below).
 - **Ming-Image 0.1 Design** (`ming_image`): text to image, transparent (RGBA) output, image editing with reference pictures, and Z-Image LoRAs (new in this build, see below).
 - **Ming-Image 0.1 Design-Layer** (new): splits a flat design into transparent layers (see below).
 - **Krea 2 Edit LoRAs** with reference pictures, for example [Krea 2 General Edit V2](https://huggingface.co/conradlocke/krea2-identity-edit).
 - **MOSS Image Edit LoRAs** with reference pictures (see `MOSS-Image-Edit-LoRA-guide.md` in the DT Hub release).
-- **MiniMax H3 Image** (`minimax_h3_image`).
 - **Kandinsky ImageSR 2.0** (`kandinsky_sr`, new in this build, see below): one-step image restoration and upscaling, no prompt.
 - **Schedulers** (Simple, SGM Uniform, Normal, Karras, Exponential, Linear Quadratic, Beta) and the ComfyUI samplers of the fork, chosen per request: DT Hub's Scheduler menu under the Sampler.
 - **Safer file upload** (`--no-file-upload` turns it off) and checked LoRA names, from the fork.
@@ -22,15 +21,12 @@ A card with `"dth_source": "server"` is a copy DT Hub took from the server itsel
 
 This build uses only the models folder it is started with: it never lists, reads or creates `~/Documents/Models`, so macOS does not ask for access to the Documents folder. Put your model files in the folder you give it.
 
-## Ideogram 4.6 dev (new)
+## Ideogram 4.6 and MiniMax H3 Image: native
 
-[Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) (Ideogram, its own non-commercial licence; commercial use only below US$1,000,000 of yearly revenue and on the licence's conditions) is run with the engine's Ideogram 4 graph: its model version is `ideogram_4`, and a file that holds the reference projector (`__ref_proj__`) is recognised as 4.6. Text to image and editing.
+The engine reads both models itself, so this build no longer carries DT Hub's own support for them. **Download the weights from Draw Things** (already converted and quantized): there is nothing to convert.
 
-- **Converting the model:** [Model Converter](https://github.com/EXistenz-78/Fibo-Converter/releases/latest) 1.7, tab *Ideogram 4.6*. It writes `ideogram_4_6_dev_i8x.ckpt` (about 9 GB) or `_f16.ckpt` (about 19 GB) and the `custom.json` entry, which DT Hub imports into `DTH_models.json`. The text encoder (`qwen_3_vl_8b_instruct_q8p.ckpt`) and the VAE (`flux_2_vae_f16.ckpt`) are Ideogram 4's.
-- **Settings:** 12 steps, guidance 1, Shift 1, DDIM Trailing. The step spacing is Ideogram's own (logit-normal, shifted with the resolution), so Resolution Dependent Shift changes nothing.
-- **Time and memory:** on a Mac Studio, about 1.5 minutes at 1024 px and 8 minutes at 2048 px with the 8-bit file.
-- **Editing:** the model entry carries `"modifier": "kontext"`. The start image, then the Moodboard pictures that are on, are the references (“image 1”, “image 2”… in the prompt): each keeps its proportions, with sides multiple of 32, no larger than the output, and 20480 tokens in all. Guidance has no effect with references. Putting back the unchanged pixels is done by DT Hub, not by the server.
-- **Ideogram 4 and 4 Fast:** their VAE statistics were in the wrong order (upstream fix `fb309a61`), so the same seed now gives slightly different colours than with earlier builds.
+- Ideogram 4.6 has its own model version, `ideogram_4.6`.
+- A 4.6 file converted with Model Converter 1.7 to 2.0 uses the old layout and is not read by this server: download the model again. The old files are yours to keep or delete.
 
 ## Ming-Image (new)
 
@@ -52,6 +48,8 @@ This build uses only the models folder it is started with: it never lists, reads
 - **Guidance for Ming-Image in general:** with a guidance other than 1, Ming-Image now runs a second pass against an all-zero caption (before, guidance was ignored). Design at guidance 1 is unchanged.
 
 ## Scheduler
+
+App and server must be of the same version: the two fields below moved when the engine added its own (see the end of this section and *Seamless tile*).
 
 The fork's engine spaces the steps with ComfyUI's schedulers independently of the sampler, but only for local use. The patch in `krea2-edit.patch` carries the choice over gRPC: `GenerationConfiguration` gets an appended field `scheduler` (0 the sampler's own, 1 simple, 2 sgm_uniform, 3 normal, 4 karras, 5 exponential, 6 linear_quadratic, 7 beta), and the server runs the request on a copy of the generator that has it. A client or server without the field sees 0, so nothing changes for them. The Substep samplers and Stable Cascade keep their own schedule; MiniMax H3 Image ignores Shift, as in ComfyUI.
 
@@ -83,23 +81,19 @@ To use a Krea 2 Edit LoRA, set its category to **Edit** in DT Hub's LoRA Advisor
 
 With the manual entry, restart DT Hub. Put the picture in the DT Hub Moodboard or Canvas; recommended settings for General Edit V2: Krea 2 Turbo, 8 steps, guidance 1. Use one Edit LoRA at a time.
 
-## FLUX.2 with reference pictures and guidance above 1 (fix)
-
-Part of `krea2-edit.patch` (its last hunks, in `UNetProtocol.swift`). In the engine's revision `f4d03b02`, a FLUX.2 model that guides with CFG (the Base models at guidance above 1) aborted the whole server (`_ccv_cnnp_concat_build` assertion, `SIGABRT`) as soon as the request had a start image or a Moodboard picture: CFG runs the unconditional and the conditional branch one after the other with half of the batch each, but the reference latents kept the whole batch, so the two did not fit. The patch gives each branch the first half of the reference latents (both halves are the same picture), when compiling the graph and at each step. The distilled FLUX.2 models (guidance 1) were never affected. It is not tied to any plug-in.
-
 ## Credits
 
 **The engine work (MOSS edit LoRAs, MiniMax H3 Image and the rest of the fork) is by ianiv, the author of [Atelier](https://github.com/ianiv/Atelier).** The Krea 2 Edit, scheduler, seamless tile, Ming-Image and Kandinsky ImageSR patches are by the DT Hub author. This is not an official Draw Things build and not an Atelier release.
 
-- Source: <https://github.com/ianiv/draw-things-community>, branch `atelier-engine`, revision `f4d03b02` (22 November 2026) **plus** `krea2-edit.patch` (in this folder).
+- Source: <https://github.com/ianiv/draw-things-community>, branch `atelier-engine`, revision `0d7ed531` **plus** `krea2-edit.patch` (in this folder).
 - That fork comes from Draw Things' community repository, <https://github.com/drawthingsai/draw-things-community>.
-- This revision is newer than the previous DT Hub engine (`8f899411`): it brings the upload checks and `--no-file-upload`, schedulers and four ComfyUI samplers, H3 Image fixes, a fix for masks at few steps, and upstream's Inkling 2 Small and GLM 5.3. `krea2-edit.patch` holds the Krea 2 patch, the scheduler patch, the Ming-Image patch (Design and Design-Layer), the seamless tile patch, the Kandinsky ImageSR patch, tiled VAE encoding for SeedVR2 pictures past 16.7 megapixels, and the SwiftPM targets of the conversion tools (`ModelConverter`, with the Qwen Image 2.1 VAE and Kandinsky ImageSR conversions, and `QuantI8x`) that Model Converter bundles.
+- `krea2-edit.patch` holds the Krea 2 patch, the scheduler patch, the Ming-Image patch (Design and Design-Layer), the seamless tile patch, the Kandinsky ImageSR patch, DT Hub's model and LoRA descriptions, tiled VAE encoding for SeedVR2 pictures past 16.7 megapixels, and the SwiftPM targets of the conversion tools (`ModelConverter`, with the Qwen Image 2.1 VAE and Kandinsky ImageSR conversions, and `QuantI8x`) that Model Converter bundles.
 - License: **GPL-3.0**, see `LICENSE.md`. The source of exactly this binary is the revision above with the patch applied; to rebuild it:
 
 ```
 git init engine && cd engine
 git remote add origin https://github.com/ianiv/draw-things-community
-git fetch --depth 1 origin f4d03b02
+git fetch --depth 1 origin 0d7ed531
 git checkout FETCH_HEAD
 git apply ../krea2-edit.patch      # path to the patch of this folder
 swift build -c release --product gRPCServerCLI
