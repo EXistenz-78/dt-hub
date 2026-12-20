@@ -1,0 +1,4 @@
+{
+  "en": "From now on Ideogram 4.6 must be downloaded with Draw Things (then press Update on the Models tab): the model converted by hand with Model Converter no longer works. If you chose your own server program in Preferences, update it too: with an older one, Scheduler and the seamless panoramas of the plug-ins are silently ignored.",
+  "it": "Da ora in avanti Ideogram 4.6 va scaricato con Draw Things (poi premi Aggiorna nella tab Modelli): il modello convertito a mano con Model Converter non funziona più. Se hai scelto un tuo programma server nelle Preferenze, aggiornalo: con uno più vecchio Scheduler e i panorami senza cuciture dei plug-in vengono ignorati senza avviso."
+}
