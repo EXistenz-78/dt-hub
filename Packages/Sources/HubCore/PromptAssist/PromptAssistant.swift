@@ -76,7 +76,7 @@ public final class PromptAssistant {
   /// `editsImages` and there are pictures, where the text is an instruction about them.
   public func enhance(
     _ current: PromptPair, family: String?, images: EnhanceImages = EnhanceImages(), canvas: (width: Int, height: Int)? = nil,
-    editsImages: Bool = false
+    editsImages: Bool = false, instructions: String = ""
   ) async -> PromptPair? {
     guard working == nil else { return nil }
     guard !current.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -84,31 +84,36 @@ public final class PromptAssistant {
       return nil
     }
     let ratio = canvas.flatMap { PromptBrief.reducedRatio(width: $0.width, height: $0.height) } ?? "1:1"
+    // The extra instructions go in the request itself where the request is free text; to a model that takes the user's text as
+    // it is (its own system prompt, the PUP, the expander, the LoRA) they follow the text. Undo restores `current`.
+    let asked = PromptPair(prompt: PromptBrief.withInstructions(current.prompt, instructions), negative: current.negative)
     return await run(
-      .enhance, current: current, family: family, withImages: !images.isEmpty, ratio: ratio,
+      .enhance, current: current, asked: asked, family: family, withImages: !images.isEmpty, ratio: ratio,
       instructsAboutImages: editsImages && !images.isEmpty
     ) {
       choice, withImages in
       let attached = withImages ? images : EnhanceImages()
       if let expander = choice.profile.expander {
-        return PromptBrief.enhance(current, expander: expander, images: attached, ratio: imageRatio)
+        return PromptBrief.enhance(asked, expander: expander, images: attached, ratio: imageRatio)
       }
-      if let pup = choice.profile.pup { return PromptBrief.enhance(current, pup: pup, images: attached) }
+      if let pup = choice.profile.pup { return PromptBrief.enhance(asked, pup: pup, images: attached) }
       if let own = choice.profile.systemPrompt(for: .enhance, withImages: withImages) {
-        return PromptBrief.enhance(current, ownSystem: own, generation: choice.profile.generation, images: attached, library: library)
+        return PromptBrief.enhance(asked, ownSystem: own, generation: choice.profile.generation, images: attached, library: library)
       }
       if Self.isServerIdeogram(family, choice.model) {
         // Through a server there is no LoRA: the Family prompt asks for the caption (a text idea) or the instruction caption
         // (an edit, which needs the pictures: without them the plain Enhance is better than a caption of the instruction).
         if editsImages, attached.isEmpty, !images.isEmpty {
-          return PromptBrief.enhance(current, family: nil, images: attached, library: library)
+          return PromptBrief.enhance(current, family: nil, images: attached, instructions: instructions, library: library)
         }
         let editing = editsImages ? attached : EnhanceImages()
         if !attached.isEmpty, editing.isEmpty { note = .magicPromptTextOnly }
         return PromptBrief.enhanceIdeogram(
-          current, family: family, images: editing, ratio: ratio, imageRatio: imageRatio, library: library)
+          current, family: family, images: editing, ratio: ratio, imageRatio: imageRatio, instructions: instructions,
+          library: library)
       }
-      return PromptBrief.enhance(current, family: promptFamily(family, for: choice.model), images: attached, library: library)
+      return PromptBrief.enhance(
+        current, family: promptFamily(family, for: choice.model), images: attached, instructions: instructions, library: library)
     }
   }
 
@@ -154,7 +159,7 @@ public final class PromptAssistant {
   }
 
   private func run(
-    _ kind: Kind, current: PromptPair, family: String?, withImages: Bool, ratio: String = "1:1",
+    _ kind: Kind, current: PromptPair, asked: PromptPair? = nil, family: String?, withImages: Bool, ratio: String = "1:1",
     instructsAboutImages: Bool = false, request: (Choice, Bool) -> PromptRequest
   ) async -> PromptPair? {
     working = kind
@@ -182,7 +187,7 @@ public final class PromptAssistant {
     if droppedImages { note = .imagesNotSent }
     if kind == .enhance, !instructsAboutImages, IdeogramMagicPrompt.families.contains(family ?? ""), let magic = choice.profile.magicPrompt, let respondWithAdapter {
       note = controlHasImages ? .magicPromptTextOnly : nil
-      return await caption(current, magic: magic, ratio: ratio, model: choice.model, respond: respondWithAdapter)
+      return await caption(current, idea: (asked ?? current).prompt, magic: magic, ratio: ratio, model: choice.model, respond: respondWithAdapter)
     }
     let request = request(choice, withImages)
     var raw: String
@@ -215,7 +220,7 @@ public final class PromptAssistant {
 
   /// Ideogram's magic prompt: a brief from the text, then the caption from the brief.
   private func caption(
-    _ current: PromptPair, magic: LanguageModelProfile.MagicPrompt, ratio: String, model: LanguageModelDescriptor,
+    _ current: PromptPair, idea: String, magic: LanguageModelProfile.MagicPrompt, ratio: String, model: LanguageModelDescriptor,
     respond: RespondWithAdapter
   ) async -> PromptPair? {
     @Sendable func request(_ system: String, _ text: String) -> AdapterRequest {
@@ -227,7 +232,7 @@ public final class PromptAssistant {
     let answer: String?
     do {
       answer = try await respond(
-        magic.adapter, request(magic.briefSystem, current.prompt),
+        magic.adapter, request(magic.briefSystem, idea),
         { IdeogramMagicPrompt.brief(from: $0).map { request(magic.captionSystem, $0) } }, model)
     } catch {
       failure = .model(error)

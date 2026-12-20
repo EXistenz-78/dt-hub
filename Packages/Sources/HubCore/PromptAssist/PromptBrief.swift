@@ -59,13 +59,31 @@ public enum PromptBrief {
     library.ownSystemAddition(task: task).map { system + "\n\n" + $0 } ?? system
   }
 
-  public static func enhance(_ current: PromptPair, family: String?, library: PromptLibrary = .builtIn) -> PromptRequest {
+  /// What the user asks on top of the improvement ("change her dress to medieval armour"), for the models that read the
+  /// request as a request.
+  static func extraInstructionsBlock(_ instructions: String) -> String {
+    "Extra instructions from the user: apply them to the prompt as well as improving it. They are the user's own change to what the prompt describes, so follow them exactly and let them win over the rest of the prompt where they disagree.\n"
+      + instructions
+  }
+
+  /// For the models that take the user's text as it is (their own system prompt, the PUP, the expander, the LoRA): the
+  /// instructions follow the text.
+  public static func withInstructions(_ prompt: String, _ instructions: String) -> String {
+    let extra = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+    return extra.isEmpty ? prompt : prompt + "\n\nExtra instructions: " + extra
+  }
+
+  public static func enhance(
+    _ current: PromptPair, family: String?, instructions: String = "", library: PromptLibrary = .builtIn
+  ) -> PromptRequest {
     var text =
       "Improve the prompt below for this model. Keep every element it describes and never contradict it; add concrete visual detail as the model notes ask. The prompt may be in any language.\n\nPrompt:\n"
       + current.prompt
     if library.family(family)?.negative == true, !current.negative.isEmpty {
       text += "\n\nNegative prompt:\n" + current.negative
     }
+    let extra = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !extra.isEmpty { text += "\n\n" + extraInstructionsBlock(extra) }
     return PromptRequest(prompt: text, images: [], options: options(system: system(family: family, task: .enhance, library: library)))
   }
 
@@ -73,18 +91,21 @@ public enum PromptBrief {
   /// prompt expects. A text idea carries the ratio of the canvas; an edit carries the numbered pictures and the ratio of each.
   public static func enhanceIdeogram(
     _ current: PromptPair, family: String?, images: EnhanceImages, ratio: String, imageRatio: (URL) -> String? = aspectRatio,
-    library: PromptLibrary = .builtIn
+    instructions: String = "", library: PromptLibrary = .builtIn
   ) -> PromptRequest {
+    let extra = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+    let extraLine = extra.isEmpty ? "" : "\nExtra instructions (apply them to the idea or to the edit; they win over the rest where they disagree): " + extra
     let system = system(family: family, task: .enhance, library: library)
     let options = LanguageModelOptions(system: system, maxTokens: 4096, thinking: false)
     guard !images.isEmpty else {
       return PromptRequest(
-        prompt: "TARGET IMAGE ASPECT RATIO: \(ratio) (width:height).\nUser idea: \(current.prompt)", images: [], options: options)
+        prompt: "TARGET IMAGE ASPECT RATIO: \(ratio) (width:height).\nUser idea: \(current.prompt)" + extraLine, images: [],
+        options: options)
     }
     let ratios = images.all.enumerated().map { "- image \($0.offset + 1): \(imageRatio($0.element) ?? "unknown")" }
     let text =
       (imagesBlock(images) ?? "") + "REFERENCE IMAGE ASPECT RATIOS (width:height):\n" + ratios.joined(separator: "\n")
-      + "\n\nUSER PROMPT: " + current.prompt
+      + "\n\nUSER PROMPT: " + current.prompt + extraLine
     return PromptRequest(prompt: text, images: images.all, options: options)
   }
 
@@ -162,9 +183,9 @@ public enum PromptBrief {
 
   /// Enhance with the pictures attached: the numbered list first, then the usual request.
   public static func enhance(
-    _ current: PromptPair, family: String?, images: EnhanceImages, library: PromptLibrary = .builtIn
+    _ current: PromptPair, family: String?, images: EnhanceImages, instructions: String = "", library: PromptLibrary = .builtIn
   ) -> PromptRequest {
-    let usual = enhance(current, family: family, library: library)
+    let usual = enhance(current, family: family, instructions: instructions, library: library)
     guard let block = imagesBlock(images) else { return usual }
     return PromptRequest(prompt: block + usual.prompt, images: images.all, options: usual.options)
   }

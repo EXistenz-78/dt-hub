@@ -72,6 +72,21 @@ struct PromptCard: View {
       .help(String(localized: "prompt.enhance.help"))
       .disabled(controller.assistant.working != nil)
       if controller.assistant.working == .enhance { ProgressView().controlSize(.small) }
+      TextField(
+        String(localized: "prompt.enhance.instructions.placeholder"), text: $controller.enhanceInstructions
+      )
+      .textFieldStyle(.plain)
+      .lineLimit(1)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 5)
+      .frame(minWidth: 110, maxWidth: .infinity)
+      .background(
+        RoundedRectangle(cornerRadius: DS.boxRadius, style: .continuous).fill(Color.primary.opacity(0.06))
+      )
+      .help(String(localized: "prompt.enhance.instructions.help"))
+      .accessibilityLabel(String(localized: "prompt.enhance.instructions.placeholder"))
+      .disabled(controller.assistant.working != nil)
+      .onSubmit { Task { await controller.enhancePrompt() } }
       PromptImageDropZones(controller: controller, notAnImage: $notAnImage)
       PromptAssistUndo(controller: controller)
     }

@@ -17,6 +17,9 @@ final class GenerationController {
       contributions?.reconcile()
     }
   }
+  /// What the user asks of the LLM besides the improvement (Enhance Prompt): «change her dress to medieval armour». Not part
+  /// of the project; it stays until the user clears it.
+  var enhanceInstructions = ""
   /// Sent only when the model's family uses it (`JobComposer`).
   var negativePrompt = "" {
     didSet {
@@ -349,7 +352,7 @@ final class GenerationController {
       references: traits().usesMoodboard ? control.moodboardURLs : [])
     if let result = await assistant.enhance(
       current, family: family(), images: images, canvas: (width: parameters.width, height: parameters.height),
-      editsImages: selectedModel()?.capabilities.isEditModel == true)
+      editsImages: selectedModel()?.capabilities.isEditModel == true, instructions: enhanceInstructions)
     {
       prompt = result.prompt
       negativePrompt = result.negative

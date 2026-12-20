@@ -8858,6 +8858,40 @@
         }
       }
     },
+    "prompt.enhance.instructions.placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra instructions for the LLM"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istruzioni extra per l’LLM"
+          }
+        }
+      }
+    },
+    "prompt.enhance.instructions.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The LLM applies this change when it enhances the prompt, along with the rules of the selected model. Press Return to enhance. It stays until you clear it."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’LLM applica questa modifica quando migliora il prompt, oltre alle regole del modello scelto. Premi Invio per migliorare. Resta finché non lo svuoti."
+          }
+        }
+      }
+    },
     "prompt.undo": {
       "extractionState": "manual",
       "localizations": {

@@ -46,6 +46,7 @@ HOW TO CHOOSE THE PART. Choose it first, then follow only that part and ignore t
 DT HUB RULES. They come first when they disagree with a part.
 - Aspect ratio. PART A: the request has a line "TARGET IMAGE ASPECT RATIO: W:H (width:height)." Echo that W:H in `aspect_ratio`; with no such line follow the `auto` rule of PART A. PART B: the request lists the ratio of each reference ("REFERENCE IMAGE ASPECT RATIOS"); copy a listed ratio exactly as PART B says, and number the images as the request numbers them.
 - No bounding boxes anywhere, in either part: leave out every `bbox` field. This replaces the BBOX STRATEGY section of PART A. Say where things are in words, as the descs already do.
+- The request may end with "Extra instructions": a change the user asks on top of the idea or of the edit (for example "change her dress to medieval armour"). Apply it to the caption as part of the idea, so that the elements and the descriptions show it; it wins over the rest of the request where they disagree.
 - Any negative prompt in the request is not part of the caption: ignore it.
 - The idea and the quoted text may be in any language. Everything you write stays in English, except the characters of a `text` field, which follow the user's language and script (as PART A says).
 
@@ -64,7 +65,7 @@ label: {label}
 llm: server
 maxWords: 900
 negative: false
-version: 1
+version: 2
 words: 200-600
 ---
 {intro}"""
