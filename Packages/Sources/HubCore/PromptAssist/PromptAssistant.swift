@@ -94,9 +94,21 @@ public final class PromptAssistant {
         return PromptBrief.enhance(current, expander: expander, images: attached, ratio: imageRatio)
       }
       if let pup = choice.profile.pup { return PromptBrief.enhance(current, pup: pup, images: attached) }
-      return choice.profile.systemPrompt(for: .enhance, withImages: withImages).map {
-        PromptBrief.enhance(current, ownSystem: $0, generation: choice.profile.generation, images: attached, library: library)
-      } ?? PromptBrief.enhance(current, family: family, images: attached, library: library)
+      if let own = choice.profile.systemPrompt(for: .enhance, withImages: withImages) {
+        return PromptBrief.enhance(current, ownSystem: own, generation: choice.profile.generation, images: attached, library: library)
+      }
+      if Self.isServerIdeogram(family, choice.model) {
+        // Through a server there is no LoRA: the Family prompt asks for the caption (a text idea) or the instruction caption
+        // (an edit, which needs the pictures: without them the plain Enhance is better than a caption of the instruction).
+        if editsImages, attached.isEmpty, !images.isEmpty {
+          return PromptBrief.enhance(current, family: nil, images: attached, library: library)
+        }
+        let editing = editsImages ? attached : EnhanceImages()
+        if !attached.isEmpty, editing.isEmpty { note = .magicPromptTextOnly }
+        return PromptBrief.enhanceIdeogram(
+          current, family: family, images: editing, ratio: ratio, imageRatio: imageRatio, library: library)
+      }
+      return PromptBrief.enhance(current, family: promptFamily(family, for: choice.model), images: attached, library: library)
     }
   }
 
@@ -125,8 +137,9 @@ public final class PromptAssistant {
         }
         return PromptBrief.describe(imageAt: url, ownSystem: own, generation: choice.profile.generation, library: library)
       }
-      if let focus { return PromptBrief.describe(imageAt: url, current: current, family: family, focus: focus, library: library) }
-      return PromptBrief.describe(imageAt: url, family: family, library: library)
+      let usedFamily = promptFamily(family, for: choice.model)
+      if let focus { return PromptBrief.describe(imageAt: url, current: current, family: usedFamily, focus: focus, library: library) }
+      return PromptBrief.describe(imageAt: url, family: usedFamily, library: library)
     }
   }
 
@@ -187,6 +200,9 @@ public final class PromptAssistant {
       }
       raw = reconciled
     }
+    if Self.isServerIdeogram(family, choice.model), let text = IdeogramMagicPrompt.fieldText(from: raw) {
+      return written(PromptPair(prompt: text, negative: current.negative), over: current)
+    }
     guard let parsed = PromptBrief.parse(raw) else {
       failure = .emptyAnswer
       return nil
@@ -222,6 +238,20 @@ public final class PromptAssistant {
       return nil
     }
     return written(PromptPair(prompt: IdeogramCaptionText.indented(caption), negative: current.negative), over: current)
+  }
+
+  /// A model of LM Studio's server, not of a folder.
+  private static func isServer(_ model: LanguageModelDescriptor) -> Bool { model.path.hasPrefix(ServerModelList.idPrefix) }
+
+  /// An Ideogram family and a model reached through a server: it gets the Family prompt, where a local model has the LoRA.
+  private static func isServerIdeogram(_ family: String?, _ model: LanguageModelDescriptor) -> Bool {
+    IdeogramMagicPrompt.families.contains(family ?? "") && isServer(model)
+  }
+
+  /// The family whose prompt the request uses: a prompt that is only for servers (Ideogram's) is left out for a local model,
+  /// which then gets the generic one, as before.
+  private func promptFamily(_ family: String?, for model: LanguageModelDescriptor) -> String? {
+    library.family(family)?.serverOnly == true && !Self.isServer(model) ? nil : family
   }
 
   private func written(_ result: PromptPair, over current: PromptPair) -> PromptPair {

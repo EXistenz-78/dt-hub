@@ -21,6 +21,9 @@ public struct FamilyPrompt: Equatable, Sendable {
   public let notes: String
   /// There is a `custom/family-<id>.md` with something in it.
   public let isCustomized: Bool
+  /// Header `llm: server`: the text is only for language models reached through a server. Where a local model works with
+  /// something of its own (Ideogram's LoRA), the text stays out, and so it does for plug-ins and agents.
+  public let serverOnly: Bool
 }
 
 /// The prompts that guide the language model for Enhance/Generate Prompt: Rules per task and Family per image-model
@@ -92,7 +95,7 @@ public struct PromptLibrary: Sendable {
     let prompt = FamilyPrompt(
       id: id, label: file.header["label"] ?? id, negative: file.header["negative"] == "true",
       isVideo: file.header["kind"] == "video", words: file.header["words"] ?? "", maxWords: file.header["maxWords"] ?? "", body: body, notes: notes,
-      isCustomized: custom("family-\(id).md") != nil)
+      isCustomized: custom("family-\(id).md") != nil, serverOnly: file.header["llm"] == "server")
     return (prompt, problems)
   }
 

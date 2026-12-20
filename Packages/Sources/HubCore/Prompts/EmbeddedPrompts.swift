@@ -156,6 +156,8 @@ Model notes:
 - Write natural prose, subject first, then setting, light, camera and style; put what matters most early, because only the first 128 tokens are read well. No quality tags, no numeric weights.
 - Turn "avoid" terms into positive description.
 """#,
+    "ideogram_4": ideogram4,
+    "ideogram_4.6": ideogram4_6,
     "krea_2": #"""
 ---
 label: Krea 2

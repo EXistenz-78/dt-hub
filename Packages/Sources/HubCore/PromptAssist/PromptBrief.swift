@@ -69,6 +69,25 @@ public enum PromptBrief {
     return PromptRequest(prompt: text, images: [], options: options(system: system(family: family, task: .enhance, library: library)))
   }
 
+  /// Enhance for an Ideogram model, with a language model reached through a server (no LoRA): the request the Ideogram Family
+  /// prompt expects. A text idea carries the ratio of the canvas; an edit carries the numbered pictures and the ratio of each.
+  public static func enhanceIdeogram(
+    _ current: PromptPair, family: String?, images: EnhanceImages, ratio: String, imageRatio: (URL) -> String? = aspectRatio,
+    library: PromptLibrary = .builtIn
+  ) -> PromptRequest {
+    let system = system(family: family, task: .enhance, library: library)
+    let options = LanguageModelOptions(system: system, maxTokens: 4096, thinking: false)
+    guard !images.isEmpty else {
+      return PromptRequest(
+        prompt: "TARGET IMAGE ASPECT RATIO: \(ratio) (width:height).\nUser idea: \(current.prompt)", images: [], options: options)
+    }
+    let ratios = images.all.enumerated().map { "- image \($0.offset + 1): \(imageRatio($0.element) ?? "unknown")" }
+    let text =
+      (imagesBlock(images) ?? "") + "REFERENCE IMAGE ASPECT RATIOS (width:height):\n" + ratios.joined(separator: "\n")
+      + "\n\nUSER PROMPT: " + current.prompt
+    return PromptRequest(prompt: text, images: images.all, options: options)
+  }
+
   public static func describe(imageAt url: URL, family: String?, library: PromptLibrary = .builtIn) -> PromptRequest {
     PromptRequest(
       prompt:

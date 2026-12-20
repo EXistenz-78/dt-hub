@@ -159,7 +159,7 @@ final class AppAgentHost: AgentHost {
   func pipelineNames() -> [String] { generation.userPipelines.names }
 
   func promptGuide(family: String) -> String? {
-    guard let guide = PromptLibrary.live.family(family) else { return nil }
+    guard let guide = PromptLibrary.live.family(family), !guide.serverOnly else { return nil }
     return """
       \(guide.label)
       Uses a negative prompt: \(guide.negative ? "yes" : "no")

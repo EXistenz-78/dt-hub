@@ -3,11 +3,11 @@ import Foundation
 /// Ideogram's JSON caption is read by a person laid out on many lines and by the model on one, as it was trained. Both ways
 /// only touch the space between the tokens: keys, their order and the text of the strings stay as they are.
 public enum IdeogramCaptionText {
-  /// `prompt` on one line when it is a caption; any other text as it is.
+  /// `prompt` on one line when it is a caption or an instruction caption (an edit); any other text as it is.
   public static func forModel(_ prompt: String) -> String {
     guard prompt.hasPrefix("{"),
       let root = (try? JSONSerialization.jsonObject(with: Data(prompt.utf8))) as? [String: Any],
-      root["compositional_deconstruction"] != nil
+      root["compositional_deconstruction"] != nil || root["instruction_caption"] != nil
     else { return prompt }
     return compact(prompt)
   }

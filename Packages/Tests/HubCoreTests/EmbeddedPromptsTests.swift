@@ -5,7 +5,7 @@ import Testing
 
 struct EmbeddedPromptsTests {
   @Test func seventeenFamiliesAllParseAsValid() {
-    #expect(EmbeddedPrompts.families.count == 20)
+    #expect(EmbeddedPrompts.families.count == 22)
     for (id, text) in EmbeddedPrompts.families {
       let file = PromptFile.parse(text)
       #expect(file.isValid, "\(id)")

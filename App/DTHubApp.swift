@@ -128,7 +128,8 @@ struct DTHubApp: App {
     plugins.customServer = { connection.managed.mode == .managed && connection.managed.usesBundledServer() }
     plugins.currentPrompts = { (generation.prompt, generation.negativePrompt) }
     plugins.promptGuide = {
-      PromptLibrary.live.family(generation.family()).map {
+      // A text for servers only (Ideogram's) is too long and made for another reader: plug-ins get no guide, as before.
+      PromptLibrary.live.family(generation.family()).flatMap { $0.serverOnly ? nil : $0 }.map {
         PluginPromptGuide(
           label: $0.label, usesNegative: $0.negative, notes: $0.notes, familyPrompt: $0.body, words: $0.words,
           maxWords: $0.maxWords)

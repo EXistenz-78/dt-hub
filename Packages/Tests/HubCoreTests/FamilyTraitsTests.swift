@@ -59,7 +59,7 @@ struct FamilyTraitsTests {
 
   @Test(arguments: [
     "flux1", "flux2", "flux2_4b", "flux2_9b", "flux3_5b", "z_image", "hidream_i1", "qwen_image_2.1", "ltx2.3",
-    "minimax_h3", "seedvr2_3b", "svd_i2v",
+    "minimax_h3", "seedvr2_3b", "svd_i2v", "ideogram_4", "ideogram_4.6",
   ])
   func familiesThatDoNotReadItHideIt(family: String) {
     #expect(!FamilyTraits.of(family).usesNegativePrompt)

@@ -1,4 +1,5 @@
 import Foundation
+import HubKit
 
 /// The two requests of Ideogram's magic prompt and what their answers must look like. The LoRA first writes a brief, then the
 /// JSON caption from the brief; the caption is cleaned the way Ideogram's own pipeline does it (and laid out for the
@@ -47,6 +48,30 @@ enum IdeogramMagicPrompt {
           }
         ),
       ])
+  }
+
+  /// What a language model reached through a server writes with the Ideogram Family prompt, as the prompt field holds it: the
+  /// caption (without the ratio and the boxes) or, for an edit, the instruction caption (without its `target_canvas`);
+  /// nil when the answer is neither.
+  static func fieldText(from answer: String) -> String? {
+    if let text = caption(from: answer) { return IdeogramCaptionText.indented(text) }
+    return instructionCaption(from: answer).map { IdeogramCaptionText.indented($0) }
+  }
+
+  /// `{"instruction_caption":{…}}` of an edit, on one line, with the five fields in the order Ideogram's verifier wants and
+  /// two members (`type`, `desc`) to each entry; a list the answer left out is empty.
+  static func instructionCaption(from answer: String) -> String? {
+    guard let root = object(in: answer), let body = root["instruction_caption"] as? [String: Any],
+      let high = body["high_level_instruction"], let first = leaf(high), high is String
+    else { return nil }
+    var written = ["\"high_level_instruction\":" + first]
+    for key in ["content_change_instructions", "content_that_stay_the_same", "style_change_instructions", "style_that_stay_the_same"] {
+      guard let entries = (body[key] ?? [Any]()) as? [[String: Any]] else { return nil }
+      let items = entries.compactMap { members($0, [("type", leaf), ("desc", leaf)]) }
+      guard items.count == entries.count, entries.allSatisfy({ $0["type"] is String && $0["desc"] is String }) else { return nil }
+      written.append("\"\(key)\":[" + items.joined(separator: ",") + "]")
+    }
+    return "{\"instruction_caption\":{" + written.joined(separator: ",") + "}}"
   }
 
   private static func object(in answer: String) -> [String: Any]? {
