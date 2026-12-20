@@ -1,0 +1,4 @@
+{
+  "en": "DT Hub 2.5.1: a line beside Enhance Prompt for extra instructions to the LLM (for example \"change her dress to medieval armour\"); for Ideogram 4 and 4.6, an LLM reached through LM Studio's server now gets Ideogram's own magic prompts, and the negative prompt field is hidden. From 2.5.0, Ideogram 4.6 must be downloaded with Draw Things (then press Update on the Models tab): the model converted by hand with Model Converter no longer works.",
+  "it": "DT Hub 2.5.1: una riga accanto a Migliora Prompt per istruzioni extra all'LLM (per esempio «cambia il vestito della ragazza in un'armatura medievale»); per Ideogram 4 e 4.6, un LLM raggiunto dal server di LM Studio riceve ora i magic prompt ufficiali di Ideogram e il campo del prompt negativo è nascosto. Dalla 2.5.0 Ideogram 4.6 va scaricato con Draw Things (poi premi Aggiorna nella tab Modelli): il modello convertito a mano con Model Converter non funziona più."
+}
