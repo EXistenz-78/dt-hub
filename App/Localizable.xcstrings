@@ -12071,6 +12071,57 @@
         }
       }
     },
+    "prefs.llm.server.app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Server"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Server"
+          }
+        }
+      }
+    },
+    "prefs.llm.server.app.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the server does not answer, DT Hub opens this app and sends the request once the server is up (up to 60 seconds). The app must start its server by itself."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando il server non risponde, DT Hub apre questa app e invia la richiesta appena il server è pronto (fino a 60 secondi). L'app deve avviare il server da sola."
+          }
+        }
+      }
+    },
+    "prefs.llm.server.app.remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget the server app"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi l'app del server"
+          }
+        }
+      }
+    },
     "prefs.llm.server.connected": {
       "extractionState": "manual",
       "localizations": {

@@ -26,6 +26,11 @@ public struct LanguageModelSettings: Equatable, Codable, Sendable {
   public var serverVisionModels: Set<String>
   /// Tokens added to `max_tokens` when a request may think, so the reasoning does not eat the answer (0 = none).
   public var serverThinkingTokens: Int
+  /// The app that runs the server (LM Studio, Local Code…), opened when the server does not answer; empty = none.
+  public var serverAppPath: String
+  /// The server's models as last listed (name → reads pictures): what the plug-ins are told while the server is off
+  /// and `serverAppPath` can start it.
+  public var serverKnownModels: [String: Bool]
 
   public static var defaultFolder: String {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -39,8 +44,11 @@ public struct LanguageModelSettings: Equatable, Codable, Sendable {
     freeImageModelForLanguageModel: Bool = true, idleMinutes: Int = 10,
     assignments: [String: LanguageModelAssignment] = [:], backend: LanguageModelBackend = .folder,
     serverURL: String = LMStudioAddress.defaultURL, serverVisionModels: Set<String> = [],
-    serverThinkingTokens: Int = defaultThinkingTokens
+    serverThinkingTokens: Int = defaultThinkingTokens, serverAppPath: String = "",
+    serverKnownModels: [String: Bool] = [:]
   ) {
+    self.serverAppPath = serverAppPath
+    self.serverKnownModels = serverKnownModels
     self.backend = backend
     self.serverURL = serverURL
     self.serverVisionModels = serverVisionModels
@@ -90,6 +98,8 @@ public struct LanguageModelSettings: Equatable, Codable, Sendable {
     serverURL = value(.serverURL, LMStudioAddress.defaultURL)
     serverVisionModels = value(.serverVisionModels, [])
     serverThinkingTokens = value(.serverThinkingTokens, Self.defaultThinkingTokens)
+    serverAppPath = value(.serverAppPath, "")
+    serverKnownModels = value(.serverKnownModels, [:])
   }
 }
 

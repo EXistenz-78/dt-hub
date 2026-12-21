@@ -50,7 +50,8 @@ struct DTHubApp: App {
     let languageModel = LanguageModelManager(
       service: MLXLanguageModelService(), releaseImageModel: { await connection.releaseImageModel() },
       restoreImageModel: { Task { await connection.ensureServerForRun() } },
-      isImageModelBusy: { connection.isImageWorkActive() })
+      isImageModelBusy: { connection.isImageWorkActive() },
+      launchServerApp: { await ServerAppLauncher.open($0) })
     // Control starts on an empty place of its own: the real state is read from the project that opens, and the state of
     // before projects stays where it is until the first project adopts it.
     let noProject = FileManager.default.temporaryDirectory.appendingPathComponent("DTHub-noproject", isDirectory: true)

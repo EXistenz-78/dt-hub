@@ -139,7 +139,8 @@ final class GenerationController {
       library: .live,
       respondWithAdapter: { adapter, first, next, model throws(LanguageModelError) in
         try await languageModel.respond(adapter: adapter, first: first, then: next, model: model)
-      })
+      },
+      prepare: { await languageModel.ensureServer() })
     self.sessionStore = sessionStore
     outputFolder = outputSettings.folder()
     gallery = GalleryModel(

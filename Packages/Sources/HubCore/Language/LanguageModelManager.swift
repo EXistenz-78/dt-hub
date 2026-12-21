@@ -37,6 +37,11 @@ public final class LanguageModelManager {
   @ObservationIgnored private let releaseImageModel: @MainActor () async -> Void
   @ObservationIgnored private let restoreImageModel: @MainActor () -> Void
   @ObservationIgnored private let isImageModelBusy: @MainActor () -> Bool
+  @ObservationIgnored private let launchServerApp: @MainActor (URL) async -> Bool
+  @ObservationIgnored private let serverWait: Duration
+  @ObservationIgnored private let serverPoll: Duration
+  /// The start of the server's app under way, shared by the questions that wait for it.
+  @ObservationIgnored private var starting: Task<Void, Never>?
   /// The requests under way: the image model comes back when the last one is answered.
   @ObservationIgnored private var asking = 0
   @ObservationIgnored private let minute: Duration
@@ -61,14 +66,21 @@ public final class LanguageModelManager {
   ///   - isImageModelBusy: true while an image is being made (or about to be): the image
   ///     model is not released then, whatever the settings say.
   ///   - minute: how long a minute of idle time lasts (shortened in tests).
+  ///   - launchServerApp: opens the app of the settings that runs the server; false when it cannot.
+  ///   - serverWait: how long the server is waited for after its app was opened, asking every `serverPoll`.
   public init(
     service: any LanguageModelService, store: LanguageModelSettingsStore = LanguageModelSettingsStore(),
     memory: MemoryProbe = .live, minute: Duration = .seconds(60),
     releaseImageModel: @escaping @MainActor () async -> Void = {},
     restoreImageModel: @escaping @MainActor () -> Void = {},
     isImageModelBusy: @escaping @MainActor () -> Bool = { false },
-    serverService: any ServerLanguageModelService = OpenAICompatibleService()
+    serverService: any ServerLanguageModelService = OpenAICompatibleService(),
+    launchServerApp: @escaping @MainActor (URL) async -> Bool = { _ in false },
+    serverWait: Duration = .seconds(60), serverPoll: Duration = .seconds(1)
   ) {
+    self.launchServerApp = launchServerApp
+    self.serverWait = serverWait
+    self.serverPoll = serverPoll
     self.service = service
     self.serverService = serverService
     self.store = store
@@ -93,7 +105,11 @@ public final class LanguageModelManager {
   /// call scans (nothing to show yet); the later ones answer at once and rescan in the background, and
   /// `onFolderModelsChanged` fires when the rescan finds something different (a model added or removed meanwhile).
   public func availableModelsWithoutWaiting() -> [LanguageModelDescriptor] {
-    if settings.backend == .lmStudio { return serverModels }
+    if settings.backend == .lmStudio {
+      guard serverModels.isEmpty, serverError != nil, !settings.serverAppPath.isEmpty else { return serverModels }
+      return settings.serverKnownModels.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+        .map { ServerModelList.descriptor(id: $0.key, vision: $0.value) }
+    }
     let folder = settings.folder
     guard let known = folderScan, known.folder == folder else {
       let models = LanguageModelScanner.models(in: URL(fileURLWithPath: folder, isDirectory: true))
@@ -134,9 +150,36 @@ public final class LanguageModelManager {
     do {
       serverModels = try await serverService.models()
       serverError = nil
+      let known = Dictionary(serverModels.map { ($0.name, $0.supportsImages) }, uniquingKeysWith: { first, _ in first })
+      if !known.isEmpty, known != settings.serverKnownModels { settings.serverKnownModels = known }
     } catch {
       serverModels = []
       serverError = (error as? LanguageModelError) ?? .loadFailed(error.localizedDescription)
+    }
+  }
+
+  /// Called before a question: with the server as source and an app chosen for it, a server that does not answer is
+  /// started by opening the app, and waited for until it lists its models (or `serverWait` has passed: then
+  /// `serverError` says why, as without an app). Does nothing otherwise.
+  public func ensureServer() async {
+    guard settings.backend == .lmStudio, !settings.serverAppPath.isEmpty else { return }
+    if let starting { return await starting.value }
+    let task = Task { await startServer() }
+    starting = task
+    await task.value
+    starting = nil
+  }
+
+  private func startServer() async {
+    await refreshServerModels()
+    // An address that is not this Mac's is not something an app can fix.
+    guard serverError != nil, LMStudioAddress.validated(settings.serverURL) != nil else { return }
+    guard await launchServerApp(URL(fileURLWithPath: settings.serverAppPath)) else { return }
+    let clock = ContinuousClock()
+    let deadline = clock.now + serverWait
+    while clock.now < deadline, serverError != nil || serverModels.isEmpty {
+      do { try await Task.sleep(for: serverPoll) } catch { return }
+      await refreshServerModels()
     }
   }
 
@@ -162,6 +205,7 @@ public final class LanguageModelManager {
     to prompt: String, images: [URL] = [], options: LanguageModelOptions = LanguageModelOptions(),
     modelNamed name: String? = nil, history: [LanguageModelTurn] = []
   ) async throws(LanguageModelError) -> String {
+    await ensureServer()
     activity += 1
     idleTask?.cancel()
     let model: LanguageModelDescriptor

@@ -45,6 +45,8 @@ public final class PromptAssistant {
 
   @ObservationIgnored private let respondWithAdapter: RespondWithAdapter?
   @ObservationIgnored private let resolve: Resolve
+  /// Run before the LLM is chosen, with `working` already set: the source may have to be started first.
+  @ObservationIgnored private let prepare: @MainActor () async -> Void
   @ObservationIgnored private let respond: Respond
   @ObservationIgnored private let library: PromptLibrary
   /// The display ratio of a picture, for a model that is told it.
@@ -61,8 +63,10 @@ public final class PromptAssistant {
 
   public init(
     resolve: @escaping Resolve, respond: @escaping Respond, library: PromptLibrary = .builtIn,
-    imageRatio: @escaping (URL) -> String? = PromptBrief.aspectRatio, respondWithAdapter: RespondWithAdapter? = nil
+    imageRatio: @escaping (URL) -> String? = PromptBrief.aspectRatio, respondWithAdapter: RespondWithAdapter? = nil,
+    prepare: @escaping @MainActor () async -> Void = {}
   ) {
+    self.prepare = prepare
     self.respondWithAdapter = respondWithAdapter
     self.resolve = resolve
     self.respond = respond
@@ -166,6 +170,7 @@ public final class PromptAssistant {
     failure = nil
     note = nil
     defer { working = nil }
+    await prepare()
     let task: LanguageModelTask = kind == .enhance ? .enhance : .describe
     let controlHasImages = withImages
     var withImages = withImages

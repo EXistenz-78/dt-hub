@@ -90,6 +90,7 @@ struct LanguagePreferencesView: View {
           .onSubmit(applyAddress)
         Button("prefs.llm.server.test", action: testServer)
       }
+      serverAppRow
       if addressInvalid {
         Text("prefs.llm.server.invalid")
           .foregroundStyle(DS.remove)
@@ -131,6 +132,36 @@ struct LanguagePreferencesView: View {
       Text("prefs.llm.server.note")
         .foregroundStyle(.secondary)
     }
+  }
+
+  /// The app that runs the server, opened when the server does not answer.
+  @ViewBuilder private var serverAppRow: some View {
+    HStack(spacing: DS.controlGap) {
+      Button("prefs.llm.server.app", action: chooseServerApp)
+      if !manager.settings.serverAppPath.isEmpty {
+        Text(verbatim: URL(fileURLWithPath: manager.settings.serverAppPath).deletingPathExtension().lastPathComponent)
+          .help(manager.settings.serverAppPath)
+        Button {
+          manager.settings.serverAppPath = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "prefs.llm.server.app.remove"))
+      }
+    }
+    Text("prefs.llm.server.app.note")
+      .font(.caption)
+      .foregroundStyle(.secondary)
+  }
+
+  private func chooseServerApp() {
+    let panel = NSOpenPanel()
+    panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+    panel.allowedContentTypes = [.application]
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    if panel.runModal() == .OK, let url = panel.url { manager.settings.serverAppPath = url.path }
   }
 
   /// "Reads images" for a server model the server does not say reads pictures; kept in the settings.

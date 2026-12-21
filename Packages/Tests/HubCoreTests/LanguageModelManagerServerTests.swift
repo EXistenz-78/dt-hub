@@ -44,16 +44,18 @@ struct LanguageModelManagerServerTests {
     mlx: FakeLanguageModelService = FakeLanguageModelService(), server: FakeServerService, root: URL? = nil,
     backend: LanguageModelBackend = .lmStudio, serverURL: String = address, available: Int64 = 1_000_000,
     idle: Int = 10, freeAtRun: Bool = false, freeImage: Bool = false, release: @escaping @MainActor () async -> Void = {},
-    restore: @escaping @MainActor () -> Void = {}
+    restore: @escaping @MainActor () -> Void = {}, app: String = "",
+    launch: @escaping @MainActor (URL) async -> Bool = { _ in false }, wait: Duration = .milliseconds(200)
   ) throws -> LanguageModelManager {
     let defaults = UserDefaults(suiteName: "LanguageModelManagerServerTests-\(UUID())")!
     let store = LanguageModelSettingsStore(defaults: defaults, physicalMemory: 64 * 1_073_741_824)
     let manager = LanguageModelManager(
       service: mlx, store: store, memory: MemoryProbe { available }, minute: .milliseconds(40),
-      releaseImageModel: release, restoreImageModel: restore, isImageModelBusy: { false }, serverService: server)
+      releaseImageModel: release, restoreImageModel: restore, isImageModelBusy: { false }, serverService: server,
+      launchServerApp: launch, serverWait: wait, serverPoll: .milliseconds(10))
     manager.settings = LanguageModelSettings(
       folder: (try root ?? helper.folder()).path, selectedModel: "", freeAtRun: freeAtRun,
-      freeImageModelForLanguageModel: freeImage, idleMinutes: idle, backend: backend, serverURL: serverURL)
+      freeImageModelForLanguageModel: freeImage, idleMinutes: idle, backend: backend, serverURL: serverURL, serverAppPath: app)
     return manager
   }
 
@@ -187,5 +189,81 @@ struct LanguageModelManagerServerTests {
     #expect(manager.availableModels().isEmpty)
     #expect(manager.serverError != nil)
     #expect(await server.configured.isEmpty)
+  }
+
+  static let app = "/Applications/Local Code.app"
+
+  @Test func aServerThatIsOffIsStartedAndTheQuestionIsSent() async throws {
+    let server = FakeServerService()
+    await server.fail(with: .loadFailed("off"))
+    let launched = ReleaseCount()
+    let manager = try make(
+      server: server, app: Self.app,
+      launch: { url in
+        #expect(url.path == Self.app)
+        launched.count += 1
+        Task {
+          try? await Task.sleep(for: .milliseconds(40))
+          await server.offer(["a"])
+          await server.fail(with: nil)
+        }
+        return true
+      }, wait: .seconds(5))
+    manager.settings.assignments["a"] = both
+    #expect(try await manager.respond(to: "write") == "server answer")
+    #expect(launched.count == 1)
+  }
+
+  @Test func aServerThatAnswersOpensNothing() async throws {
+    let server = FakeServerService()
+    await server.offer(["a"])
+    let launched = ReleaseCount()
+    let manager = try make(server: server, app: Self.app, launch: { _ in launched.count += 1; return true })
+    await manager.ensureServer()
+    #expect(launched.count == 0)
+  }
+
+  @Test func withoutAnAppTheErrorComesAtOnce() async throws {
+    let server = FakeServerService()
+    await server.fail(with: .loadFailed("off"))
+    let launched = ReleaseCount()
+    let manager = try make(server: server, launch: { _ in launched.count += 1; return true })
+    manager.settings.assignments["a"] = both
+    await manager.refreshServerModels()
+    await #expect(throws: LanguageModelError.loadFailed("off")) { try await manager.respond(to: "write") }
+    #expect(launched.count == 0)
+  }
+
+  @Test func theWaitForTheServerEnds() async throws {
+    let server = FakeServerService()
+    await server.fail(with: .loadFailed("off"))
+    let manager = try make(server: server, app: Self.app, launch: { _ in true }, wait: .milliseconds(60))
+    await manager.ensureServer()
+    #expect(manager.serverError == .loadFailed("off"))
+  }
+
+  @Test func twoQuestionsStartTheAppOnce() async throws {
+    let server = FakeServerService()
+    await server.fail(with: .loadFailed("off"))
+    let launched = ReleaseCount()
+    let manager = try make(
+      server: server, app: Self.app, launch: { _ in launched.count += 1; return true }, wait: .milliseconds(100))
+    async let first: Void = manager.ensureServer()
+    async let second: Void = manager.ensureServer()
+    _ = await (first, second)
+    #expect(launched.count == 1)
+  }
+
+  @Test func thePluginsSeeTheLastKnownModelsWhileTheServerIsOff() async throws {
+    let server = FakeServerService()
+    await server.offer(["a"])
+    let manager = try make(server: server, app: Self.app)
+    await manager.refreshServerModels()
+    await server.fail(with: .loadFailed("off"))
+    await manager.refreshServerModels()
+    #expect(manager.availableModels().isEmpty)
+    #expect(manager.availableModelsWithoutWaiting().map(\.name) == ["a"])
+    manager.settings.serverAppPath = ""
+    #expect(manager.availableModelsWithoutWaiting().isEmpty)
   }
 }
